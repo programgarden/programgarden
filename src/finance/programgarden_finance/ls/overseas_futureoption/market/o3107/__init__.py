@@ -17,20 +17,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3107"
 
 
 class TrO3107(TRRequestAbstract):
-    """
-    LS증권 OpenAPI의 o3107 해외선물 관심종목 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: O3107Request,
     ):
-        """
-        TrO3107 생성자
-
-        Args:
-            request_data (O3107Request): 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,

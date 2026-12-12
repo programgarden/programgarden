@@ -1,16 +1,3 @@
-"""
-Supertrend (슈퍼트렌드) 플러그인
-
-ATR 기반 추세 추종 지표. 상승/하락 밴드와 가격 교차로 추세 판단.
-- bullish: 하락→상승 전환
-- bearish: 상승→하락 전환
-- uptrend: 현재 상승 추세
-- downtrend: 현재 하락 추세
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {period, multiplier, signal_type}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -70,7 +57,6 @@ SUPERTREND_SCHEMA = PluginSchema(
 
 
 def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], period: int) -> List[float]:
-    """ATR 시계열 계산"""
     if len(highs) < 2:
         return []
 
@@ -87,11 +73,9 @@ def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], p
     if len(true_ranges) < period:
         return []
 
-    # 첫 ATR = SMA
     first_atr = sum(true_ranges[:period]) / period
     atrs = [0.0] * (period - 1) + [first_atr]
 
-    # 이후 EMA 방식
     for i in range(period, len(true_ranges)):
         atr = (atrs[-1] * (period - 1) + true_ranges[i]) / period
         atrs.append(atr)
@@ -106,7 +90,6 @@ def calculate_supertrend(
     period: int = 10,
     multiplier: float = 3.0,
 ) -> List[Dict[str, Any]]:
-    """슈퍼트렌드 시계열 계산"""
     atrs = _calculate_atr(highs, lows, closes, period)
     if not atrs or len(atrs) < period:
         return []
@@ -132,19 +115,16 @@ def calculate_supertrend(
             is_uptrend = closes[i] > hl2
             supertrend = lower_band if is_uptrend else upper_band
         else:
-            # 상단 밴드: 현재 basic이 이전보다 낮거나, 이전 종가가 이전 상단 위면 basic 사용
             if basic_upper < prev_upper or closes[i - 1] > prev_upper:
                 upper_band = basic_upper
             else:
                 upper_band = prev_upper
 
-            # 하단 밴드: 현재 basic이 이전보다 높거나, 이전 종가가 이전 하단 아래면 basic 사용
             if basic_lower > prev_lower or closes[i - 1] < prev_lower:
                 lower_band = basic_lower
             else:
                 lower_band = prev_lower
 
-            # 추세 결정
             if closes[i] > upper_band:
                 is_uptrend = True
             elif closes[i] < lower_band:
@@ -171,7 +151,6 @@ async def supertrend_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """슈퍼트렌드 조건 평가"""
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")

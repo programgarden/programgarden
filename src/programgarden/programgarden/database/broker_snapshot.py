@@ -1,4 +1,3 @@
-"""Read scoped startup evidence using existing SDK example query parameters."""
 
 import asyncio
 from dataclasses import dataclass, field
@@ -16,9 +15,6 @@ from .position_reconciliation import (
 class BrokerStartupSnapshot:
     positions: VerifiedPositionSnapshot
     pending_orders: tuple[dict, ...]
-    # Paper overseas futures only: the validated CIDBQ01500 observation
-    # (PaperFuturesBusinessDate; ``day`` is "" when the server gave no business
-    # date). None for live accounts and other products.
     paper_business_date: Optional[Any] = field(default=None, repr=False, compare=False)
 
 
@@ -29,12 +25,9 @@ def required(row, field):
 
 
 def pending_row(row, product, *, day=None):
-    """Keep broker dates and explicit sides; never infer cancellation identity."""
     if product == "overseas_stock":
         symbol = row.ShtnIsuNo.strip() if row.ShtnIsuNo else str(required(row, "IsuNo")).strip()
         order_no = str(required(row, "OrdNo"))
-        # COSAQ00102 detail rows do not expose OrdDt. Use only the validated
-        # exact-date query echo, never an invented detail field or wall clock.
         order_day = day
         side = {"1": "sell", "2": "buy"}.get(str(required(row, "BnsTpCode")))
         market = str(required(row, "OrdMktCode"))
@@ -43,7 +36,7 @@ def pending_row(row, product, *, day=None):
         order_no = str(required(row, "OvrsFutsOrdNo"))
         order_day = str(required(row, "OrdDt"))
         side = {"1": "sell", "2": "buy"}.get(str(required(row, "BnsTpCode")))
-        market = None  # Futures cancellation needs the contract, not a guessed venue.
+        market = None
     remainder = quantity(required(row, "UnercQty"))
     if remainder == 0:
         return None
@@ -58,7 +51,6 @@ def pending_row(row, product, *, day=None):
 
 
 async def read_broker_snapshot(ls, *, execution_key, product, provider, trading_mode):
-    """One positions/pending pair, spaced for the shared app key; no order calls."""
     observed_at = datetime.now(timezone.utc)
     day = observed_at.astimezone(timezone(timedelta(hours=9))).strftime("%Y%m%d")
     positions, pending = {}, []
@@ -67,9 +59,6 @@ async def read_broker_snapshot(ls, *, execution_key, product, provider, trading_
         from programgarden_finance.ls.korea_stock.extension.valuation import collect_domestic_trading_positions
         from programgarden_finance.ls.korea_stock.extension.account_queries import collect_domestic_open_orders
 
-        # The collector returns t0424 rows (trade-basis balance, chegb=2), not
-        # CSPAQ12300 rows: the symbol is expcode and the held quantity janqty,
-        # the same fields the server startup gate reads.
         _, rows = await collect_domestic_trading_positions(ls.korea_stock().accno())
         for row in rows:
             symbol = normalized_symbol(str(required(row, "expcode")), product)
@@ -78,8 +67,6 @@ async def read_broker_snapshot(ls, *, execution_key, product, provider, trading_
             positions[symbol] = quantity(required(row, "janqty"))
         await asyncio.sleep(2)
         pending = await collect_domestic_open_orders(ls.korea_stock().accno())
-        # t0425 is the documented current-day inquiry. Retain that observation
-        # date for exact ledger matching; never widen it to yesterday's order.
         for row in pending:
             row["order_date"] = day
         source = "t0424+t0425"
@@ -95,8 +82,6 @@ async def read_broker_snapshot(ls, *, execution_key, product, provider, trading_
             symbol = row.ShtnIsuNo.strip() if row.ShtnIsuNo else str(required(row, "IsuNo")).strip()
             symbol = normalized_symbol(symbol, product)
             if symbol in positions:
-                # Multiple custody/fractional rows need separate evidence before
-                # aggregation; a duplicate must not silently overwrite a holding.
                 raise ReconciliationUnavailable("ambiguous_position_rows")
             positions[symbol] = quantity(required(row, "AstkBalQty"))
         await asyncio.sleep(2)
@@ -137,8 +122,6 @@ async def read_broker_snapshot(ls, *, execution_key, product, provider, trading_
             amount = quantity(required(row, "BalQty"))
             if side not in {"1", "2"}:
                 raise ReconciliationUnavailable("unknown_position_side")
-            # The current FIFO lot store represents buy lots. Never net a short
-            # position into long availability or import it as strategy ownership.
             if side == "2":
                 positions[symbol] = positions.get(symbol, Decimal(0)) + amount
         await asyncio.sleep(2)

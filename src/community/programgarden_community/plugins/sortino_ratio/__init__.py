@@ -1,13 +1,3 @@
-"""
-SortinoRatio (소르티노 비율) 플러그인
-
-하방 리스크만 고려하는 성과지표.
-Sortino = (mean(r) - MAR) / downside_deviation × sqrt(252)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {lookback, mar, threshold, direction}
-"""
 
 import math
 from typing import List, Dict, Any, Optional

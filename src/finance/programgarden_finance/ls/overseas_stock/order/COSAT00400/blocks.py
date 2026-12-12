@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSAT00400 (Overseas Stock Reserved Order — Register / Cancel).
-
-COSAT00400 registers or cancels a reserved (예약주문) overseas stock order. A reserved
-order is scheduled to execute on a future date range (``RsvOrdSrtDt`` to ``RsvOrdEndDt``).
-``TrxTpCode`` controls whether this call registers a new reserved order or cancels an
-existing one. On success, OutBlock2 returns the assigned reserved order number.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Fields whose enum / format semantics are not declared in the original
-      source use "not declared in available source; consume as returned by LS."
-    - No companion example script exists for COSAT00400; ``examples`` use safe
-      placeholder values. Account number placeholder ``"12345678901"`` is always
-      used — never real accounts.
-
-SAFETY: This is a live reserved-order TR. Examples are illustrative only and
-must NOT be used as-is to submit real orders.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, PrivateAttr, Field
@@ -28,22 +7,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class COSAT00400RequestHeader(BlockRequestHeader):
-    """COSAT00400 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSAT00400ResponseHeader(BlockResponseHeader):
-    """COSAT00400 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSAT00400InBlock1(BaseModel):
-    """COSAT00400InBlock1 — input block for reserved order registration or cancellation.
-
-    Pass ``TrxTpCode`` to indicate whether this is a registration or cancellation.
-    For cancellations, ``RsvOrdNo`` identifies the existing reserved order.
-    ``RsvOrdSrtDt`` and ``RsvOrdEndDt`` define the execution window.
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -192,7 +163,6 @@ class COSAT00400InBlock1(BaseModel):
 
 
 class COSAT00400Request(BaseModel):
-    """COSAT00400 full request envelope (header + body + setup options)."""
 
     header: COSAT00400RequestHeader = Field(
         COSAT00400RequestHeader(
@@ -213,7 +183,6 @@ class COSAT00400Request(BaseModel):
     )
     options: SetupOptions = Field(
         SetupOptions(
-            # Guide transactionPerSec is 1, guide v20261012053652748; was 10 per 1s.
             rate_limit_count=1,
             rate_limit_seconds=1,
             on_rate_limit="wait",
@@ -225,11 +194,6 @@ class COSAT00400Request(BaseModel):
 
 
 class COSAT00400OutBlock1(BaseModel):
-    """COSAT00400OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back in OutBlock1, appending
-    ``RegCommdaCode`` server-side.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -357,11 +321,6 @@ class COSAT00400OutBlock1(BaseModel):
 
 
 class COSAT00400OutBlock2(BaseModel):
-    """COSAT00400OutBlock2 — reserved order acknowledgment block.
-
-    Contains the LS-assigned reserved order number on successful registration.
-    Present only when the request succeeds.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -378,7 +337,6 @@ class COSAT00400OutBlock2(BaseModel):
 
 
 class COSAT00400Response(BaseModel):
-    """COSAT00400 full response envelope."""
 
     header: Optional[COSAT00400ResponseHeader] = Field(
         None,
@@ -420,7 +378,6 @@ class COSAT00400Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

@@ -1,18 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CIDBQ01400 (Overseas Futures/Options Order Quantity Query).
-
-CIDBQ01400 returns the orderable quantity for an overseas futures/options instrument
-given a symbol, buy/sell direction, order price, and order type.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      Korean source label is appended in parentheses for AI chatbot Korean↔English mapping.
-    - Field length, decimal scale, and complete enum mappings are NOT declared in the
-      source available to this codebase. Where ambiguous, descriptions state
-      "consume as returned by LS."
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_CIDBQ01400.py``
-      where present, plus safe placeholder values ("12345678901" for account numbers).
-"""
 
 from typing import Literal, Optional
 
@@ -23,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDBQ01400RequestHeader(BlockRequestHeader):
-    """CIDBQ01400 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDBQ01400ResponseHeader(BlockResponseHeader):
-    """CIDBQ01400 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDBQ01400InBlock1(BaseModel):
-    """CIDBQ01400InBlock1 — input block for overseas futures/options orderable quantity query."""
 
     RecCnt: int = Field(
         default=1,
@@ -88,7 +70,6 @@ class CIDBQ01400InBlock1(BaseModel):
 
 
 class CIDBQ01400Request(BaseModel):
-    """CIDBQ01400 full request envelope (header + body + setup options)."""
 
     header: CIDBQ01400RequestHeader = Field(
         CIDBQ01400RequestHeader(
@@ -120,11 +101,6 @@ class CIDBQ01400Request(BaseModel):
 
 
 class CIDBQ01400OutBlock1(BaseModel):
-    """CIDBQ01400OutBlock1 — input echo block.
-
-    LS echoes the request inputs back in OutBlock1. The actual result
-    (orderable quantity) is in OutBlock2.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -180,7 +156,6 @@ class CIDBQ01400OutBlock1(BaseModel):
 
 
 class CIDBQ01400OutBlock2(BaseModel):
-    """CIDBQ01400OutBlock2 — orderable quantity result block."""
 
     RecCnt: int = Field(
         default=0,
@@ -198,7 +173,6 @@ class CIDBQ01400OutBlock2(BaseModel):
 
 
 class CIDBQ01400Response(BaseModel):
-    """CIDBQ01400 full response envelope."""
 
     header: Optional[CIDBQ01400ResponseHeader] = Field(
         None,
@@ -240,7 +214,6 @@ class CIDBQ01400Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

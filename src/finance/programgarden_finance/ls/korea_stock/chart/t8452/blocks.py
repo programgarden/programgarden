@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t8452 (Domestic Stock N-minute chart, unified).
-
-t8452 returns OHLCV chart data for a domestic stock symbol at an N-minute
-period (``ncnt`` minutes). The response carries:
-
-    - ``OutBlock`` (``cont_block``) — chart metadata: previous-day OHLCV,
-      today's OHLCV, daily limits, session timing constants, NXT and KRX
-      premarket / aftermarket session timing, and continuation keys
-      (``cts_date`` / ``cts_time``).
-    - ``OutBlock1`` (``block``) — list of per-bar rows (date, time, OHLC,
-      volume, value, adjustment fields, sign).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase; consume
-      as returned by LS.
-    - ``cts_date`` / ``cts_time`` are LS continuation cursors; pass back
-      verbatim on follow-up requests.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t8452.py``.
-"""
 
 from typing import Literal, Optional
 
@@ -33,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T8452RequestHeader(BlockRequestHeader):
-    """t8452 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T8452ResponseHeader(BlockResponseHeader):
-    """t8452 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T8452InBlock(BaseModel):
-    """t8452InBlock — input block for the N-minute chart query."""
 
     shcode: str = Field(
         default="",
@@ -134,7 +106,6 @@ class T8452InBlock(BaseModel):
 
 
 class T8452OutBlock(BaseModel):
-    """t8452OutBlock — chart metadata block (previous-day / today snapshot, session timing, continuation keys)."""
 
     shcode: str = Field(
         default="",
@@ -323,11 +294,6 @@ class T8452OutBlock(BaseModel):
 
 
 class T8452OutBlock1(BaseModel):
-    """t8452OutBlock1 — per-bar OHLCV row (occurs).
-
-    Decimal scale and time ordering of rows are NOT declared in the source
-    available to this codebase; consume as returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -409,7 +375,6 @@ class T8452OutBlock1(BaseModel):
 
 
 class T8452Request(BaseModel):
-    """t8452 request envelope."""
 
     header: T8452RequestHeader = T8452RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -430,7 +395,6 @@ class T8452Request(BaseModel):
 
 
 class T8452Response(BaseModel):
-    """t8452 response envelope."""
 
     header: Optional[T8452ResponseHeader] = None
     cont_block: Optional[T8452OutBlock] = None

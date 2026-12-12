@@ -1,11 +1,3 @@
-"""
-ProgramGarden Core - Broker Nodes
-
-상품별 브로커 연결 노드:
-- OverseasStockBrokerNode: 해외주식 전용 브로커
-- OverseasFuturesBrokerNode: 해외선물 전용 브로커
-- KoreaStockBrokerNode: 국내주식 전용 브로커
-"""
 
 from typing import Optional, List, Literal, Dict, TYPE_CHECKING, ClassVar, Any
 from pydantic import Field
@@ -48,9 +40,6 @@ class BaseBrokerNode(BaseNode):
             name="connection",
             type="broker_connection",
             description="i18n:ports.connection",
-            # Executor 가 DAG 전파용으로 주입하는 불투명 핸들. 일반 노드는
-            # 참조할 필요가 없고 broker 의존 노드 (Market/Account/Order)
-            # 가 자동 소비. 값 shape 은 내부 전용.
             example={"_opaque": True, "provider": "ls-sec.co.kr"},
         )
     ]
@@ -69,9 +58,6 @@ class OverseasStockBrokerNode(BaseBrokerNode):
 
     type: Literal["OverseasStockBrokerNode"] = "OverseasStockBrokerNode"
     description: str = "i18n:nodes.OverseasStockBrokerNode.description"
-    # paper_trading — executor 가 읽고(True 면 명시 에러: LS 해외주식 모의투자 미지원),
-    # _node_guide/_anti_patterns/_examples 가 `paper_trading: false` 표기를 정본으로
-    # 가르치는데 모델 선언이 없어 R5(unknown_node_field)가 오탐했다. False 만 유효.
     paper_trading: bool = Field(
         default=False,
         description="Must remain False — LS has no paper-trading channel for overseas stock (use OverseasFuturesBrokerNode for paper trading)",
@@ -81,9 +67,6 @@ class OverseasStockBrokerNode(BaseBrokerNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.STOCK
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 연결(자격증명) 선언 — 챗봇/편집기/검증기 공용. types 는 credential_id 필드의
-    # credential_types 에서 자동 추출된다. 이 계좌를 상속하는 시세/계좌/주문 노드는
-    # 자기 선언 없이 이 브로커 연결을 물려받는다.
     _connection: ClassVar[Dict[str, Any]] = {
         "purpose": "trading",
         "need": "run",
@@ -114,9 +97,9 @@ class OverseasStockBrokerNode(BaseBrokerNode):
         "Creates and caches the LS-Sec session so every downstream overseas_stock node shares the same login",
         "`connection` output is auto-injected into every overseas_stock node by the executor — no manual binding required",
         "credential_types=['broker_ls_overseas_stock'] ensures only the correct credential is selected",
-        "On the first run its recording's request carries no connection; its output is {\"connection\": {provider, product, paper_trading, broker_node_id, and credential_id only when the account is linked}}, and an unlinked account has no credential_id key (never null)",
-        "On a schedule tick the executor injects this broker's own retained output.connection into its request, so a broker tick recording must repeat that connection or the replay refuses it",
-        "Downstream product-scoped nodes reference it by request.connection.broker_node_id set to this node's id; the compiler completes provider/product/paper_trading (and credential_id) from this broker's recorded output.connection",
+        
+        
+        
         "paper_trading must be false; the executor raises if it is true",
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
@@ -296,9 +279,6 @@ class OverseasFuturesBrokerNode(BaseBrokerNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.FUTURES
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 연결(자격증명) 선언 — 챗봇/편집기/검증기 공용. types 는 credential_id 필드의
-    # credential_types 에서 자동 추출된다. 이 계좌를 상속하는 시세/계좌/주문 노드는
-    # 자기 선언 없이 이 브로커 연결을 물려받는다.
     _connection: ClassVar[Dict[str, Any]] = {
         "purpose": "trading",
         "need": "run",
@@ -328,9 +308,9 @@ class OverseasFuturesBrokerNode(BaseBrokerNode):
         "Only broker that natively supports LS-Sec paper trading (set paper_trading=True)",
         "Auto-injects the connection into every overseas_futures node in the same workflow",
         "credential_types=['broker_ls_overseas_futures'] keeps the selector scoped",
-        "On the first run its recording's request carries no connection; its output is {\"connection\": {provider, product, paper_trading, broker_node_id, and credential_id only when the account is linked}}, and an unlinked account has no credential_id key (never null)",
-        "On a schedule tick the executor injects this broker's own retained output.connection into its request, so a broker tick recording must repeat that connection or the replay refuses it",
-        "Downstream product-scoped nodes reference it by request.connection.broker_node_id set to this node's id; the compiler completes provider/product/paper_trading (and credential_id) from this broker's recorded output.connection",
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -448,7 +428,7 @@ class OverseasFuturesBrokerNode(BaseBrokerNode):
                 expression_mode=ExpressionMode.FIXED_ONLY,
                 category=FieldCategory.PARAMETERS,
                 example=True,
-                help_text="Set true for paper trading mode. Overseas futures only allow paper trading in the test suite.",
+                help_text='Set true for paper trading mode.',
             ),
         }
 
@@ -471,9 +451,6 @@ class KoreaStockBrokerNode(BaseBrokerNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.KOREA_STOCK
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 연결(자격증명) 선언 — 챗봇/편집기/검증기 공용. types 는 credential_id 필드의
-    # credential_types 에서 자동 추출된다. 이 계좌를 상속하는 시세/계좌/주문 노드는
-    # 자기 선언 없이 이 브로커 연결을 물려받는다.
     _connection: ClassVar[Dict[str, Any]] = {
         "purpose": "trading",
         "need": "run",
@@ -504,15 +481,15 @@ class KoreaStockBrokerNode(BaseBrokerNode):
         "Dedicated credential type `broker_ls_korea_stock` keeps KRX credentials isolated from overseas ones",
         "Auto-injects connection into every korea_stock scoped node",
         "Executes the Korean-specific workflow P&L tracker (KRW-denominated) when account nodes are wired",
-        "On the first run its recording's request carries no connection; its output is {\"connection\": {provider, product, paper_trading, broker_node_id, and credential_id only when the account is linked}}, and an unlinked account has no credential_id key (never null)",
-        "On a schedule tick the executor injects this broker's own retained output.connection into its request, so a broker tick recording must repeat that connection or the replay refuses it",
-        "Downstream product-scoped nodes reference it by request.connection.broker_node_id set to this node's id; the compiler completes provider/product/paper_trading (and credential_id) from this broker's recorded output.connection",
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
             "pattern": "Setting any paper_trading field on KoreaStockBrokerNode",
             "reason": "KRX workflow routes do not support LS-Sec paper trading — the node does not even expose the field, which is intentional. Any `paper_trading: true` injected externally will be rejected.",
-            "alternative": "Treat every Korean stock workflow as live; use small quantities during development and rely on `dry_run=True` in ExecutionContext for sandbox runs.",
+            "alternative": "Treat every Korean stock workflow as live; use small quantities during development.",
         },
         {
             "pattern": "Mixing an overseas broker credential into a korea_stock workflow",
@@ -601,7 +578,7 @@ class KoreaStockBrokerNode(BaseBrokerNode):
             "Credential type must be `broker_ls_korea_stock` — overseas credentials will not match even though the fields are identical",
             "Use one account and one product per workflow; reuse this broker for every domestic consumer instead of adding a second connection",
             "Every live order counts — always gate order nodes behind IfNode or ConditionNode when experimenting",
-            "Use `dry_run=True` in ExecutionContext for sandbox runs (paper trading is not available at the LS-Sec level)",
+            "Paper trading is not available at the LS-Sec level",
         ],
     }
 

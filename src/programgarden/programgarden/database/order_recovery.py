@@ -1,9 +1,3 @@
-"""Recover verified terminal order totals without inventing individual fills.
-
-The aggregate is separate from trade_history. Late identified executions consume
-its coverage, not its inventory, and cannot create another fill notification.
-Nonterminal totals cannot establish which later executions overlap the snapshot.
-"""
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -114,7 +108,6 @@ def recovery_for_order(conn, tracker, day, number):
 
 
 def adjacent_order_dates(day):
-    """Date mismatches require evidence; never infer that two fills are the same."""
     try:
         parsed = datetime.strptime(day, "%Y%m%d")
     except (TypeError, ValueError):
@@ -123,7 +116,6 @@ def adjacent_order_dates(day):
 
 
 def orders_needing_recovery(tracker):
-    """Include partial fills; absence of any history row is not the criterion."""
     result = []
     with sqlite3.connect(tracker.db_path) as conn:
         scope = tracker.product, tracker.provider, tracker.trading_mode
@@ -146,7 +138,6 @@ def orders_needing_recovery(tracker):
 
 
 def recover_totals(tracker, totals):
-    """Apply a validated batch under the tracker lock, with one SQLite commit."""
     validated = []
     identities = set()
     for total in totals:
@@ -161,9 +152,6 @@ def recover_totals(tracker, totals):
     results = []
     with sqlite3.connect(tracker.db_path) as conn:
         conn.execute("BEGIN IMMEDIATE")
-        # Aggregate execution times are only a recovery ordering, never invented
-        # timestamps for individual executions. Missing basis invalidates PnL,
-        # not a broker-verified execution or the later fresh holdings check.
         for total, (number, symbol, total_qty, price) in sorted(
                 validated, key=lambda item: (item[0].order_date, item[0].fill_time, int(item[1][0]))):
             scope = tracker.product, tracker.provider, tracker.trading_mode
@@ -176,8 +164,6 @@ def recover_totals(tracker, totals):
                     or orders[0][2] != total.side or quantity(orders[0][3]) != total_qty):
                 raise ReconciliationUnavailable("order_total_ownership_mismatch")
             exchange = orders[0][1] or ""
-            # Legacy classification permits a bounded date window, but recovery
-            # cannot count those rows again using an invented canonical date.
             nearby = conn.execute("""
                 SELECT t.order_date FROM trade_history t WHERE t.product=?
                 AND t.provider=? AND t.trading_mode=? AND ltrim(t.order_no,'0')=?
@@ -228,9 +214,6 @@ def recover_totals(tracker, totals):
             if not math.isfinite(float(recovered_price)):
                 raise ReconciliationUnavailable("recovery_price_out_of_range")
             fill_datetime = total.order_date + "_" + total.fill_time
-            # A newly discovered earlier buy cannot silently rewrite an already
-            # valued sell or an external quantity adjustment. That requires a
-            # complete historical replay, not this bounded recovery.
             if total.side == "buy" and missing:
                 later_sell = conn.execute("""
                     SELECT 1 FROM trade_history WHERE product=? AND provider=? AND trading_mode=?
@@ -255,9 +238,6 @@ def recover_totals(tracker, totals):
                     AND provider=? AND trading_mode=? AND symbol=? AND classification='workflow'
                     AND remaining_qty>0 AND fill_datetime<=? ORDER BY fill_datetime,id
                 """, (*scope, symbol, fill_datetime)).fetchall()
-                # Account-wide strategies can sell holdings acquired before this
-                # workflow. Never invent their purchase lots or a zero-cost basis.
-                # Validate stored numbers even when there are too few owned lots.
                 for _, basis, available in lots:
                     quantity(basis)
                     quantity(available)
@@ -295,8 +275,6 @@ def recover_totals(tracker, totals):
                     if not remainder:
                         break
                 unpriced += remainder
-                # estimated_pnl stores only the matched portion for audit. Public
-                # readers must return null whenever any quantity lacks a basis.
                 conn.execute("UPDATE workflow_order_recoveries SET estimated_pnl=?, unpriced_quantity=? WHERE id=?",
                              (str(pnl), str(unpriced), recovery_id))
             results.append({"id": recovery_id, "order_date": total.order_date, "order_no": number,
@@ -309,7 +287,6 @@ def recover_totals(tracker, totals):
 
 
 def observe_covered_execution(conn, tracker, fill):
-    """Return True for a late fill already covered by a terminal aggregate."""
     row = recovery_for_order(conn, tracker, fill.order_date, fill.order_no)
     from .workflow_position_tracker import ExecutionIdentityConflictError
     if row is None:

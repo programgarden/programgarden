@@ -1,15 +1,3 @@
-"""
-Golden Ratio (피보나치 되돌림) 플러그인
-
-피보나치 비율을 이용해 지지/저항 레벨을 계산합니다.
-- 되돌림 레벨: 0.236, 0.382, 0.5, 0.618, 0.786
-- 가격이 레벨 근처에서 반등: 지지 신호
-- 가격이 레벨 근처에서 저항: 저항 신호
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {lookback, level, direction, tolerance}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -95,27 +83,14 @@ def calculate_fibonacci_levels(
     swing_low: float,
     is_uptrend: bool = True
 ) -> Dict[str, float]:
-    """
-    피보나치 되돌림 레벨 계산
-
-    Args:
-        swing_high: 스윙 고점
-        swing_low: 스윙 저점
-        is_uptrend: True면 상승 후 되돌림, False면 하락 후 반등
-
-    Returns:
-        각 피보나치 레벨의 가격
-    """
     diff = swing_high - swing_low
 
     if is_uptrend:
-        # 상승 후 되돌림: 고점에서 아래로
         return {
             level: round(swing_high - diff * ratio, 4)
             for level, ratio in FIB_LEVELS.items()
         }
     else:
-        # 하락 후 반등: 저점에서 위로
         return {
             level: round(swing_low + diff * ratio, 4)
             for level, ratio in FIB_LEVELS.items()
@@ -127,12 +102,6 @@ def find_swing_points(
     lows: List[float],
     lookback: int = 50
 ) -> tuple:
-    """
-    스윙 고점과 저점 찾기
-
-    Returns:
-        (swing_high, swing_low, is_uptrend)
-    """
     if len(highs) < lookback or len(lows) < lookback:
         return None, None, None
 
@@ -145,7 +114,6 @@ def find_swing_points(
     high_idx = recent_highs.index(swing_high)
     low_idx = recent_lows.index(swing_low)
 
-    # 고점이 저점보다 먼저면 상승 후 되돌림
     is_uptrend = high_idx > low_idx
 
     return swing_high, swing_low, is_uptrend
@@ -157,18 +125,6 @@ async def golden_ratio_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Golden Ratio 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {lookback, level, direction, tolerance}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        {passed_symbols, failed_symbols, symbol_results, values, result}
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -196,7 +152,6 @@ async def golden_ratio_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -213,7 +168,6 @@ async def golden_ratio_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -285,7 +239,6 @@ async def golden_ratio_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 스윙 포인트 찾기
         swing_high, swing_low, is_uptrend = find_swing_points(highs, lows, lookback)
 
         if swing_high is None or swing_low is None:
@@ -300,12 +253,10 @@ async def golden_ratio_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 피보나치 레벨 계산
         fib_levels = calculate_fibonacci_levels(swing_high, swing_low, is_uptrend)
         target_price = fib_levels[level]
         current_close = closes[-1]
 
-        # time_series 생성
         time_series = []
         start_idx = max(0, len(rows_sorted) - lookback)
 
@@ -313,7 +264,6 @@ async def golden_ratio_condition(
             original_row = rows_sorted[i]
             close_price = closes[i]
 
-            # 레벨 근접 여부
             distance_pct = abs(close_price - target_price) / target_price if target_price > 0 else 1
             near_level = distance_pct <= tolerance
 
@@ -351,7 +301,6 @@ async def golden_ratio_condition(
             "time_series": time_series,
         })
 
-        # 현재 가격과 레벨 근접 여부
         current_distance = abs(current_close - target_price) / target_price if target_price > 0 else 1
         is_near = current_distance <= tolerance
 
@@ -367,10 +316,9 @@ async def golden_ratio_condition(
             "is_uptrend": is_uptrend,
         })
 
-        # 조건 평가
         if direction == "support":
             passed_condition = is_near and current_close >= target_price
-        else:  # resistance
+        else:
             passed_condition = is_near and current_close <= target_price
 
         if passed_condition:

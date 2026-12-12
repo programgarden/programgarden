@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1941 (Domestic Stock per-issue stock-loan daily trend).
-
-t1941 returns the daily stock-loan (대차거래) trend for a single issue
-across a date range: per-day close, total volume, new loan executions,
-loan returns, outstanding loan balance (quantity + value), and net loan
-balance change.
-
-Response carries:
-    - ``OutBlock1`` (``block``) — list of per-day rows. No ``cont_block``
-      is present for this TR per source.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale of price / value fields and time ordering of rows are
-      NOT declared in the source available to this codebase; consume as
-      returned by LS.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1941.py``.
-"""
 
 from typing import Literal, Optional
 
@@ -30,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1941RequestHeader(BlockRequestHeader):
-    """t1941 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1941ResponseHeader(BlockResponseHeader):
-    """t1941 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1941InBlock(BaseModel):
-    """t1941InBlock — input block for the per-issue stock-loan daily trend query."""
 
     shcode: str = Field(
         default="",
@@ -63,13 +38,6 @@ class T1941InBlock(BaseModel):
 
 
 class T1941OutBlock1(BaseModel):
-    """t1941OutBlock1 — per-day stock-loan trend row.
-
-    Decimal scale of price / value fields and time ordering of rows are
-    NOT declared in the source available to this codebase; consume as
-    returned by LS. Net loan balance change (``tovoldif``) can take any
-    sign — positive, negative, and zero examples preserved.
-    """
 
     date: str = Field(
         default="",
@@ -164,7 +132,6 @@ class T1941OutBlock1(BaseModel):
 
 
 class T1941Request(BaseModel):
-    """t1941 request envelope."""
 
     header: T1941RequestHeader = T1941RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -185,7 +152,6 @@ class T1941Request(BaseModel):
 
 
 class T1941Response(BaseModel):
-    """t1941 response envelope."""
 
     header: Optional[T1941ResponseHeader] = None
     block: list[T1941OutBlock1] = []

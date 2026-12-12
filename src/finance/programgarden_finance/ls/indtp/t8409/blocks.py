@@ -1,64 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t8409 (업종차트(N분) / sector N-minute chart).
-
-t8409 returns an **N-minute chart** for one market sector / index. The
-response is a two-block chart envelope:
-    - ``t8409OutBlock`` (``cont_block``) — metadata + continuation cursor:
-      previous-day and today's sector index OHLC, previous-day volume, today's
-      cumulative traded value, the continuation cursors (``cts_date`` /
-      ``cts_time``), session start/end times and the record count. Present only
-      while more data is available.
-    - ``t8409OutBlock1`` (``block``) — list of N-minute bars (one row per bar),
-      each carrying the bar date/time, the bar OHLC, the traded volume and the
-      traded value.
-
-Bar interval is selected via ``T8409InBlock.ncnt``: '0' = 30 seconds,
-'1' = 1-minute, 'n' = n-minute.
-
-Pagination is via the ``cts_date`` / ``cts_time`` continuation cursors (feed
-the previous response's ``cont_block.cts_date`` / ``cont_block.cts_time`` back
-into the next request's InBlock).
-
-REST endpoint: ``POST /indtp/chart`` (``KOREA_STOCK_INDTP_CHART_URL``) — the
-**same** endpoint as t8408 (업종차트 틱/n틱). This is a **distinct** endpoint
-from the 업종(sector) market-data TRs (t1511 / t1514 / t1516), which route to
-``/indtp/market-data``.
-
-AI-chatbot field-disambiguation note (IMPORTANT — read before mapping fields):
-    Every OHLC value in this TR is a **sector INDEX level (index points),
-    NOT a KRW price**. The previous-day OHLC (``jisiga`` / ``jihigh`` /
-    ``jilow`` / ``jiclose``), today's OHLC (``disiga`` / ``dihigh`` /
-    ``dilow`` / ``diclose``) and each bar's OHLC (``open`` / ``high`` /
-    ``low`` / ``close``) are all index points. Do **not** interpret them as
-    won prices.
-
-Unit cross-check note (IMPORTANT — value / volume units are NOT declared by LS):
-    LS does not formally declare the units of the traded-value fields
-    (``disvalue`` / ``value``) or the volume fields (``jivolume`` /
-    ``jdiff_vol``). They were cross-checked from the LS sample response:
-    ``value ÷ jdiff_vol`` yields ~10,000–14,000, i.e. a plausible KOSPI
-    volume-weighted average price in KRW per share, only when
-    ``value`` is in **millions of KRW (백만원)** and ``jdiff_vol`` is in
-    **thousands of shares (천주)**. That scale also reproduces a ~7.5 trillion
-    KRW / day KOSPI turnover and a ~570-million-share prev-day volume, matching
-    2023-06 KOSPI figures. The same units apply to ``disvalue`` (백만원) and
-    ``jivolume`` (천주). These are cross-checked, **not** formally declared by
-    LS spec — descriptions say so.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas``):
-    - Index OHLC fields are typed ``float``. LS may serialize these values as
-      JSON strings ("2610.97"); Pydantic v2 auto-coerces them to ``float``.
-    - LS declares an OHLC scale of 10.2 for the index fields.
-    - ``stime`` / ``etime`` are 'HHMMSS' placeholders declared currently
-      unused per LS spec; not guessed here (no-inference).
-    - ``dshmin`` carries the LS label '분(minutes)'; its exact semantics are
-      not further declared by LS spec (declared length 2 only) — not guessed.
-    - ``cts_time`` declared length is 10; treat continuation cursors as opaque
-      LS-defined tokens.
-    - OutBlock / OutBlock1 ``examples`` are the literal values from the LS REST
-      sample response (shcode '001', date 20230605).
-
-Added by LS Securities on 2026-06-04.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -69,17 +8,14 @@ from ...models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T8409RequestHeader(BlockRequestHeader):
-    """t8409 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T8409ResponseHeader(BlockResponseHeader):
-    """t8409 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T8409InBlock(BaseModel):
-    """t8409InBlock — input block for the sector N-minute-chart query (all fields required)."""
 
     shcode: str = Field(
         ...,
@@ -180,7 +116,6 @@ class T8409InBlock(BaseModel):
 
 
 class T8409Request(BaseModel):
-    """t8409 request envelope."""
 
     header: T8409RequestHeader = T8409RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -200,7 +135,6 @@ class T8409Request(BaseModel):
 
 
 class T8409OutBlock(BaseModel):
-    """t8409OutBlock — metadata + continuation cursor block (present only when more data exists)."""
 
     shcode: str = Field(
         default="",
@@ -357,7 +291,6 @@ class T8409OutBlock(BaseModel):
 
 
 class T8409OutBlock1(BaseModel):
-    """t8409OutBlock1 — one N-minute bar in the sector chart."""
 
     date: str = Field(
         default="",
@@ -435,7 +368,6 @@ class T8409OutBlock1(BaseModel):
 
 
 class T8409Response(BaseModel):
-    """t8409 response envelope."""
 
     header: Optional[T8409ResponseHeader] = None
     cont_block: Optional[T8409OutBlock] = Field(

@@ -23,20 +23,11 @@ logger = logging.getLogger("programgarden.ls.overseas_stock.accno.COSAQ01400")
 
 
 class TrCOSAQ01400(TRAccnoAbstract):
-    """
-    LS증권 OpenAPI의 COSAQ01400 계좌 주문 내역 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: COSAQ01400Request,
     ):
-        """
-        TrCOSAQ01400 생성자
-
-        Args:
-            request_data (COSAQ01400Request): 주문 내역 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,
@@ -48,9 +39,6 @@ class TrCOSAQ01400(TRAccnoAbstract):
         if not isinstance(self.request_data, COSAQ01400Request):
             raise TrRequestDataNotFoundException()
 
-        # annotate generic for better static typing / IDE help
-        # use an instance method _build_response (defined below) so it's available
-        # even if callers access helpers after construction
         self._generic: GenericTR[COSAQ01400Response] = GenericTR(self.request_data, self._build_response, url=URLS.ACCNO_URL)
 
     def _build_response(self, resp: Optional[object], resp_json: Optional[Dict[str, Any]], resp_headers: Optional[Dict[str, Any]], exc: Optional[Exception]) -> COSAQ01400Response:
@@ -96,17 +84,10 @@ class TrCOSAQ01400(TRAccnoAbstract):
         return result
 
     async def req_async(self) -> COSAQ01400Response:
-        """
-        비동기적으로 해외주식 계좌 주문 내역을 요청합니다.
-
-        Returns:
-            COSAQ01400Response: 요청 결과를 포함하는 응답 객체
-        """
 
         return await self._generic.req_async()
 
     async def _req_async_with_session(self, session: aiohttp.ClientSession) -> COSAQ01400Response:
-        # kept for backward compatibility if other modules call this helper directly
         if hasattr(self._generic, "_req_async_with_session"):
             return await self._generic._req_async_with_session(session)
 

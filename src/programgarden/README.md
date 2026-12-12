@@ -101,8 +101,7 @@ Legacy `order_result` and `order_id` outputs are unchanged. The projection occur
 after fill confirmation, and fractional-remainder annotation;
 an accepted order is not promoted to a fill without confirmation. Rejections and
 `no_signal` keep their original diagnostics/reason as an outcome row, with no
-fabricated order number. Dry runs add a `simulated` row while retaining the legacy
-flat simulation envelope; request/credential data is not copied into the row.
+fabricated order number.
 Automatic iteration merges these rows into one list. Implicit SplitNode collection
 of a new-order result retains its legacy `order_result` row shape; explicit
 `nodes.order.result` bindings always read the list. Modify/cancel nodes retain their
@@ -124,24 +123,6 @@ results retain usable `values` with `_partial_failure` and `_failure_reason`.
 The existing exchange fallback and empty upstream no-signal behavior remain.
 Futures master errors likewise report the observed catalogue and original broker
 fields without inferring account entitlement, token or quota causes.
-
-### Dry Run (워크플로우 검증용 모의 실행)
-
-실제 주문/알림/Realtime WebSocket 연결 없이 워크플로우를 검증합니다.
-
-- ScheduleNode / TradingHoursFilterNode → 1 cycle 후 즉시 종료
-- 주문 노드 → LS API 미호출, `{"order_id": "DRYRUN-<uuid>", "status": "simulated", ...}` 반환
-- Realtime 노드 → WebSocket 미개방, `{"status": "skipped_dry_run"}` 반환
-- Messaging 노드(Telegram 등) → no-op, `{"status": "simulated"}` 반환
-- 조회/백테스트 노드 → 기존 동작 유지 (실제 API 경로)
-
-```python
-job = await pg.run_async(
-    definition=workflow_definition,
-    context={"dry_run": True},
-    secrets={...},
-)
-```
 
 ### 워크플로우 정의 (JSON)
 
@@ -171,10 +152,10 @@ job = await pg.run_async(
 
 ## 주요 특징
 
-- **노드 기반 DSL**: 74개 내장 노드를 조합하여 코딩 없이 자동매매 전략 구성
+- **노드 기반 DSL**: 78개 내장 노드를 조합하여 코딩 없이 자동매매 전략 구성
 - **실시간 처리**: WebSocket 기반 실시간 시세, 계좌, 체결 이벤트 수신
 - **AI Agent 통합**: LLMModelNode + AIAgentNode로 LLM 기반 분석/의사결정
-- **플러그인 확장**: 86개 내장 전략 플러그인 (RSI, MACD, 볼린저밴드, 이치모쿠, 듀얼모멘텀, 터틀브레이크아웃 등)
+- **플러그인 확장**: 88개 내장 전략 플러그인 (RSI, MACD, 볼린저밴드, 이치모쿠, 듀얼모멘텀, 터틀브레이크아웃 등)
 - **ExecutionListener**: 10개 이상의 콜백으로 실행 상태 실시간 모니터링
 - **위험 관리**: WorkflowRiskTracker로 HWM/drawdown 추적, 포지션 사이징
 - **동적 노드 주입**: 런타임에 커스텀 노드 등록 및 실행
@@ -183,7 +164,7 @@ job = await pg.run_async(
 
 ```
 5-Layer Architecture:
-1. Registry Layer   - 노드/플러그인 메타데이터 (76개 노드, 86개 플러그인)
+1. Registry Layer   - 노드/플러그인 메타데이터 (78개 노드, 88개 플러그인)
 2. Credential Layer - 인증 정보 관리
 3. Definition Layer - JSON 워크플로우 정의 (노드, 엣지, 크레덴셜)
 4. Job Layer        - 상태 유지 실행 인스턴스 (최대 24시간 장기 실행)

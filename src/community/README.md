@@ -13,9 +13,9 @@ poetry add programgarden-community
 
 요구 사항: Python 3.12+
 
-## 포함 플러그인 (86개)
+## 포함 플러그인 (88개)
 
-### Technical (기술적 분석) - 67개
+### Technical (기술적 분석) - 69개
 
 | 플러그인 | 설명 |
 |----------|------|
@@ -86,13 +86,15 @@ poetry add programgarden-community
 | GrahamNumber | 그레이엄 넘버 (EPS·BPS 기준 적정가 이하 선별) |
 | DCFFairValue | 현금흐름 할인(DCF) 적정가 대비 저평가 선별 (잉여현금흐름 데이터 별도 필요) |
 | EVEBITDAScreen | EV/EBITDA 배수 기준 저평가 선별 |
+| PriceChange | 기준가(전일 종가/오늘 시가/N봉 전 종가) 대비 ±N% 등락 판정 |
+| PriceLevel | 현재가가 정한 가격 이상/이하인지 판정 |
 
 ### Position (포지션 관리) - 19개
 
 | 플러그인 | 설명 |
 |----------|------|
-| StopLoss | 손절 (손실 한도 도달 시 매도) |
-| ProfitTarget | 익절 (수익 목표 도달 시 매도) |
+| StopLoss | 손절 (손실 한도 도달 시 매도; 비율 `stop_percent` 또는 진입가 기준 틱 거리 `stop_ticks`) |
+| ProfitTarget | 익절 (수익 목표 도달 시 매도; 비율 `target_percent` 또는 진입가 기준 틱 거리 `target_ticks`) |
 | TrailingStop | 트레일링 스탑 (HWM 기반 drawdown 관리) |
 | TimeBasedExit | 보유 기간 초과 시 청산 |
 | PartialTakeProfit | 다단계 분할 익절 |

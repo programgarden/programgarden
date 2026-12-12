@@ -1,33 +1,5 @@
-"""Pydantic models for LS Securities OpenAPI t1102 (주식현재가(시세)조회 / current quote + fundamentals + broker flow).
 
-t1102 returns a comprehensive current-quote view for a Korean stock symbol:
-basic price/sign/volume, today's session OHLC + timing, 52-week and YTD
-high/low, valuation indicators (PER/PBR/시가총액), top-5 broker buy/sell flow,
-foreign-broker aggregate flow, two prior-quarter financial snapshots with
-year-over-year deltas, supervision/restriction flags, VI metadata, SPAC /
-liquidity / lending / ETF-ETN advisory flags, and NXT venue extras.
-
-Use t1101 for a 10-level orderbook only (no fundamentals, no broker flow).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and the ``listing`` (천 단위) /
-      ``capital`` (백만원) / ``total`` (억원) units mirror LS labels
-      verbatim.
-    - The 5-broker top-flow rows (``offernocd1..5`` / ``bidnocd1..5``) are
-      kept as flat scalar fields (Phase 4d ETF pattern). Broker code →
-      brokerage-name resolution and 매도/매수 sign convention are NOT
-      declared in the available source.
-    - ``info1`` ~ ``info5`` advisory free-text labels and ``janginfo`` /
-      ``alloc_gubun`` / ``low_lqdt_gu`` / ``abnormal_rise_gu`` / ``lend_text``
-      / ``ty_text`` / ``spac_gubun`` flag value sets per LS source labels
-      where declared, else "consume as returned by LS".
-"""
-
-from typing import Dict, Literal, Optional
+from typing import Dict, Literal, Optional, Union
 
 from pydantic import BaseModel, PrivateAttr, Field
 from requests import Response
@@ -36,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1102RequestHeader(BlockRequestHeader):
-    """t1102 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1102ResponseHeader(BlockResponseHeader):
-    """t1102 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1102InBlock(BaseModel):
-    """t1102InBlock — input block for the comprehensive current quote query."""
 
     shcode: str = Field(
         ...,
@@ -63,7 +32,6 @@ class T1102InBlock(BaseModel):
 
 
 class T1102Request(BaseModel):
-    """t1102 request envelope."""
 
     header: T1102RequestHeader = T1102RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -83,13 +51,6 @@ class T1102Request(BaseModel):
 
 
 class T1102OutBlock(BaseModel):
-    """t1102OutBlock — comprehensive current-quote block.
-
-    Decimal scale, currency unit, and broker-code resolution are NOT
-    declared in the source available to this codebase; consume as returned
-    by LS. Unit hints in field titles ('백만원', '천 단위', '억원') mirror
-    LS Korean source labels verbatim.
-    """
 
     hname: str = Field(..., title="한글 종목명 (Korean name)", description="Korean issue name.", examples=["삼성전자"])
     price: int = Field(..., title="현재가 (Current price)", description="Current price for the issue.", examples=[79800])
@@ -215,7 +176,11 @@ class T1102OutBlock(BaseModel):
     target: int = Field(..., title="목표가 (Target price)", description="Analyst target price (LS-aggregated). 0 when not available.", examples=[0, 95000])
     capital: int = Field(..., title="자본금 (백만원) (Capital, millions)", description="Issued capital in millions of KRW per LS source label '백만원'.", examples=[778047])
     abscnt: int = Field(..., title="유동주식수 (천 단위) (Float shares, thousands)", description="Free-float share count in thousands of shares per LS source label '천 단위'.", examples=[4500000])
-    parprice: int = Field(..., title="액면가 (Par value)", description="Per-share par (face) value.", examples=[100])
+    parprice: Union[int, float] = Field(..., title="액면가 (Par value)", description=(
+        "Per-share par (face) value. Usually a whole number of KRW, but LS sends a decimal for some foreign "
+        "issuers listed on KRX (e.g. 2.5 for 900120 / 900140), although the TR spec says Number(8). An int "
+        "stays an int; a decimal is kept as a float instead of rejecting the whole response."),
+        examples=[100, 2.5])
     gsmm: str = Field(..., title="결산월 (Fiscal close month)", description="Fiscal year-end month in 'MM' format.", examples=["12"])
     subprice: int = Field(..., title="대용가 (Substitute price)", description="Substitute (collateral) reference price.", examples=[63800])
     total: int = Field(..., title="시가총액 (억원) (Market cap, hundred-millions)", description="Market capitalization in 100-millions of KRW (억원) per LS source label.", examples=[4762000])
@@ -264,7 +229,6 @@ class T1102OutBlock(BaseModel):
 
 
 class T1102Response(BaseModel):
-    """t1102 response envelope."""
 
     header: Optional[T1102ResponseHeader]
     block: Optional[T1102OutBlock] = Field(

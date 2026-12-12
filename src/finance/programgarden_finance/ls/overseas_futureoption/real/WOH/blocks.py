@@ -1,35 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI WOH (Overseas Options Real-time Orderbook).
-
-WOH is a Real-time WebSocket TR that pushes the 5-level bid / ask
-orderbook for an overseas-options contract. The ``WOHRealRequestBody``
-carries the WebSocket subscription envelope (``tr_cd`` + ``tr_key`` —
-short option symbol padded to 8 characters); the ``WOHRealResponseBody``
-carries the per-update push payload (5 ask + 5 bid levels with prices,
-remaining quantities, and order counts; plus totals). The response
-schema mirrors OVH's overseas-futures schema — LS does not declare any
-options-specific extensions in the available source for the orderbook
-stream.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Decimal scale, currency unit, contract multiplier, strike, and tick
-      value are NOT declared in the available source — examples are
-      illustrative shapes only and must not be treated as authoritative
-      scale references.
-    - The LS WSS short-symbol encoding for overseas options is NOT
-      declared in the available source and **no example script exists for
-      WOH** (unlike OVH which has ``real_OVH.py``). ``tr_key`` and
-      ``symbol`` examples therefore use neutral 8-character placeholders
-      and explicitly disclaim the format — consume as accepted / returned
-      by LS.
-    - All numeric fields are typed ``str`` in source — preserved verbatim.
-      Stringified-numeric semantics not declared.
-    - The 5 orderbook levels are documented as standard 1..5 best-bid /
-      best-ask depth. No source-level constraint marker is declared for WOH.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -39,23 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class WOHRealRequestHeader(BlockRealRequestHeader):
-    """WOH real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class WOHRealResponseHeader(BlockRealResponseHeader):
-    """WOH real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class WOHRealRequestBody(BaseModel):
-    """WOHRealRequestBody — WebSocket subscription envelope for option orderbook push.
-
-    ``tr_key`` carries the short overseas-options contract symbol whose
-    LS WSS encoding is **not declared in the available source**. The
-    ``ensure_trailing_8_spaces`` validator right-pads to 8 characters for
-    the LS WSS framing requirement.
-    """
 
     tr_cd: str = Field(
         default="WOH",
@@ -106,13 +65,6 @@ class WOHRealRequest(BaseModel):
 
 
 class WOHRealResponseBody(BaseModel):
-    """WOHRealResponseBody — per-update orderbook push payload for an overseas-options contract.
-
-    Schema mirrors OVH's overseas-futures orderbook schema verbatim per
-    source. Contains symbol identification, an LS-side timestamp, and 5
-    ask / 5 bid levels (price + remaining quantity + order count per
-    level), plus totals across all levels.
-    """
 
     symbol: str = Field(
         ...,

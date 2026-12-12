@@ -5,8 +5,6 @@ from programgarden_finance.ls.tr_base import set_tr_header_options
 from programgarden_finance.ls.models import SetupOptions
 from programgarden_finance.ls.token_manager import TokenManager
 
-# 업종(indtp) 3 TR(t1511/t1514/t1516)은 신규 최상위 도메인 ls.업종()/ls.indtp() 로
-# 이전되었습니다. 아래 메서드는 하위호환 deprecation 위임 shim 으로만 남습니다.
 from programgarden_finance.ls.indtp import Indtp
 from programgarden_finance.ls.indtp.t1511 import TrT1511
 from programgarden_finance.ls.indtp.t1511.blocks import T1511InBlock, T1511RequestHeader
@@ -29,13 +27,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class Sector:
-    """
-    국내 주식 테마를 조회하는 Sector 클래스입니다.
-
-    API 엔드포인트: /stock/sector (테마 t1531/t1532/t1537).
-    업종(t1511/t1514/t1516)은 ls.업종()(/indtp/market-data) 로 이전되었으며,
-    아래 업종 메서드는 deprecation 위임 shim 으로만 남습니다.
-    """
 
     def __init__(self, token_manager: TokenManager):
         if not token_manager:
@@ -49,7 +40,6 @@ class Sector:
         header: Optional[T1511RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1511:
-        """[deprecated] ls.업종().업종현재가() 로 이전됨. ls.국내주식().업종테마() 경유는 finance 2.0 에서 제거됩니다."""
         warnings.warn(
             "ls.국내주식().업종테마().업종현재가() 는 deprecated 입니다. "
             "ls.업종().업종현재가() 로 이전됨 (finance 2.0 에서 제거).",
@@ -67,7 +57,6 @@ class Sector:
         header: Optional[T1514RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1514:
-        """[deprecated] ls.업종().업종기간별추이() 로 이전됨. ls.국내주식().업종테마() 경유는 finance 2.0 에서 제거됩니다."""
         warnings.warn(
             "ls.국내주식().업종테마().업종기간별추이() 는 deprecated 입니다. "
             "ls.업종().업종기간별추이() 로 이전됨 (finance 2.0 에서 제거).",
@@ -85,7 +74,6 @@ class Sector:
         header: Optional[T1516RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1516:
-        """[deprecated] ls.업종().업종별종목시세() 로 이전됨. ls.국내주식().업종테마() 경유는 finance 2.0 에서 제거됩니다."""
         warnings.warn(
             "ls.국내주식().업종테마().업종별종목시세() 는 deprecated 입니다. "
             "ls.업종().업종별종목시세() 로 이전됨 (finance 2.0 에서 제거).",
@@ -103,19 +91,6 @@ class Sector:
         header: Optional[T1531RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1531:
-        """
-        테마별종목을 조회합니다.
-
-        테마명 또는 테마코드로 전체 테마 리스트 및 평균등락률을 조회합니다.
-
-        Args:
-            body (T1531InBlock): tmname(테마명), tmcode(테마코드) 입력
-            header (Optional[T1531RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1531: 테마별종목 조회 인스턴스
-        """
 
         request_data = T1531Request(
             body={
@@ -141,19 +116,6 @@ class Sector:
         header: Optional[T1532RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1532:
-        """
-        종목별테마를 조회합니다.
-
-        종목코드로 해당 종목이 속한 테마 리스트를 조회합니다.
-
-        Args:
-            body (T1532InBlock): shcode(종목코드) 입력
-            header (Optional[T1532RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1532: 종목별테마 조회 인스턴스
-        """
 
         request_data = T1532Request(
             body={
@@ -179,19 +141,6 @@ class Sector:
         header: Optional[T1537RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1537:
-        """
-        테마종목별시세를 조회합니다.
-
-        테마코드로 해당 테마에 속한 종목들의 시세를 조회합니다.
-
-        Args:
-            body (T1537InBlock): tmcode(테마코드) 입력
-            header (Optional[T1537RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1537: 테마종목별시세 조회 인스턴스
-        """
 
         request_data = T1537Request(
             body={

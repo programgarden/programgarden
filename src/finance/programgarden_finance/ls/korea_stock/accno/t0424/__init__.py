@@ -22,14 +22,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT0424(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t0424 주식잔고2 API용 클래스입니다.
-
-    단가구분, 체결구분, 단일가구분, 제비용포함 여부 조건으로
-    계좌 내 보유 종목별 잔고수량, 평가금액, 손익 등을 조회합니다.
-
-    cts_expcode 기반 연속조회를 지원합니다.
-    """
 
     def __init__(
         self,
@@ -119,18 +111,6 @@ class TrT0424(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T0424Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T0424Response]:
-        """
-        동기 방식으로 주식잔고2 전체를 연속조회합니다.
-
-        cts_expcode 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T0424Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T0424Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t0424 response missing continuation data")
@@ -145,18 +125,6 @@ class TrT0424(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T0424Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T0424Response]:
-        """
-        비동기 방식으로 주식잔고2 전체를 연속조회합니다.
-
-        cts_expcode 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T0424Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T0424Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t0424 response missing continuation data")

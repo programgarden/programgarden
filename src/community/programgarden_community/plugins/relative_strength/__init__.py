@@ -1,13 +1,3 @@
-"""
-RelativeStrength (상대 강도) 플러그인
-
-벤치마크 대비 상대 성과를 비교하여 섹터 로테이션/종목 필터링.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-  벤치마크 종목 데이터도 함께 포함되어야 함
-- fields: {lookback, benchmark_symbol, rank_method, threshold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -88,7 +78,6 @@ async def relative_strength_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """상대 강도 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -108,7 +97,6 @@ async def relative_strength_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -125,7 +113,6 @@ async def relative_strength_condition(
     if not symbols:
         symbols = [{"symbol": s, "exchange": symbol_exchange_map.get(s, "UNKNOWN")} for s in symbol_data_map if s != benchmark_symbol]
 
-    # 벤치마크 수익률 계산
     benchmark_return = 0.0
     if benchmark_symbol in symbol_data_map:
         bm_sorted = sorted(symbol_data_map[benchmark_symbol], key=lambda x: x.get(date_field, ""))
@@ -133,7 +120,6 @@ async def relative_strength_condition(
         if len(bm_prices) > lookback:
             benchmark_return = (bm_prices[-1] - bm_prices[-lookback - 1]) / bm_prices[-lookback - 1] * 100
 
-    # 각 종목 수익률 계산
     passed, failed, symbol_results, values = [], [], [], []
     rs_scores = []
 
@@ -165,7 +151,6 @@ async def relative_strength_condition(
         rs_raw = asset_return - benchmark_return
         rs_scores.append({"symbol": symbol, "exchange": exchange, "rs_raw": rs_raw, "asset_return": asset_return})
 
-    # percentile/z_score 계산
     if rs_scores:
         raw_values = [s["rs_raw"] for s in rs_scores]
         mean_rs = sum(raw_values) / len(raw_values)
@@ -203,7 +188,6 @@ async def relative_strength_condition(
                 "benchmark_return": round(benchmark_return, 2),
             })
 
-            # time_series
             rows_sorted = sorted(symbol_data_map.get(symbol, []), key=lambda x: x.get(date_field, ""))
             time_series = []
             if rows_sorted:
@@ -219,7 +203,6 @@ async def relative_strength_condition(
                 })
             values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-    # 랭킹
     ranking = sorted(
         [{"symbol": s["symbol"], "rs_score": next((r["rs_score"] for r in symbol_results if r.get("symbol") == s["symbol"]), 0)} for s in rs_scores],
         key=lambda x: x["rs_score"],

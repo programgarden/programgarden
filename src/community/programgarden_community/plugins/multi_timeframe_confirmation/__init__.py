@@ -1,13 +1,3 @@
-"""
-MultiTimeframeConfirmation (다중 타임프레임 확인) 플러그인
-
-단기/중기/장기 3개 기간의 추세 일치 여부 확인.
-모든 타임프레임이 동일 방향일 때만 신호 발생하여 허위 신호 감소.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {short_period, medium_period, long_period, require_all, indicator}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -90,7 +80,6 @@ MTF_CONFIRMATION_SCHEMA = PluginSchema(
 
 
 def _sma(prices: List[float], period: int) -> Optional[float]:
-    """단순 이동평균 (마지막 값)"""
     if len(prices) < period:
         return None
     return sum(prices[-period:]) / period
@@ -103,7 +92,6 @@ async def multi_timeframe_confirmation_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """다중 타임프레임 확인 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -123,7 +111,6 @@ async def multi_timeframe_confirmation_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -174,7 +161,6 @@ async def multi_timeframe_confirmation_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 각 타임프레임의 추세 판단
         if direction == "bullish":
             short_aligned = current_price > short_ma
             medium_aligned = current_price > medium_ma
@@ -206,7 +192,6 @@ async def multi_timeframe_confirmation_condition(
             "alignment": alignment, "confirmed": passed_condition,
         })
 
-        # time_series
         time_series = []
         if rows_sorted:
             last_row = rows_sorted[-1]

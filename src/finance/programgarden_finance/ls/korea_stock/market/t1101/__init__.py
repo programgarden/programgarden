@@ -20,13 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1101(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1101 주식현재가호가조회 API용 클래스입니다.
-
-    매도/매수 10단계 호가, 잔량, 직전대비, 예상체결가를 조회합니다.
-
-    ※ 종합 시세(PER/PBR/시가총액/증권사동향/재무실적)가 필요하면 TrT1102를 사용하세요.
-    """
 
     def __init__(
         self,

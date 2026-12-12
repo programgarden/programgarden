@@ -30,12 +30,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class Ranking:
-    """
-    국내 주식 순위(상위종목)를 조회하는 Ranking 클래스입니다.
-
-    시가총액상위, 거래량상위 등 종목 순위 조회 TR을 제공합니다.
-    API 엔드포인트: /stock/high-item
-    """
 
     def __init__(self, token_manager: TokenManager):
         if not token_manager:
@@ -49,20 +43,6 @@ class Ranking:
         header: Optional[T1444RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1444:
-        """
-        업종별 시가총액 상위 종목을 조회합니다.
-
-        현재가, 등락률, 거래량, 시가총액, 업종 내 비중, 외국인 보유비중을 반환합니다.
-        idx 기반 연속조회를 지원합니다 (한 번에 약 20건).
-
-        Args:
-            body (T1444InBlock): upcode(업종코드 3자리), idx(연속조회키) 입력
-            header (Optional[T1444RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1444: 시가총액상위 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
 
         request_data = T1444Request(
             body={
@@ -88,21 +68,6 @@ class Ranking:
         header: Optional[T1452RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1452:
-        """
-        거래량 상위 종목을 조회합니다.
-
-        시장구분, 등락률/가격/거래량 필터를 설정하여
-        현재가, 등락률, 누적거래량, 회전율, 전일비를 반환합니다.
-        idx 기반 연속조회를 지원합니다 (한 번에 약 40건).
-
-        Args:
-            body (T1452InBlock): gubun(시장구분), jnilgubun(전일구분), 필터 조건, idx(연속조회키) 입력
-            header (Optional[T1452RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1452: 거래량상위 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
 
         request_data = T1452Request(
             body={
@@ -128,21 +93,6 @@ class Ranking:
         header: Optional[T1463RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1463:
-        """
-        거래대금 상위 종목을 조회합니다.
-
-        시장구분, 가격/거래량 필터를 설정하여
-        현재가, 등락률, 거래대금, 전일거래대금, 전일비, 시가총액을 반환합니다.
-        idx 기반 연속조회를 지원합니다 (한 번에 약 20건).
-
-        Args:
-            body (T1463InBlock): gubun(시장구분), jnilgubun(전일구분), 필터 조건, idx(연속조회키) 입력
-            header (Optional[T1463RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1463: 거래대금상위 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
 
         request_data = T1463Request(
             body={
@@ -168,21 +118,6 @@ class Ranking:
         header: Optional[T1441RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1441:
-        """
-        등락률 상위 종목을 조회합니다.
-
-        시장구분, 상승/하락, 가격/거래량 필터를 설정하여
-        현재가, 등락률, 거래량, 시가총액을 반환합니다.
-        idx 기반 연속조회를 지원합니다.
-
-        Args:
-            body (T1441InBlock): gubun1(시장구분), gubun2(상승하락), 필터 조건, idx(연속조회키) 입력
-            header (Optional[T1441RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1441: 등락율상위 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
 
         request_data = T1441Request(
             body={
@@ -208,21 +143,6 @@ class Ranking:
         header: Optional[T1466RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1466:
-        """
-        전일 동시간 대비 거래량이 급증한 종목을 조회합니다.
-
-        시장구분, 가격/거래량 필터를 설정하여
-        현재가, 등락률, 전일동시간거래량, 금일거래량, 거래급증률을 반환합니다.
-        idx 기반 연속조회를 지원합니다.
-
-        Args:
-            body (T1466InBlock): gubun(시장구분), 필터 조건, idx(연속조회키) 입력
-            header (Optional[T1466RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1466: 전일동시간대비거래급증 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
 
         request_data = T1466Request(
             body={
@@ -248,21 +168,6 @@ class Ranking:
         header: Optional[T1481RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1481:
-        """
-        시간외 거래에서 등락률 상위 종목을 조회합니다.
-
-        시장구분, 상승/하락, 가격/거래량 필터를 설정하여
-        시간외 현재가, 등락률, 거래량을 반환합니다.
-        idx 기반 연속조회를 지원합니다.
-
-        Args:
-            body (T1481InBlock): gubun(시장구분), 필터 조건, idx(연속조회키) 입력
-            header (Optional[T1481RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT1481: 시간외등락율상위 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
 
         request_data = T1481Request(
             body={
@@ -288,9 +193,6 @@ class Ranking:
         header: Optional[T1482RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1482:
-        """
-        LS openAPI의 t1482 시간외거래량상위을(를) 조회합니다.
-        """
 
         request_data = T1482Request(
             body={

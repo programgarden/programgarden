@@ -21,9 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1903(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1903 ETF일별추이 클래스입니다.
-    """
 
     def __init__(self, request_data: T1903Request):
         super().__init__(
@@ -92,7 +89,6 @@ class TrT1903(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1903Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1903Response]:
-        """동기 방식으로 ETF일별추이 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1903Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1903 response missing continuation data")
@@ -102,7 +98,6 @@ class TrT1903(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1903Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1903Response]:
-        """비동기 방식으로 ETF일별추이 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1903Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1903 response missing continuation data")

@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1665 (Domestic Stock period-wise investor net trading chart).
-
-t1665 returns a time series of net buy/sell quantities and amounts by investor
-category (individual / foreign / institutional / their sub-categories) for the
-requested market across a date range, plus the matching market index value
-per row. The response carries:
-
-    - ``OutBlock`` (``cont_block``) — input echo: market code, market name,
-      exchange-mapped industry code.
-    - ``OutBlock1`` (``block``) — list of per-period rows, one per business
-      day / week / month per ``gubun3``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, sign convention (net buy positive vs.
-      net sell positive), and time ordering of ``OutBlock1`` rows are NOT
-      declared in the source available to this codebase. Quantity and
-      amount fields therefore include positive, negative, and zero
-      ``examples`` to reflect that net flows can take any sign.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1665.py``.
-"""
 
 from typing import Literal, Optional
 
@@ -33,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1665RequestHeader(BlockRequestHeader):
-    """t1665 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1665ResponseHeader(BlockResponseHeader):
-    """t1665 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1665InBlock(BaseModel):
-    """t1665InBlock — input block for the period-wise investor net trading chart query."""
 
     market: Literal["1", "2", "3", "4", "5", "6"] = Field(
         ...,
@@ -100,7 +72,6 @@ class T1665InBlock(BaseModel):
 
 
 class T1665OutBlock(BaseModel):
-    """t1665OutBlock — input echo block (market metadata)."""
 
     mcode: str = Field(
         default="",
@@ -123,15 +94,6 @@ class T1665OutBlock(BaseModel):
 
 
 class T1665OutBlock1(BaseModel):
-    """t1665OutBlock1 — per-period investor net trading row.
-
-    All ``sv_*`` fields are net traded quantities (수량). All ``sa_*`` fields
-    are net traded amounts (금액). Sign convention (net buy vs. net sell),
-    decimal scale of amounts, and time ordering of rows (ascending vs.
-    descending) are NOT declared in the source available to this codebase;
-    consume as returned by LS. Net flows can take any sign, hence positive,
-    negative, and zero ``examples``.
-    """
 
     date: str = Field(
         default="",
@@ -344,13 +306,6 @@ class T1665OutBlock1(BaseModel):
 
 
 class T1665Request(BaseModel):
-    """t1665 request envelope.
-
-    Attributes:
-        header: Request header (``tr_cd='t1665'``).
-        body: InBlock payload keyed by ``'t1665InBlock'``.
-        options: Rate-limit / setup options.
-    """
 
     header: T1665RequestHeader = T1665RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -371,7 +326,6 @@ class T1665Request(BaseModel):
 
 
 class T1665Response(BaseModel):
-    """t1665 response envelope."""
 
     header: Optional[T1665ResponseHeader] = None
     cont_block: Optional[T1665OutBlock] = None

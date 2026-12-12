@@ -1,30 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI DVI (KRX after-hours single-price VI).
-
-DVI is a Real-time WebSocket TR that pushes Volatility Interruption (VI)
-trigger / release events for KRX-listed stocks during after-hours
-single-price trading.  The ``DVIRealRequestBody`` carries the WebSocket
-subscription envelope (``tr_cd`` + ``tr_key`` — short symbol code, or
-``'000000'`` for all stocks); the ``DVIRealResponseBody`` carries the
-per-event push payload (VI type, reference prices, trigger price,
-short code, time, exchange name).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - ``vi_gubun`` enum (0=release, 1=static trigger, 2=dynamic trigger,
-      3=static&dynamic) is preserved verbatim from the in-codebase Korean
-      source.
-    - Reference-price "0 means N/A" / trigger-price "0 means release"
-      semantics mirror existing in-codebase observations and are
-      preserved verbatim — observed behaviour, not inferred.
-    - Decimal scale and currency unit are NOT declared in the available
-      source — examples use illustrative values only.
-    - ``examples`` for ``tr_key`` mirror the example script
-      (``src/finance/example/korea_stock/real_DVI.py`` uses ``"*"``) and
-      the LS-documented all-stocks special key ``"000000"``.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -34,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class DVIRealRequestHeader(BlockRealRequestHeader):
-    """DVI real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class DVIRealResponseHeader(BlockRealResponseHeader):
-    """DVI real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class DVIRealRequestBody(BaseModel):
-    """DVIRealRequestBody — WebSocket subscription envelope for KRX VI push."""
 
     tr_cd: str = Field(
         default="DVI",
@@ -66,18 +36,6 @@ class DVIRealRequestBody(BaseModel):
 
 
 class DVIRealRequest(BaseModel):
-    """KRX 시간외단일가 VI발동해제(DVI) 실시간 등록/해제 요청
-
-    EN:
-        WebSocket subscription request for KRX VI (Volatility Interruption) events.
-        Use tr_type='3' to subscribe, '4' to unsubscribe.
-        Set tr_key='000000' to receive VI events for all stocks.
-
-    KO:
-        KRX VI(변동성완화장치) 발동/해제 이벤트를 수신하기 위한 WebSocket 등록/해제 요청입니다.
-        tr_type '3'으로 실시간 등록, '4'로 해제합니다.
-        tr_key에 '000000'을 지정하면 전 종목 VI 이벤트를 수신합니다.
-    """
     header: DVIRealRequestHeader = Field(
         DVIRealRequestHeader(token="", tr_type="3"),
         title="요청 헤더 (Request header)",
@@ -91,7 +49,6 @@ class DVIRealRequest(BaseModel):
 
 
 class DVIRealResponseBody(BaseModel):
-    """DVIRealResponseBody — KRX VI trigger / release push payload (8 fields)."""
 
     vi_gubun: str = Field(
         ...,
@@ -107,9 +64,7 @@ class DVIRealResponseBody(BaseModel):
         ...,
         title="정적VI발동기준가격 (Static VI reference price)",
         description=(
-            "Static VI reference (base) price. '0' indicates N/A — "
-            "observed behaviour, preserved verbatim from the in-codebase "
-            "Korean source. Decimal scale not declared in available source."
+            'Static VI reference (base) price. Decimal scale not declared in available source.'
         ),
         examples=["0", "73500"],
     )
@@ -161,10 +116,6 @@ class DVIRealResponseBody(BaseModel):
 
 
 class DVIRealResponse(BaseModel):
-    """KRX 시간외단일가 VI발동해제(DVI) 실시간 응답.
-
-    Complete response model for DVI real-time VI event data.
-    """
     header: Optional[DVIRealResponseHeader]
     body: Optional[DVIRealResponseBody]
 

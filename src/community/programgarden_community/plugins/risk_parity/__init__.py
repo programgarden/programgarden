@@ -1,12 +1,3 @@
-"""
-RiskParity (리스크 패리티) 플러그인
-
-변동성 역비례 포트폴리오 비중 배분. 모든 자산이 동일한 위험을 기여하도록 조절.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {lookback, target_volatility, method, min_weight_pct, max_weight_pct}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -85,7 +76,6 @@ RISK_PARITY_SCHEMA = PluginSchema(
 
 
 def _calculate_realized_volatility(prices: List[float], lookback: int) -> float:
-    """실현 변동성 계산 (연율화)"""
     if len(prices) < lookback + 1:
         return 0.0
 
@@ -103,7 +93,7 @@ def _calculate_realized_volatility(prices: List[float], lookback: int) -> float:
     variance = sum((r - mean_r) ** 2 for r in returns) / (len(returns) - 1)
     daily_vol = variance ** 0.5
     annual_vol = daily_vol * (252 ** 0.5)
-    return annual_vol * 100  # 퍼센트
+    return annual_vol * 100
 
 
 async def risk_parity_condition(
@@ -114,7 +104,6 @@ async def risk_parity_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """리스크 패리티 포지션 배분 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -134,7 +123,6 @@ async def risk_parity_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -151,7 +139,6 @@ async def risk_parity_condition(
     if not symbols:
         symbols = [{"symbol": s, "exchange": symbol_exchange_map.get(s, "UNKNOWN")} for s in symbol_data_map]
 
-    # 1단계: 종목별 변동성 계산
     vol_data = []
     for sym_info in symbols:
         symbol = sym_info.get("symbol", "") if isinstance(sym_info, dict) else str(sym_info)
@@ -177,37 +164,28 @@ async def risk_parity_condition(
 
     n = len(vol_data)
 
-    # 2단계: 비중 계산
     if method == "equal_risk_contribution":
-        # ERC: 각 자산의 위험기여도가 동일하도록 배분
-        # 상관관계 무시한 단순화 버전: inverse_vol과 동일하게 변동성 역비례
-        # (정확한 ERC는 반복 최적화 필요하지만, 상관관계 없으면 inverse_vol과 동일)
         inv_vols = [1.0 / v["volatility"] for v in vol_data]
         total_inv = sum(inv_vols)
         raw_weights = [(iv / total_inv * 100) if total_inv > 0 else (100.0 / n) for iv in inv_vols]
     else:
-        # inverse_vol: 변동성 역수 비례
         inv_vols = [1.0 / v["volatility"] for v in vol_data]
         total_inv = sum(inv_vols)
         raw_weights = [(iv / total_inv * 100) if total_inv > 0 else (100.0 / n) for iv in inv_vols]
 
-    # 3단계: clamp 적용
     clamped_weights = [max(min_wt, min(max_wt, w)) for w in raw_weights]
 
-    # 4단계: 정규화 (합계 = 100%)
     total_clamped = sum(clamped_weights)
     if total_clamped > 0:
         normalized_weights = [round(w / total_clamped * 100, 2) for w in clamped_weights]
     else:
         normalized_weights = [round(100.0 / n, 2)] * n
 
-    # 5단계: 포트폴리오 변동성 계산
     portfolio_vol = sum(
         (normalized_weights[i] / 100) * vol_data[i]["volatility"]
         for i in range(n)
     )
 
-    # 6단계: 결과 정리
     passed, failed, symbol_results, values = [], [], [], []
 
     for i, vd in enumerate(vol_data):
@@ -216,7 +194,6 @@ async def risk_parity_condition(
         weight = normalized_weights[i]
         sym_dict = {"symbol": symbol, "exchange": exchange}
 
-        # 위험기여도 계산 (단순화: weight × vol)
         risk_contribution = (weight / 100) * vd["volatility"]
         risk_contribution_pct = round(risk_contribution / portfolio_vol * 100, 2) if portfolio_vol > 0 else 0
 

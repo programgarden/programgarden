@@ -1,4 +1,3 @@
-"""Strict CIDBQ01400 request and response boundary, based on the SDK example."""
 
 from decimal import Decimal, InvalidOperation
 import math
@@ -9,7 +8,7 @@ from programgarden_finance.ls.overseas_futureoption.accno.CIDBQ01400.blocks impo
 
 
 class FuturesCapacityEvidenceError(ValueError):
-    """A broker-independent, safe-to-display evidence failure."""
+    """"""
 
 
 def build_orderable_request(config):
@@ -66,7 +65,6 @@ def read_orderable_quantity(response, request):
     for field, expected in request.model_dump().items():
         observed = getattr(echo, field)
         if field == "OvrsDrvtOrdPrc":
-            # The actual response echoes price as a decimal string, not float.
             try:
                 matches = Decimal(str(observed)) == Decimal(str(expected))
             except InvalidOperation:

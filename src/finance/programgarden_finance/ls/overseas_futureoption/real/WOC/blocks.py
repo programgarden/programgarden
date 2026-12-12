@@ -1,39 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI WOC (Overseas Options Real-time Trade).
-
-WOC is a Real-time WebSocket TR that pushes per-trade ticks for
-overseas-options contracts. The ``WOCRealRequestBody`` carries the
-WebSocket subscription envelope (``tr_cd`` + ``tr_key`` — short option
-symbol padded to 8 characters); the ``WOCRealResponseBody`` carries the
-per-tick push payload (price / volume / change / cumulative buy-sell
-volumes). The response schema mirrors OVC's overseas-futures schema —
-LS does not declare any options-specific extensions in the available
-source for the trade-tick stream.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Decimal scale, currency unit, contract multiplier, strike, and tick
-      value are NOT declared in the available source — examples are
-      illustrative shapes only and must not be treated as authoritative
-      scale references.
-    - The LS WSS short-symbol encoding for overseas options is NOT
-      declared in the available source and **no example script exists for
-      WOC** (unlike OVC which has ``real_OVC.py``). ``tr_key`` and
-      ``symbol`` examples therefore use neutral 8-character placeholders
-      and explicitly disclaim the format — consume as accepted / returned
-      by LS.
-    - Options-specific instrument metadata (strike, expiry, call/put,
-      moneyness) is NOT carried by the WOC trade-tick stream — those
-      attributes are surfaced via the o3121 / o3125 master / detail TRs.
-      This module preserves WOC's source schema verbatim and does not
-      inject options-specific fields by inference.
-    - All numeric fields are typed ``str`` in source — preserved verbatim.
-      Stringified-numeric semantics not declared.
-    - ``ydiffSign`` and ``cgubun`` enums are not declared in the available
-      source — described as "consume as returned by LS".
-"""
 
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -43,23 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class WOCRealRequestHeader(BlockRealRequestHeader):
-    """WOC real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class WOCRealResponseHeader(BlockRealResponseHeader):
-    """WOC real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class WOCRealRequestBody(BaseModel):
-    """WOCRealRequestBody — WebSocket subscription envelope for option trade-tick push.
-
-    ``tr_key`` carries the short overseas-options contract symbol whose
-    LS WSS encoding is **not declared in the available source**. The
-    ``ensure_trailing_8_spaces`` validator right-pads to 8 characters for
-    the LS WSS framing requirement.
-    """
 
     tr_cd: str = Field(
         default="WOC",
@@ -94,9 +49,6 @@ class WOCRealRequestBody(BaseModel):
 
 
 class WOCRealRequest(BaseModel):
-    """
-    해외옵션 체결 WOC 실시간 요청 (Overseas Options Real-time Trade — request envelope).
-    """
     header: WOCRealRequestHeader = Field(
         WOCRealRequestHeader(
             token="",
@@ -113,14 +65,6 @@ class WOCRealRequest(BaseModel):
 
 
 class WOCRealResponseBody(BaseModel):
-    """WOCRealResponseBody — per-tick trade push payload for an overseas-options contract.
-
-    Schema mirrors OVC's overseas-futures trade-tick schema verbatim per
-    source. Combines instrument identification, local- and Korea-time
-    execution timestamps, last-trade price + change-vs-previous, daily
-    OHLC, per-tick and cumulative volumes (split by buy / sell side),
-    and a market-close flag.
-    """
 
     symbol: str = Field(
         ...,
@@ -266,7 +210,6 @@ class WOCRealResponse(BaseModel):
     rsp_msg: str = Field(..., title="응답 메시지 (Response message)")
     error_msg: Optional[str] = Field(None, title="오류 메시지 (Error message)")
     _raw_data: Optional[Response] = PrivateAttr(default=None)
-    """private으로 BaseModel의 직렬화에 포함시키지 않는다"""
 
     @property
     def raw_data(self) -> Optional[Response]:

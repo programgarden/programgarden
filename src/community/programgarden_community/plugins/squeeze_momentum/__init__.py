@@ -1,13 +1,3 @@
-"""
-Squeeze Momentum (스퀴즈 모멘텀) 플러그인
-
-BB(볼린저밴드)가 KC(켈트너채널) 안쪽 = squeeze on → 밖으로 나가면 = squeeze fire + 선형회귀 모멘텀 방향.
-BB/KC와 차별: 두 채널의 상호작용(스퀴즈 발화) 분석.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {bb_period, bb_std, kc_period, kc_atr_period, kc_multiplier, momentum_period, direction}
-"""
 
 import math
 from typing import List, Dict, Any, Optional
@@ -21,7 +11,7 @@ SQUEEZE_MOMENTUM_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Detects Bollinger Band squeeze inside Keltner Channel. When BB contracts inside KC, volatility is compressed (squeeze on). When BB expands outside KC, a squeeze fires with momentum direction from linear regression. Combines volatility contraction and momentum for high-probability entries.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "bb_period": {
             "type": "int",
@@ -107,14 +97,12 @@ SQUEEZE_MOMENTUM_SCHEMA = PluginSchema(
 
 
 def _sma(values: List[float], period: int) -> float:
-    """단순 이동평균"""
     if len(values) < period:
         return sum(values) / len(values) if values else 0.0
     return sum(values[-period:]) / period
 
 
 def _std(values: List[float], period: int) -> float:
-    """표준편차 (모집단)"""
     if len(values) < period:
         subset = values
     else:
@@ -127,7 +115,6 @@ def _std(values: List[float], period: int) -> float:
 
 
 def _ema(values: List[float], period: int) -> List[float]:
-    """EMA 시계열"""
     if len(values) < period:
         return []
     k = 2 / (period + 1)
@@ -138,7 +125,6 @@ def _ema(values: List[float], period: int) -> List[float]:
 
 
 def _atr_series(highs: List[float], lows: List[float], closes: List[float], period: int) -> List[float]:
-    """ATR 시계열"""
     if len(highs) < 2:
         return []
     trs = [highs[0] - lows[0]]
@@ -154,7 +140,6 @@ def _atr_series(highs: List[float], lows: List[float], closes: List[float], peri
 
 
 def _linear_regression_value(values: List[float]) -> float:
-    """선형회귀 최종값 (순수 Python, numpy 없이)"""
     n = len(values)
     if n < 2:
         return 0.0
@@ -185,31 +170,22 @@ def calculate_squeeze_series(
     kc_multiplier: float = 1.5,
     momentum_period: int = 12,
 ) -> List[Dict[str, Any]]:
-    """
-    스퀴즈 모멘텀 시계열 계산
-
-    Returns:
-        [{"squeeze_on": bool, "momentum": float, "bb_upper/lower": float, "kc_upper/lower": float}, ...]
-    """
     min_required = max(bb_period, kc_period, kc_atr_period, momentum_period) + 1
     if len(closes) < min_required:
         return []
 
-    # KC 계산
     ema_vals = _ema(closes, kc_period)
     atr_vals = _atr_series(highs, lows, closes, kc_atr_period)
 
     if not ema_vals or not atr_vals:
         return []
 
-    # 시작 인덱스 결정 (모든 시리즈가 유효한 첫 인덱스)
-    ema_start = kc_period  # ema_vals[0] corresponds to index kc_period
-    atr_start = kc_atr_period  # atr_vals[0] corresponds to index kc_atr_period
+    ema_start = kc_period
+    atr_start = kc_atr_period
     start = max(ema_start, atr_start, bb_period, momentum_period)
 
     results = []
     for i in range(start, len(closes) + 1):
-        # BB 계산
         bb_window = closes[i - bb_period:i]
         bb_mean = sum(bb_window) / bb_period
         bb_variance = sum((x - bb_mean) ** 2 for x in bb_window) / bb_period
@@ -217,7 +193,6 @@ def calculate_squeeze_series(
         bb_upper = bb_mean + bb_std * bb_std_val
         bb_lower = bb_mean - bb_std * bb_std_val
 
-        # KC 계산
         ema_idx = i - ema_start
         atr_idx = i - atr_start
         if ema_idx < 0 or ema_idx >= len(ema_vals) or atr_idx < 0 or atr_idx >= len(atr_vals):
@@ -227,10 +202,8 @@ def calculate_squeeze_series(
         kc_upper = kc_mid + kc_multiplier * kc_atr
         kc_lower = kc_mid - kc_multiplier * kc_atr
 
-        # Squeeze 판정: BB가 KC 안쪽이면 squeeze on
         squeeze_on = bb_lower > kc_lower and bb_upper < kc_upper
 
-        # 모멘텀: 선형회귀
         mom_window = closes[i - momentum_period:i]
         momentum = _linear_regression_value(mom_window) - closes[i - 1]
 
@@ -254,7 +227,6 @@ async def squeeze_momentum_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """스퀴즈 모멘텀 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -341,7 +313,6 @@ async def squeeze_momentum_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # squeeze fire 감지: 이전 squeeze_on → 현재 squeeze_off (+ 모멘텀 방향)
         start_idx = len(rows_sorted) - len(sq_series)
         time_series = []
 
@@ -351,7 +322,6 @@ async def squeeze_momentum_condition(
                 continue
             original_row = rows_sorted[row_idx]
 
-            # squeeze fire 판정
             prev_squeeze = sq_series[i - 1]["squeeze_on"] if i > 0 else False
             squeeze_fire = prev_squeeze and not sq_val["squeeze_on"]
 
@@ -385,7 +355,6 @@ async def squeeze_momentum_condition(
 
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-        # 현재 상태
         current = sq_series[-1]
         prev = sq_series[-2] if len(sq_series) > 1 else {"squeeze_on": False}
         current_fire = prev["squeeze_on"] and not current["squeeze_on"]
@@ -399,14 +368,13 @@ async def squeeze_momentum_condition(
             "current_close": closes[-1],
         })
 
-        # 조건 평가
         if direction == "squeeze_fire_long":
             passed_condition = current_fire and current["momentum"] > 0
         elif direction == "squeeze_fire_short":
             passed_condition = current_fire and current["momentum"] < 0
         elif direction == "squeeze_on":
             passed_condition = current["squeeze_on"]
-        else:  # squeeze_off
+        else:
             passed_condition = not current["squeeze_on"]
 
         (passed if passed_condition else failed).append(sym_dict)

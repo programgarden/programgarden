@@ -1,14 +1,3 @@
-"""
-Tactical Asset Allocation (전술적 자산배분) 플러그인
-
-Mebane Faber (2007) "A Quantitative Approach to Tactical Asset Allocation", SSRN.
-월말 기준, 자산 가격이 10개월(200일) SMA 위면 보유, 아래면 현금.
-원래 5개 자산군 동일 비중이나 단일 자산 추세 필터로도 활용 가능.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {sma_period, signal_mode, rebalance_check, margin_pct}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -79,17 +68,14 @@ TAA_SCHEMA = PluginSchema(
 
 
 def _calculate_sma(prices: List[float], period: int) -> Optional[float]:
-    """단순이동평균 계산"""
     if len(prices) < period:
         return None
     return sum(prices[-period:]) / period
 
 
 def _is_last_day_of_month(current_date: str, next_date: Optional[str]) -> bool:
-    """현재 날짜가 월의 마지막 거래일인지 확인"""
     if not next_date:
-        return True  # 데이터의 마지막이면 마지막 날로 간주
-    # 다음 날짜가 다른 월이면 현재가 마지막 거래일
+        return True
     current_month = current_date[:6] if len(current_date) >= 6 else ""
     next_month = next_date[:6] if len(next_date) >= 6 else ""
 
@@ -106,7 +92,6 @@ async def taa_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """전술적 자산배분 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -130,7 +115,6 @@ async def taa_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -193,12 +177,10 @@ async def taa_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 현재 SMA 및 신호
         current_close = closes[-1]
         sma_value = _calculate_sma(closes, sma_period)
 
         def _compute_signal(price: float, sma: float) -> tuple:
-            """(trend_signal, allocation, distance_pct) 계산"""
             if sma <= 0:
                 return "neutral", 0.5, 0.0
             dist = (price - sma) / sma * 100
@@ -214,15 +196,13 @@ async def taa_condition(
 
             if signal_mode == "binary":
                 alloc = 1.0 if trend == "above_sma" else 0.0
-            else:  # scaled
-                # SMA 대비 거리 비례: 0.5 at SMA, 1.0 at +10% above SMA, 0.0 at -10% below SMA
+            else:
                 alloc = max(0.0, min(1.0, 0.5 + dist / 20.0))
 
             return trend, round(alloc, 4), round(dist, 4)
 
         current_trend, current_allocation, distance_pct = _compute_signal(current_close, sma_value)
 
-        # monthly 체크: 최신 바가 월말인지 확인
         if rebalance_check == "monthly":
             latest_date = str(rows_sorted[-1].get(date_field, ""))
             is_month_end = _is_last_day_of_month(latest_date, None)
@@ -230,11 +210,11 @@ async def taa_condition(
                 current_trend = "non_rebalance_day"
                 current_allocation = None
 
-        # 시계열 생성
         time_series = []
+        sma_windowed = isinstance(sma_period, int) and sma_period >= 1
         for i in range(sma_period - 1, len(rows_sorted)):
             row = rows_sorted[i]
-            bar_closes = closes[:i + 1]
+            bar_closes = closes[i + 1 - sma_period:i + 1] if sma_windowed else closes[:i + 1]
             bar_sma = _calculate_sma(bar_closes, sma_period)
             bar_close = closes[i]
 
@@ -243,7 +223,6 @@ async def taa_condition(
             else:
                 bar_trend, bar_alloc, bar_dist = "neutral", 0.5, 0.0
 
-            # monthly 체크
             if rebalance_check == "monthly":
                 cur_date = str(row.get(date_field, ""))
                 nxt_date = str(rows_sorted[i + 1].get(date_field, "")) if i + 1 < len(rows_sorted) else None
@@ -274,7 +253,6 @@ async def taa_condition(
             "current_close": current_close,
         })
 
-        # above_sma이면 통과
         passed_condition = current_trend == "above_sma"
         (passed if passed_condition else failed).append(sym_dict)
 

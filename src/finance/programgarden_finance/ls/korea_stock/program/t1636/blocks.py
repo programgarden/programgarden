@@ -1,17 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1636 (Korean Stock Program Trading by Symbol).
-
-t1636 returns per-symbol program trading flow on KOSPI / KOSDAQ:
-    - Buy and sell amount / quantity.
-    - Net-buy amount and quantity.
-    - Sort weight (e.g., market-cap weight) for ranking.
-    - Net-buy ratio versus market cap (``mkcap_cmpr_val``) — added by LS on 2026-01-08.
-
-The TR supports IDXCTS-based continuation paging via ``cts_idx``.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -22,21 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1636RequestHeader(BlockRequestHeader):
-    """t1636 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1636ResponseHeader(BlockResponseHeader):
-    """t1636 response header. Carries continuation flags (``tr_cont`` / ``tr_cont_key``)."""
     pass
 
 
 class T1636InBlock(BaseModel):
-    """t1636InBlock — input block for Korean stock program trading by symbol.
-
-    Use ``cts_idx=0`` on the first call. To page through additional results,
-    feed back the ``cts_idx`` returned in ``T1636OutBlock``.
-    """
 
     gubun: Literal["0", "1"] = Field(
         ...,
@@ -97,7 +76,6 @@ class T1636InBlock(BaseModel):
 
 
 class T1636Request(BaseModel):
-    """t1636 full request envelope (header + body + setup options)."""
 
     header: T1636RequestHeader = T1636RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -114,15 +92,9 @@ class T1636Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t1636",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T1636OutBlock(BaseModel):
-    """t1636OutBlock — continuation block.
-
-    Returns the IDXCTS index used for paging. ``cts_idx == 0`` indicates no
-    further pages.
-    """
 
     cts_idx: int = Field(
         default=0,
@@ -137,15 +109,6 @@ class T1636OutBlock(BaseModel):
 
 
 class T1636OutBlock1(BaseModel):
-    """t1636OutBlock1 — per-symbol program trading flow row.
-
-    The list ordering follows the requested sort key (``T1636InBlock.gubun2``).
-
-    Note on LS field naming (counter-intuitive):
-        - ``svalue`` / ``svolume`` are the **net-buy** amount/quantity.
-        - ``stksvalue`` / ``stksvolume`` are the **buy** amount/quantity.
-        - ``offervalue`` / ``offervolume`` are the **sell** amount/quantity.
-    """
 
     rank: int = Field(
         default=0,
@@ -278,7 +241,6 @@ class T1636OutBlock1(BaseModel):
 
 
 class T1636Response(BaseModel):
-    """t1636 full API response envelope."""
 
     header: Optional[T1636ResponseHeader] = None
     cont_block: Optional[T1636OutBlock] = Field(

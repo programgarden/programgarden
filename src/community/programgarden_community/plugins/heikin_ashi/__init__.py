@@ -1,13 +1,3 @@
-"""
-HeikinAshi (하이킨아시) 플러그인
-
-노이즈 제거 캔들 변환 + 연속 양봉/음봉 기반 추세 신호.
-HA 캔들은 추세를 시각적으로 명확하게 보여줍니다.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, open, high, low, close, ...}, ...]
-- fields: {consecutive_count, signal_type}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -68,7 +58,6 @@ def calculate_heikin_ashi(
     lows: List[float],
     closes: List[float],
 ) -> List[Dict[str, Any]]:
-    """Heikin-Ashi 캔들 시계열 계산"""
     n = len(closes)
     if n == 0 or n != len(opens) or n != len(highs) or n != len(lows):
         return []
@@ -128,7 +117,6 @@ async def heikin_ashi_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Heikin-Ashi 조건 평가"""
     mapping = field_mapping or {}
     open_field = mapping.get("open_field", "open")
     high_field = mapping.get("high_field", "high")
@@ -238,7 +226,6 @@ async def heikin_ashi_condition(
                 })
         values.append({"symbol": symbol, "exchange": exchange, "time_series": ts})
 
-        # 조건 평가
         condition_met = False
         if ha_series and len(ha_series) >= 2:
             last = ha_series[-1]

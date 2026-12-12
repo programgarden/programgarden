@@ -18,20 +18,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3105"
 
 
 class TrO3105(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI의 o3105 해외선물 현재가(종목정보) 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: O3105Request,
     ):
-        """
-        TrO3105 생성자
-
-        Args:
-            request_data (O3105Request): 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,
@@ -63,12 +54,14 @@ class TrO3105(TRRequestAbstract, RetryReqAbstract):
         error_msg = ""
         if exc is not None:
             error_msg = str(exc)
-            logger.error(f"o3105 request failed: {exc}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"o3105 request failed: {exc}")
         elif is_error_status:
             error_msg = f"HTTP {status}"
             if resp_json.get("rsp_msg"):
                 error_msg = f"{error_msg}: {resp_json['rsp_msg']}"
-            logger.error(f"o3105 request failed with status: {error_msg}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"o3105 request failed with status: {error_msg}")
 
         result = O3105Response(
             header=header,
@@ -85,8 +78,11 @@ class TrO3105(TRRequestAbstract, RetryReqAbstract):
     def req(self) -> O3105Response:
         return self._generic.req()
 
-    async def req_async(self) -> O3105Response:
-        return await self._generic.req_async()
+    async def req_async(self, session=None) -> O3105Response:
+        return await self._generic.req_async(session=session)
+
+    async def _req_async_with_session(self, session) -> O3105Response:
+        return await self._generic._req_async_with_session(session)
 
     def retry_req(self, callback: Callable[[Optional[O3105Response], RequestStatus], None], max_retries: int = 3, delay: int = 2) -> O3105Response:
         return self._generic.retry_req(callback=callback, max_retries=max_retries, delay=delay)

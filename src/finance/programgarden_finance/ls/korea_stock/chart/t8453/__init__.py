@@ -21,9 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT8453(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t8453 (통합)주식챠트(틱/N틱) API용 클래스입니다.
-    """
 
     def __init__(self, request_data: T8453Request):
         super().__init__(
@@ -92,10 +89,6 @@ class TrT8453(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T8453Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8453Response]:
-        """동기 방식으로 (통합)주식챠트(틱/N틱) API용 전체를 연속조회합니다.
-
-        cts_date / cts_time 커서 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-        """
         def _updater(req_data, resp: T8453Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t8453 response missing continuation data")
@@ -106,10 +99,6 @@ class TrT8453(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T8453Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8453Response]:
-        """비동기 방식으로 (통합)주식챠트(틱/N틱) API용 전체를 연속조회합니다.
-
-        cts_date / cts_time 커서 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-        """
         def _updater(req_data, resp: T8453Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t8453 response missing continuation data")

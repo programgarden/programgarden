@@ -1,16 +1,3 @@
-"""
-Parabolic SAR (파라볼릭 SAR) 플러그인
-
-가격 위/아래에 점을 찍어 추세 방향과 반전점을 표시.
-- bullish_reversal: SAR이 가격 아래로 전환 (매수)
-- bearish_reversal: SAR이 가격 위로 전환 (매도)
-- uptrend: 현재 상승 추세 (SAR < 가격)
-- downtrend: 현재 하락 추세 (SAR > 가격)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {af_start, af_step, af_max, signal_type}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -87,17 +74,10 @@ def calculate_parabolic_sar(
     af_step: float = 0.02,
     af_max: float = 0.20,
 ) -> List[Dict[str, Any]]:
-    """
-    파라볼릭 SAR 시계열 계산
-
-    Returns:
-        [{"sar": float, "trend": "up"/"down"}, ...]
-    """
     if len(highs) < 2:
         return []
 
     results = []
-    # 초기화: 첫 봉은 하락 추세로 시작 (SAR = 첫 high)
     is_uptrend = lows[0] < lows[1] if closes[1] > closes[0] else False
 
     if is_uptrend:
@@ -117,19 +97,16 @@ def calculate_parabolic_sar(
     for i in range(1, len(highs)):
         prev_sar = sar
 
-        # SAR 업데이트
         sar = prev_sar + af * (ep - prev_sar)
 
         if is_uptrend:
-            # 상승 추세: SAR이 이전 두 봉의 저가보다 높으면 안 됨
             sar = min(sar, lows[i - 1])
             if i >= 2:
                 sar = min(sar, lows[i - 2])
 
             if lows[i] <= sar:
-                # 추세 전환: 하락으로
                 is_uptrend = False
-                sar = ep  # EP가 새 SAR
+                sar = ep
                 ep = lows[i]
                 af = af_start
             else:
@@ -137,15 +114,13 @@ def calculate_parabolic_sar(
                     ep = highs[i]
                     af = min(af + af_step, af_max)
         else:
-            # 하락 추세: SAR이 이전 두 봉의 고가보다 낮으면 안 됨
             sar = max(sar, highs[i - 1])
             if i >= 2:
                 sar = max(sar, highs[i - 2])
 
             if highs[i] >= sar:
-                # 추세 전환: 상승으로
                 is_uptrend = True
-                sar = ep  # EP가 새 SAR
+                sar = ep
                 ep = highs[i]
                 af = af_start
             else:
@@ -167,7 +142,6 @@ async def parabolic_sar_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """파라볼릭 SAR 조건 평가"""
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -288,7 +262,6 @@ async def parabolic_sar_condition(
 
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-        # 조건 평가
         current = sar_series[-1]
         passed_condition = False
 

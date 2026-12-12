@@ -1,18 +1,8 @@
-"""
-Volatility Breakout (변동성 돌파) 플러그인
-
-Larry Williams의 변동성 돌파 전략.
-돌파 기준가 = 당일 시가 + (전일 고가 - 전일 저가) × K
-당일 고가가 돌파 기준가를 상회하면 매수 신호.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, open, close, high, low, ...}, ...]
-- fields: {k_factor, atr_adaptive, atr_period, direction, exit_mode, noise_filter}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 VOLATILITY_BREAKOUT_SCHEMA = PluginSchema(
@@ -65,6 +55,7 @@ VOLATILITY_BREAKOUT_SCHEMA = PluginSchema(
             "title": "Noise Filter",
             "description": "Apply volume-based noise filter (only signal when volume > 5-day average)",
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "open", "close", "high", "low"],
@@ -91,13 +82,13 @@ VOLATILITY_BREAKOUT_SCHEMA = PluginSchema(
             "fields.direction": "방향 (long: 상향 돌파, short: 하향 돌파, both: 양방향)",
             "fields.exit_mode": "청산 방식 (close: 당일 종가, next_open: 다음날 시가, trailing: 트레일링)",
             "fields.noise_filter": "거래량 필터 (5일 평균 이상일 때만 신호)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], period: int) -> Optional[float]:
-    """ATR 계산 (Wilder's smoothing)"""
     if len(highs) < period + 1:
         return None
 
@@ -121,16 +112,13 @@ def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], p
 
 
 def _compute_breakout_price(open_price: float, prev_range: float, k: float) -> float:
-    """돌파 기준가 계산"""
     return round(open_price + k * prev_range, 4)
 
 
 def _adaptive_k(k_factor: float, atr: float, close: float) -> float:
-    """ATR 기반 K값 조정"""
     if close <= 0 or atr is None:
         return k_factor
     atr_pct = atr / close
-    # 변동성이 높으면 K를 줄이고 (보수적), 낮으면 늘린다 (공격적)
     if atr_pct > 0.03:
         return max(0.2, k_factor * 0.7)
     elif atr_pct < 0.01:
@@ -144,7 +132,6 @@ async def volatility_breakout_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """변동성 돌파 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -160,6 +147,7 @@ async def volatility_breakout_condition(
     atr_period = fields.get("atr_period", 14)
     direction = fields.get("direction", "long")
     noise_filter = fields.get("noise_filter", True)
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -169,7 +157,6 @@ async def volatility_breakout_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -196,7 +183,7 @@ async def volatility_breakout_condition(
             for sym in symbol_data_map.keys()
         ]
 
-    min_required = max(atr_period + 2, 6)  # 최소 atr_period + 2
+    min_required = max(atr_period + 2, 6)
     passed, failed, symbol_results, values = [], [], [], []
 
     for sym_info in target_symbols:
@@ -241,15 +228,12 @@ async def volatility_breakout_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # ATR 계산
         atr_value = _calculate_atr(highs, lows, closes, atr_period) if len(closes) > atr_period else None
 
-        # 실효 K 계산
         effective_k = k_factor
         if atr_adaptive and atr_value and closes[-1] > 0:
             effective_k = _adaptive_k(k_factor, atr_value, closes[-1])
 
-        # 현재 바 (최신) 신호 계산
         today_row = rows_sorted[-1]
         prev_row = rows_sorted[-2]
 
@@ -266,20 +250,17 @@ async def volatility_breakout_condition(
         long_breakout_price = _compute_breakout_price(today_open, prev_range, effective_k)
         short_breakout_price = today_open - effective_k * prev_range
 
-        # 거래량 필터
         volume_ok = True
         if noise_filter and len(volumes) >= 5:
             avg_vol = sum(volumes[-6:-1]) / 5 if len(volumes) >= 6 else sum(volumes[:-1]) / max(1, len(volumes) - 1)
             volume_ok = today_vol >= avg_vol * 0.8 if avg_vol > 0 else True
 
-        # 신호 판정
         signal = "none"
         if direction in ("long", "both") and today_high > long_breakout_price and volume_ok:
             signal = "long_entry"
         elif direction in ("short", "both") and today_low < short_breakout_price and volume_ok:
             signal = "short_entry"
 
-        # 시계열 생성
         time_series = []
         for i in range(1, len(rows_sorted)):
             row = rows_sorted[i]
@@ -289,7 +270,6 @@ async def volatility_breakout_condition(
             bar_low = lows[i]
             bar_vol = volumes[i]
 
-            # K 계산 (ATR adaptive는 전체 데이터 필요)
             bar_k = k_factor
             if atr_adaptive and atr_value and closes[i] > 0:
                 bar_k = _adaptive_k(k_factor, atr_value, closes[i])
@@ -297,7 +277,6 @@ async def volatility_breakout_condition(
             bar_breakout = _compute_breakout_price(bar_open, p_range, bar_k)
             bar_short_breakout = bar_open - bar_k * p_range
 
-            # 거래량 필터
             bar_vol_ok = True
             if noise_filter and i >= 5:
                 avg = sum(volumes[i - 5:i]) / 5
@@ -337,8 +316,13 @@ async def volatility_breakout_condition(
             "atr_value": atr_value,
         })
 
-        has_signal = signal != "none"
-        (passed if has_signal else failed).append(sym_dict)
+        state_now = signal != "none"
+        state_prev = (time_series[-2]["signal"] != "none") if len(time_series) >= 2 else None
+
+        if apply_trigger(state_now, state_prev, trigger):
+            passed.append(sym_dict)
+        else:
+            failed.append(sym_dict)
 
     return {
         "passed_symbols": passed,

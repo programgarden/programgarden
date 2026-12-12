@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI access-token issuance (접근토큰 발급).
-
-POSTs an OAuth2-style ``client_credentials`` grant to obtain a Bearer access
-token used for downstream LS Securities REST / WebSocket calls.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan, Phase 5 OAuth caveat):
-    - ``grant_type`` and ``scope`` constants are LS-source-declared as fixed
-      string literals; the plan flags LS OAuth handling as potentially
-      diverging from standard OAuth2, so values are preserved verbatim with
-      no inferred OAuth2 semantics.
-    - ``token_type`` is LS-source-declared as ``Bearer``.
-    - ``expires_in`` is the access-token lifetime in seconds per LS source;
-      no exact lifetime value is asserted.
-    - The request content-type is ``application/x-www-form-urlencoded`` per
-      LS source; this is enforced at the request envelope level, not via
-      field metadata.
-"""
 
 from typing import Literal, Optional
 
@@ -26,17 +8,14 @@ from ....models import OAuthRequestHeader, OAuthResponseHeader, SetupOptions
 
 
 class TokenRequestHeader(OAuthRequestHeader):
-    """Token-issuance request header. Inherits the standard LS OAuth header schema."""
     pass
 
 
 class TokenResponseHeader(OAuthResponseHeader):
-    """Token-issuance response header. Inherits the standard LS OAuth header schema."""
     pass
 
 
 class TokenInBlock(BaseModel):
-    """tokenInBlock — input block for the access-token issuance request."""
 
     grant_type: Literal["client_credentials"] = Field(
         default="client_credentials",
@@ -65,7 +44,6 @@ class TokenInBlock(BaseModel):
 
 
 class TokenRequest(BaseModel):
-    """Token-issuance request envelope."""
 
     header: TokenRequestHeader = TokenRequestHeader(content_type="application/x-www-form-urlencoded")
     body: TokenInBlock
@@ -78,7 +56,6 @@ class TokenRequest(BaseModel):
 
 
 class TokenOutBlock(BaseModel):
-    """tokenOutBlock — access-token issuance response block."""
 
     access_token: str = Field(
         ...,
@@ -107,14 +84,6 @@ class TokenOutBlock(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    """Token-issuance response envelope.
-
-    On failure ``header`` and ``block`` are ``None`` and the fields below say why. They used to
-    be missing from this model while ``Token.req`` / ``req_async`` already passed
-    ``error_msg=...`` — pydantic dropped the unknown keyword, so every caller saw a failure with
-    no reason at all and could not tell a refused app key (LS answers HTTP 403 with
-    ``error_code`` ``IGW00103``) from a network outage.
-    """
 
     header: Optional[TokenResponseHeader]
     block: Optional[TokenOutBlock]
@@ -137,8 +106,7 @@ class TokenResponse(BaseModel):
         default=None,
         title="LS 오류 코드 (LS error code)",
         description=(
-            "``error_code`` from the LS error body, exactly as returned by LS. None when LS "
-            "sent no such field. Observed 2026-09-19: 'IGW00103' for an invalid app key."
+            '``error_code`` from the LS error body, exactly as returned by LS. None when LS sent no such field.'
         ),
         examples=["IGW00103"],
     )
@@ -146,8 +114,7 @@ class TokenResponse(BaseModel):
         default=None,
         title="LS 오류 설명 (LS error description)",
         description=(
-            "``error_description`` from the LS error body, exactly as returned by LS. "
-            "Observed 2026-09-19: '유효하지 않은 AppKey입니다.'"
+            '``error_description`` from the LS error body, exactly as returned by LS.'
         ),
         examples=["유효하지 않은 AppKey입니다."],
     )

@@ -1,17 +1,3 @@
-"""
-ProgramGarden Core - Data Nodes
-
-Data query/storage nodes:
-- SQLiteNode: Local SQLite database
-- HTTPRequestNode: External REST API request
-- FieldMappingNode: Field name mapping
-
-MarketDataNode는 상품별 분리됨:
-- data_stock.py → OverseasStockMarketDataNode
-- data_futures.py → OverseasFuturesMarketDataNode
-
-계좌 조회는 account_stock/account_futures 참조
-"""
 
 from typing import Optional, List, Literal, Dict, Any, ClassVar, Tuple, TYPE_CHECKING
 from pydantic import Field
@@ -40,18 +26,11 @@ from programgarden_core.models.connection_rule import (
 )
 
 
-# HTTP 요청 재시도용 커스텀 예외 클래스
 class HTTPServerError(Exception):
-    """HTTP 5xx 서버 에러 - 재시도 가능"""
     pass
 
 
 class HTTPRateLimitError(Exception):
-    """HTTP 429 Rate Limit 에러 - 재시도 가능.
-
-    `Retry-After` 헤더가 있으면 그 값을 `retry_after`(초, float)에 실어 RetryExecutor 가
-    지수 백오프 대신(또는 그와 함께) 서버가 요구한 대기 시간을 존중하게 한다.
-    """
 
     def __init__(self, message: str, retry_after: Optional[float] = None):
         super().__init__(message)
@@ -59,33 +38,23 @@ class HTTPRateLimitError(Exception):
 
 
 class HTTPNetworkError(Exception):
-    """네트워크 연결 에러 - 재시도 가능"""
     pass
 
 
 class HTTPTimeoutError(Exception):
-    """요청 타임아웃 에러 - 재시도 가능"""
     pass
 
 
 class HTTPCredentialError(Exception):
-    """An authenticated HTTP node has no injected credential; no request was sent."""
+    """"""
 
 
-# ── HTTP 외부 API 보호 (오너 우려 2026-09-28: 클라우드 공유 IP 로 종목마다 요청이 동시에
-#    나가면 외부 API 사가 차단할 수 있다) ─────────────────────────────────────────────
-# 호스트별 동시 요청 상한. auto-iterate 반복은 원래 순차 실행 + rate_limit_interval 간격이라
-# 안전하지만, 실시간/병렬(fan-out) 경로에서 같은 호스트로 요청이 몰리는 것을 막는 프로세스
-# 전역 가드다. 기본 1 = 한 호스트에 한 번에 한 요청. 상수는 여기 한 곳에서만 정의한다.
 HTTP_MAX_CONCURRENCY_PER_HOST: int = 1
 
-# (event-loop id, host) → Semaphore. asyncio.Semaphore 는 생성된 이벤트 루프에 묶이므로
-# 루프별로 따로 만든다(워커는 보통 루프 하나지만, 다른 루프에서 재사용 시 RuntimeError 회피).
 _HOST_SEMAPHORES: Dict[Tuple[int, str], "object"] = {}
 
 
 def _host_semaphore(url: str):
-    """이 URL 호스트의 프로세스 전역 동시성 세마포어(현재 이벤트 루프 기준)."""
     import asyncio
     from urllib.parse import urlparse
 
@@ -106,20 +75,14 @@ def _host_semaphore(url: str):
 
 
 def _parse_retry_after(value: Optional[str]) -> Optional[float]:
-    """HTTP `Retry-After` 헤더 → 대기 초. delta-seconds(정수) 또는 HTTP-date 지원.
-
-    음수/파싱 실패는 None (그러면 RetryExecutor 가 순수 지수 백오프로 되돌아간다).
-    """
     if not value:
         return None
     value = value.strip()
-    # delta-seconds (가장 흔한 형태)
     try:
         secs = float(value)
         return secs if secs >= 0 else None
     except (TypeError, ValueError):
         pass
-    # HTTP-date (RFC 7231)
     try:
         from email.utils import parsedate_to_datetime
         from datetime import datetime, timezone
@@ -176,7 +139,6 @@ class SQLiteNode(BaseNode):
     description: str = "i18n:nodes.SQLiteNode.description"
     _img_url: ClassVar[str] = ""
 
-    # === 기본 설정 ===
     storage_scope: Literal['shared', 'execution'] = Field(
         default='shared', description='i18n:fields.SQLiteNode.storage_scope',
     )
@@ -185,13 +147,11 @@ class SQLiteNode(BaseNode):
         description="데이터베이스 파일명 (/app/data/ 폴더 내)",
     )
     
-    # 운영 모드
     operation: Literal["execute_query", "simple"] = Field(
         default="simple",
         description="운영 모드: execute_query(직접 SQL) 또는 simple(GUI 기반)",
     )
     
-    # === execute_query 모드 전용 ===
     query: Optional[str] = Field(
         default=None,
         description="실행할 SQL 쿼리 (execute_query 모드)",
@@ -201,7 +161,6 @@ class SQLiteNode(BaseNode):
         description="쿼리 파라미터 (SQL 인젝션 방지용 바인딩)",
     )
     
-    # === simple 모드 전용 ===
     table: Optional[str] = Field(
         default=None,
         description="테이블 이름 (simple 모드)",
@@ -252,8 +211,8 @@ class SQLiteNode(BaseNode):
         "Outputs rows (list), affected_count (int), and last_insert_id (int) to cover all read/write patterns",
         "is_tool_enabled=True — AI Agent can use SQLiteNode as a tool to read or write local state",
         "The host injects storage_dir (default /app/data); db_name selects the file. storage_scope=execution prefixes a stable host execution identity (or workflow ID for standalone use), survives process restarts, and separates managed account executions. Default shared preserves existing filenames. Keep the host directory on durable storage and do not reset reservations on startup.",
-        "Has a dedicated replay adapter (execute_sqlite) and takes no external recording; it runs against a file-backed database rooted at the run's storage directory",
-        "State written on one tick or event frame persists to that database and stays visible on later frames within the run, so a durable duplicate guard can be built on it",
+        
+        
         "Each execution runs exactly ONE SQL statement (execute_query and every simple-mode action call db.execute once); 'CREATE TABLE …; INSERT …' in one query fails with 'You can only execute one statement at a time'",
         "Neither mode creates a table: an insert/select into a missing table fails with 'no such table'; create it first with a separate execute_query SQLiteNode (CREATE TABLE IF NOT EXISTS …) placed upstream, then read/write it here",
     ]
@@ -435,7 +394,6 @@ class SQLiteNode(BaseNode):
                 enum_values=["shared", "execution"], category=FieldCategory.PARAMETERS,
                 expression_mode=ExpressionMode.FIXED_ONLY,
             ),
-            # === PARAMETERS: 기본 설정 ===
             "db_name": FieldSchema(
                 name="db_name",
                 type=FieldType.STRING,
@@ -470,7 +428,6 @@ class SQLiteNode(BaseNode):
                 expression_mode=ExpressionMode.FIXED_ONLY,
             ),
 
-            # === execute_query 모드 전용 ===
             "query": FieldSchema(
                 name="query",
                 type=FieldType.STRING,
@@ -497,7 +454,6 @@ class SQLiteNode(BaseNode):
                 expected_type="dict[str, any]",
             ),
             
-            # === simple 모드 전용 ===
             "table": FieldSchema(
                 name="table",
                 type=FieldType.STRING,
@@ -616,7 +572,6 @@ class HTTPRequestNode(BaseNode):
     description: str = "i18n:nodes.HTTPRequestNode.description"
     _img_url: ClassVar[str] = ""
 
-    # 실시간 노드에서 직접 연결 차단 (ThrottleNode 경유 필수, M-12: ERROR로 강화)
     _connection_rules: ClassVar[List[ConnectionRule]] = [
         ConnectionRule(
             deny_direct_from=REALTIME_SOURCE_NODE_TYPES,
@@ -627,16 +582,12 @@ class HTTPRequestNode(BaseNode):
         ),
     ]
 
-    # 런타임 rate limit: 최소 1초 간격, 동시 3개까지 (M-12: skip으로 강화)
     _rate_limit: ClassVar[Optional[RateLimitConfig]] = RateLimitConfig(
         min_interval_sec=1,
         max_concurrent=3,
         on_throttle="skip",
     )
 
-    # 연결(자격증명) 선언 — 챗봇/편집기/검증기 공용. HTTP 는 인증형 API 일 때만 키가
-    # 필요(when=auth_required, auth_required 설정 참조)하고, 실제 응답 검증에도 필요해
-    # need=validate 다. FMP/Finnhub 는 http_query 프리셋으로 param_name 을 잡아준다.
     _connection: ClassVar[Dict[str, Any]] = {
         "purpose": "data",
         "need": "validate",
@@ -652,7 +603,6 @@ class HTTPRequestNode(BaseNode):
     }
 
 
-    # === PARAMETERS: 핵심 HTTP 요청 설정 ===
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = Field(
         default="GET",
         description="HTTP method",
@@ -661,7 +611,6 @@ class HTTPRequestNode(BaseNode):
     query_params: Optional[Dict[str, Any]] = Field(default=None, description="Query parameters")
     body: Optional[Dict[str, Any]] = Field(default=None, description="Request body (POST/PUT/PATCH)")
 
-    # === Credential: 인증 정보 참조 ===
     credential_id: Optional[str] = Field(
         default=None, 
         description="Credential ID (credentials 섹션에서 참조)"
@@ -671,22 +620,15 @@ class HTTPRequestNode(BaseNode):
         description="Non-secret provider preset for the credential registration form; never selects a stored key.",
     )
 
-    # === Headers: UI에서 동적 추가 ===
     headers: Optional[Dict[str, str]] = Field(default=None, description="HTTP headers")
 
-    # === SETTINGS: 부가 설정 ===
     timeout_seconds: int = Field(default=30, description="Request timeout (seconds)")
 
-    # 이 API 가 인증이 필요한가(비공개 키). None = 챗봇이 판단(기본) — 문맥으로 결정한다.
-    # True = 인증 필요(credential 없으면 검증/실행 불가), False = 공개 API(credential 불필요).
-    # 기본값을 False 로 두면 비공개 API 에 위험하므로 None(미지정)으로 둔다.
-    # `connection.when="auth_required"` 가 이 값을 참조한다.
     auth_required: Optional[bool] = Field(
         default=None,
-        description="Does this API require authentication? None = chatbot decides (default), True = auth required, False = public.",
+        description="Does this API require authentication? None = host decides (default), True = auth required, False = public.",
     )
 
-    # === Resilience: 재시도/실패 처리 (H-21: HTTP 요청은 기본 재시도 활성화) ===
     resilience: ResilienceConfig = Field(
         default_factory=lambda: ResilienceConfig(
             retry=RetryConfig(enabled=True, max_retries=3),
@@ -834,13 +776,6 @@ class HTTPRequestNode(BaseNode):
         OutputPort(name="status_code", type="number", description="i18n:ports.http_status_code"),
         OutputPort(name="success", type="boolean", description="i18n:ports.http_success"),
         OutputPort(name="error", type="string", description="i18n:ports.http_error"),
-        # Per-item results when the node auto-iterates over an upstream list
-        # (config references {{ item… }}/{{ index }}/{{ total }}). One entry per
-        # item, in order: {item, response, status_code, success, error}. A node
-        # that does not reference an iteration item runs once and this array holds
-        # that single execution. `response`/`status_code`/`success`/`error` above
-        # stay as the LAST item's scalar values (backward compatible with
-        # {{ nodes.x.response }}).
         OutputPort(
             name="results", type="array",
             description="i18n:ports.http_results",
@@ -862,11 +797,9 @@ class HTTPRequestNode(BaseNode):
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
-        """노드의 설정 가능한 필드 스키마 반환"""
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         
         return {
-            # PARAMETERS
             "method": FieldSchema(
                 name="method", type=FieldType.ENUM, required=False,
                 enum_values=["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -940,7 +873,6 @@ class HTTPRequestNode(BaseNode):
                 ],
                 group="advanced",
             ),
-            # SETTINGS
             "timeout_seconds": FieldSchema(
                 name="timeout_seconds", type=FieldType.INTEGER, required=False,
                 default=30,
@@ -963,7 +895,6 @@ class HTTPRequestNode(BaseNode):
                 group="advanced",
             ),
 
-            # === RESILIENCE: 재시도/실패 처리 (단순화된 UI) ===
             "resilience": FieldSchema(
                 name="resilience", type=FieldType.OBJECT, required=False,
                 description="i18n:fields.HTTPRequestNode.resilience",
@@ -1011,22 +942,6 @@ class HTTPRequestNode(BaseNode):
         }
 
     async def execute(self, context: Any) -> Dict[str, Any]:
-        """
-        HTTP 요청 실행
-
-        credential_id가 있으면 GenericNodeExecutor에서 credential data가
-        노드 필드로 주입됩니다. credential type에 따라 헤더/쿼리에 적용:
-
-        - http_bearer: Authorization: Bearer <token>
-        - http_header: <header_name>: <header_value>
-        - http_basic: Authorization: Basic <base64(username:password)>
-        - http_query: ?<param_name>=<param_value>
-
-        재시도 동작:
-        - resilience.retry.enabled=True 설정 시 RetryExecutor가 자동 재시도
-        - 5xx 서버 에러, 네트워크 에러, 타임아웃 → Exception raise → 재시도
-        - 4xx 클라이언트 에러 → 재시도 불가, 결과 반환
-        """
         if self.auth_required is True and not (
             getattr(self, "token", None)
             or (getattr(self, "header_name", None) and getattr(self, "header_value", None))
@@ -1042,28 +957,22 @@ class HTTPRequestNode(BaseNode):
         import json
         import base64
 
-        # Credential 데이터 → 헤더/쿼리 적용
         headers = dict(self.headers) if self.headers else {}
         query_params = dict(self.query_params) if self.query_params else {}
 
-        # credential에서 주입된 필드들 처리 (GenericNodeExecutor가 주입)
-        # http_bearer: token 필드
         if hasattr(self, 'token') and self.token:
             headers["Authorization"] = f"Bearer {self.token}"
 
-        # http_header: header_name, header_value 필드
         if hasattr(self, 'header_name') and hasattr(self, 'header_value'):
             if self.header_name and self.header_value:
                 headers[self.header_name] = self.header_value
 
-        # http_basic: username, password 필드
         if hasattr(self, 'username') and hasattr(self, 'password'):
             if self.username and self.password:
                 credentials = f"{self.username}:{self.password}"
                 encoded = base64.b64encode(credentials.encode()).decode()
                 headers["Authorization"] = f"Basic {encoded}"
 
-        # http_query: param_name, param_value 필드
         if hasattr(self, 'param_name') and hasattr(self, 'param_value'):
             if self.param_name and self.param_value:
                 query_params[self.param_name] = self.param_value
@@ -1079,44 +988,34 @@ class HTTPRequestNode(BaseNode):
                     "params": query_params if query_params else None,
                 }
 
-                # Body 처리 (dict면 JSON 직렬화, 아니면 그대로)
                 if self.body and self.method in ["POST", "PUT", "PATCH"]:
                     if isinstance(self.body, dict):
                         request_kwargs["data"] = json.dumps(self.body)
-                        # Content-Type 자동 설정
                         if "Content-Type" not in headers:
                             request_kwargs["headers"] = request_kwargs.get("headers") or {}
                             request_kwargs["headers"]["Content-Type"] = "application/json"
                     else:
                         request_kwargs["data"] = self.body
 
-                # 호스트별 동시성 상한(기본 1) — 같은 호스트로 요청이 병렬로 몰리는 것을
-                # 프로세스 전역에서 막는다(공유 IP 보호). 반복은 어차피 순차라 무영향.
                 async with _host_semaphore(self.url):
                     async with session.request(**request_kwargs) as resp:
                         status_code = resp.status
-                        # Retry-After 는 응답 컨텍스트를 벗어나기 전에 읽어둔다.
                         retry_after = _parse_retry_after(resp.headers.get("Retry-After"))
 
-                        # 응답 파싱 (JSON 시도 → 실패하면 text)
                         try:
                             data = await resp.json()
                         except Exception:
                             data = await resp.text()
 
-                # 5xx 서버 에러 → Exception raise (RetryExecutor가 재시도)
                 if status_code >= 500:
                     error_msg = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)[:200]
                     raise HTTPServerError(f"HTTP {status_code}: {error_msg}")
 
-                # 429 Rate Limit → Exception raise (RetryExecutor가 지수 백오프 재시도).
-                # Retry-After 헤더가 있으면 그 대기 시간을 예외에 실어 존중하게 한다.
                 if status_code == 429:
                     raise HTTPRateLimitError(
                         "HTTP 429: Rate limit exceeded", retry_after=retry_after
                     )
 
-                # 4xx 클라이언트 에러 → 재시도 불가, 결과 반환
                 if status_code >= 400:
                     return {
                         "response": data,
@@ -1125,7 +1024,6 @@ class HTTPRequestNode(BaseNode):
                         "error": f"HTTP {status_code}",
                     }
 
-                # 성공 (2xx, 3xx)
                 return {
                     "response": data,
                     "status_code": status_code,
@@ -1134,37 +1032,22 @@ class HTTPRequestNode(BaseNode):
                 }
 
         except aiohttp.ClientError as e:
-            # 네트워크 에러 → RetryExecutor가 재시도
             raise HTTPNetworkError(f"Network error: {e}")
         except asyncio.TimeoutError as e:
-            # 타임아웃 → RetryExecutor가 재시도
             raise HTTPTimeoutError(f"Request timeout after {self.timeout_seconds}s")
 
     def is_retryable_error(self, error: Exception) -> Optional[RetryableError]:
-        """
-        HTTP 에러가 재시도 가능한지 판단.
-
-        Args:
-            error: 발생한 예외
-
-        Returns:
-            RetryableError 유형, 또는 None (재시도 불가)
-        """
         error_str = str(error).lower()
 
-        # 타임아웃
         if "timeout" in error_str or "timed out" in error_str:
             return RetryableError.TIMEOUT
 
-        # Rate limit (429)
         if "429" in error_str or "rate limit" in error_str or "too many requests" in error_str:
             return RetryableError.RATE_LIMIT
 
-        # 네트워크 에러
         if "connection" in error_str or "network" in error_str or "unreachable" in error_str:
             return RetryableError.NETWORK_ERROR
 
-        # 서버 에러 (5xx)
         if any(code in error_str for code in ["500", "502", "503", "504"]):
             return RetryableError.SERVER_ERROR
 
@@ -1206,13 +1089,11 @@ class FieldMappingNode(BaseNode):
     description: str = "i18n:nodes.FieldMappingNode.description"
     _img_url: ClassVar[str] = ""
 
-    # 입력 데이터 (바인딩 지원)
     data: Optional[Any] = Field(
         default=None,
         description="Input data to transform (list[dict], dict, or dict[str, dict])",
     )
 
-    # 필드명 매핑 테이블
     mappings: List[Dict[str, str]] = Field(
         default_factory=list,
         description="Field name mapping rules [{from, to, description}, ...]",
@@ -1222,7 +1103,6 @@ class FieldMappingNode(BaseNode):
         },
     )
 
-    # 매핑되지 않은 필드 유지 여부
     preserve_unmapped: bool = Field(
         default=True,
         description="Whether to keep unmapped fields in output",
@@ -1402,10 +1282,9 @@ class FieldMappingNode(BaseNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         return {
-            # === PARAMETERS: 입력 데이터 ===
             "data": FieldSchema(
                 name="data",
-                type=FieldType.OBJECT,  # ANY 대신 OBJECT 사용 (list/dict/nested dict 모두 수용)
+                type=FieldType.OBJECT,
                 description="i18n:fields.FieldMappingNode.data",
                 required=True,
                 expression_mode=ExpressionMode.EXPRESSION_ONLY,
@@ -1415,7 +1294,6 @@ class FieldMappingNode(BaseNode):
                 bindable_sources=["HTTPRequestNode.response"],
                 expected_type="list[dict] | dict | dict[str, dict]",
             ),
-            # === PARAMETERS: 매핑 테이블 (data의 하위 필드) ===
             "mappings": FieldSchema(
                 name="mappings",
                 type=FieldType.ARRAY,
@@ -1425,7 +1303,7 @@ class FieldMappingNode(BaseNode):
                 expression_mode=ExpressionMode.FIXED_ONLY,
                 category=FieldCategory.PARAMETERS,
                 ui_component=UIComponent.CUSTOM_FIELD_MAPPING_EDITOR,
-                child_of="data",  # data 필드 아래 들여쓰기되어 표시
+                child_of="data",
                 default=[],
                 example=[
                     {"from": "lastPrice", "to": "close"},
@@ -1454,7 +1332,6 @@ class FieldMappingNode(BaseNode):
                 ],
                 help_text="(+) 버튼으로 매핑 규칙 추가",
             ),
-            # === SETTINGS: 부가 설정 ===
             "preserve_unmapped": FieldSchema(
                 name="preserve_unmapped",
                 type=FieldType.BOOLEAN,
@@ -1469,16 +1346,6 @@ class FieldMappingNode(BaseNode):
         }
 
     async def execute(self, context: Any) -> Dict[str, Any]:
-        """
-        필드명 매핑 실행
-        
-        Returns:
-            {
-                "mapped_data": 변환된 데이터,
-                "original_fields": 원본 필드명 목록,
-                "mapped_fields": 매핑된 필드명 목록
-            }
-        """
         data = self.data
         if data is None:
             return {
@@ -1487,14 +1354,12 @@ class FieldMappingNode(BaseNode):
                 "mapped_fields": [],
             }
 
-        # 매핑 딕셔너리 생성 (from -> to)
         mapping_dict = {m["from"]: m["to"] for m in self.mappings if "from" in m and "to" in m}
         
         original_fields: set = set()
         mapped_fields: set = set()
 
         def transform_dict(d: Dict[str, Any]) -> Dict[str, Any]:
-            """단일 dict 변환"""
             result = {}
             for key, value in d.items():
                 original_fields.add(key)
@@ -1506,26 +1371,20 @@ class FieldMappingNode(BaseNode):
                     result[key] = value
             return result
 
-        # 데이터 타입별 처리
         if isinstance(data, list):
-            # list[dict] 처리
             mapped_data = [transform_dict(item) if isinstance(item, dict) else item for item in data]
         elif isinstance(data, dict):
-            # dict 또는 dict[str, dict] 처리
             first_value = next(iter(data.values()), None) if data else None
             if isinstance(first_value, dict):
-                # dict[str, dict] (중첩 dict)
                 mapped_data = {key: transform_dict(val) if isinstance(val, dict) else val for key, val in data.items()}
             else:
-                # 일반 dict
                 mapped_data = transform_dict(data)
         else:
-            # 변환 불가능한 타입은 그대로 반환
             mapped_data = data
 
         return {
             "mapped_data": mapped_data,
-            "data": mapped_data,  # alias declared in _outputs — downstream nodes that expect 'data'
+            "data": mapped_data,
             "original_fields": sorted(list(original_fields)),
             "mapped_fields": sorted(list(mapped_fields)),
         }

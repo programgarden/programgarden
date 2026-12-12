@@ -1,14 +1,3 @@
-"""Common (broker-agnostic) real-time WebSocket Real class.
-
-EN:
-    Exposes the JIF (Market Status) TR through a dedicated Real class so
-    any broker credential type can share a single WebSocket session for
-    market-status updates.
-
-KO:
-    broker credential 타입과 무관한 JIF(장운영정보) 실시간 TR을 단일
-    WebSocket 세션에서 구독할 수 있도록 제공하는 Real 클래스입니다.
-"""
 
 from programgarden_core.bases import BaseReal
 from programgarden_core.korea_alias import require_korean_alias
@@ -28,18 +17,6 @@ from .JIF.blocks import (
 
 
 class Real(RealRequestAbstract, BaseReal):
-    """LS Securities real-time Real class for broker-agnostic TRs.
-
-    EN:
-        Hosts the JIF (Market Status) subscription. Any broker's
-        access_token works — only a single WebSocket session per
-        ``token_manager`` is needed.
-
-    KO:
-        broker credential 타입과 무관하게 사용 가능한 실시간 TR을
-        제공합니다. 현재는 JIF(장운영정보)만 포함하며, token_manager당
-        단일 WebSocket 세션을 공유합니다.
-    """
 
     def __init__(
         self,

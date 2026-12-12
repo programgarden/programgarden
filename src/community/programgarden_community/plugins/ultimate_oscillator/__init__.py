@@ -1,17 +1,8 @@
-"""
-UltimateOscillator (얼티밋 오실레이터) 플러그인
-
-Larry Williams의 3기간(7,14,28) 가중 오실레이터.
-다중 기간의 매수 압력을 종합하여 허위 신호를 줄입니다.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {period1, period2, period3, overbought, oversold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 ULTIMATE_OSCILLATOR_SCHEMA = PluginSchema(
@@ -69,6 +60,7 @@ ULTIMATE_OSCILLATOR_SCHEMA = PluginSchema(
             "description": "below: oversold signal, above: overbought signal",
             "enum": ["below", "above"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low"],
@@ -88,6 +80,7 @@ ULTIMATE_OSCILLATOR_SCHEMA = PluginSchema(
             "fields.overbought": "과매수 기준선",
             "fields.oversold": "과매도 기준선",
             "fields.direction": "방향 (below: 과매도, above: 과매수)",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -101,11 +94,6 @@ def calculate_ultimate_oscillator(
     period2: int = 14,
     period3: int = 28,
 ) -> List[Optional[float]]:
-    """Ultimate Oscillator 시계열 계산
-
-    Returns:
-        UO 값 리스트 (첫 period3개는 None)
-    """
     n = len(closes)
     if n < 2 or n != len(highs) or n != len(lows):
         return []
@@ -120,7 +108,7 @@ def calculate_ultimate_oscillator(
         bp_list.append(bp)
         tr_list.append(max(tr, 1e-10))
 
-    result = [None]  # 첫 번째 값은 계산 불가
+    result = [None]
 
     for i in range(len(bp_list)):
         if i + 1 < period3:
@@ -150,7 +138,6 @@ async def ultimate_oscillator_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Ultimate Oscillator 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -167,6 +154,7 @@ async def ultimate_oscillator_condition(
     overbought = fields.get("overbought", 70.0)
     oversold = fields.get("oversold", 30.0)
     direction = fields.get("direction", "below")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -274,11 +262,21 @@ async def ultimate_oscillator_condition(
         values.append({"symbol": symbol, "exchange": exchange, "time_series": ts})
 
         if uo_value is not None:
+            prev_uo = None
+            _seen = 0
+            for _v in reversed(uo_series):
+                if _v is not None:
+                    _seen += 1
+                    if _seen == 2:
+                        prev_uo = _v
+                        break
             if direction == "below":
-                cond = uo_value < oversold
+                state_now = uo_value < oversold
+                state_prev = (prev_uo < oversold) if prev_uo is not None else None
             else:
-                cond = uo_value > overbought
-            (passed if cond else failed).append(sym_dict)
+                state_now = uo_value > overbought
+                state_prev = (prev_uo > overbought) if prev_uo is not None else None
+            (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
         else:
             failed.append(sym_dict)
 

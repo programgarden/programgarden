@@ -1,15 +1,5 @@
-"""
-DrawdownProtection (낙폭 보호) 플러그인
 
-포트폴리오/개별 종목 최대 낙폭 모니터링.
-risk_tracker HWM 활용하여 임계 초과 시 전체 청산/절반 축소/신규 주문 중단.
-
-입력 형식:
-- positions: RealAccountNode의 positions 출력 (list[dict])
-  예: [{"symbol": "AAPL", "pnl_rate": -5.2, "current_price": 150.0, ...}, ...]
-- fields: {max_drawdown_pct, action, recovery_threshold}
-"""
-
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
 
 from programgarden_core.registry import PluginSchema
@@ -18,7 +8,6 @@ from programgarden_core.registry.plugin_registry import PluginCategory, ProductT
 from .._position_qty import below_broker_lot, coerce_number, half_position_qty
 
 
-# risk_features 선언
 risk_features: Set[str] = {"hwm", "events"}
 
 
@@ -70,6 +59,8 @@ DRAWDOWN_PROTECTION_SCHEMA = PluginSchema(
         "pnl_rate_unavailable_reason": {"type": "str", "description": "Present when pnl_rate could not be read but the drawdown was still determined from the risk_tracker HWM"},
         "hwm_price": {"type": "float", "description": "High-water mark price (available when risk_tracker is active)"},
         "hwm_drawdown_pct": {"type": "float", "description": "Drawdown from HWM tracked by risk_tracker (available when active)"},
+        "drawdown_basis": {"type": "str", "description": "What 'drawdown' was measured from: 'hwm' (drop from the high since this automation's buy, refreshed this evaluation by the position's current price or an account-tracker tick), 'pnl_rate' (no high is kept for this symbol, a short holding, or a holding first seen in the account whose P&L rate is worse than its drop from the high: the position's P&L rate), 'pnl_rate_fallback' (a high is kept but no fresh price arrived since the last evaluation, so the position's P&L rate — from the account average price — was used this time), or 'hwm_stale' (no fresh price and the P&L rate unreadable: the last high-based drawdown)"},
+        "drawdown_basis_reason": {"type": "str", "description": "Present on 'pnl_rate_fallback' / 'hwm_stale': why no fresh price was available (the raw current_price / pnl_rate values); also present when a holding first seen in the account was judged by its P&L rate"},
         "sell_quantity": {"type": "float", "description": "Quantity to sell for the 'reduce_half' action: exactly half of the held quantity, never rounded up and never above the held quantity (fractional halves are kept; the order node truncates to the broker lot and reports the remainder)"},
         "sell_quantity_unavailable_reason": {"type": "str", "description": "Present only when 'reduce_half' triggered but the held quantity could not be read, so no sell quantity was emitted"},
         "reduce_skipped_reason": {"type": "str", "description": "Present when the 'reduce_half' quantity is below 1 share: the order node truncates to the integer part (0) and builds no order, so the reduction silently does nothing this round"},
@@ -86,13 +77,67 @@ DRAWDOWN_PROTECTION_SCHEMA = PluginSchema(
 )
 
 
+def _is_short(pos_data: Dict[str, Any]) -> bool:
+    direction = str(pos_data.get("direction") or "").strip().lower()
+    if direction in ("long", "short"):
+        return direction == "short"
+    return str(pos_data.get("close_side") or "").strip().lower() == "buy"
+
+
+def _hwm_drawdown_own(tracker: Any, symbol: str, exchange: str, current_price: Optional[float],
+                  pnl_rate: Optional[float], raw_current_price: Any, raw_pnl_rate: Any,
+                  default: Optional[float]):
+    hwm = tracker.get_hwm(symbol)
+    if hwm is not None and getattr(hwm, "verified", True) is False:
+        return default, "pnl_rate", None
+    if not hwm:
+        return default, "pnl_rate", None
+    update = getattr(tracker, "update_price", None)
+    fed = False
+    if callable(update) and current_price is not None and current_price > 0:
+        update(symbol, exchange, current_price)
+        hwm = tracker.get_hwm(symbol) or hwm
+        fed = True
+    if not hwm.hwm_price > 0:
+        return default, "pnl_rate", None
+    has_stamps = hasattr(hwm, "last_price_at") and hasattr(hwm, "last_read_at")
+    if not callable(update) or not has_stamps:
+        return -float(hwm.drawdown_pct), "hwm", None
+    last_price, last_read = hwm.last_price_at, hwm.last_read_at
+    ticked = last_price is not None and (last_read is None or last_price > last_read)
+    hwm.last_read_at = datetime.now(timezone.utc)
+    if fed or ticked:
+        return -float(hwm.drawdown_pct), "hwm", None
+    if pnl_rate is not None:
+        return pnl_rate, "pnl_rate_fallback", (
+            f"고점 대비 낙폭에 쓸 새 가격이 없음 (current_price={raw_current_price!r}, 계좌 추적기 시세도 "
+            "지난 판정 이후 없음) — 이번엔 계좌 평균 단가 기준 수익률(pnl_rate)로 판정")
+    return -float(hwm.drawdown_pct), "hwm_stale", (
+        f"새 가격도 수익률도 읽을 수 없어 마지막 고점 대비 낙폭을 그대로 씀 (current_price={raw_current_price!r}, "
+        f"pnl_rate={raw_pnl_rate!r})")
+
+
+def _hwm_drawdown(tracker: Any, symbol: str, exchange: str, current_price: Optional[float],
+                  pnl_rate: Optional[float], raw_current_price: Any, raw_pnl_rate: Any,
+                  default: Optional[float]):
+    drawdown, basis, reason = _hwm_drawdown_own(
+        tracker, symbol, exchange, current_price, pnl_rate, raw_current_price, raw_pnl_rate, default)
+    if basis not in ("hwm", "hwm_stale") or pnl_rate is None or drawdown is None:
+        return drawdown, basis, reason
+    hwm = tracker.get_hwm(symbol)
+    if getattr(hwm, "origin", "own_order") == "account" and pnl_rate < drawdown:
+        return pnl_rate, "pnl_rate", (
+            "계좌에서 처음 본 보유라 고점 대비 낙폭과 계좌 평균 단가 기준 수익률(pnl_rate) 중 더 나쁜 쪽으로 판정 "
+            f"(고점 대비 {drawdown}%)")
+    return drawdown, basis, reason
+
+
 async def drawdown_protection_condition(
     positions: Optional[List[Dict[str, Any]]] = None,
     fields: Optional[Dict[str, Any]] = None,
     context: Any = None,
     **kwargs,
 ) -> dict:
-    """낙폭 보호 조건 평가"""
     if fields is None:
         fields = {}
 
@@ -122,24 +167,19 @@ async def drawdown_protection_condition(
         exchange_name = exchange_map.get(str(exchange), exchange)
         sym_dict = {"symbol": symbol, "exchange": exchange_name}
 
-        # 수익률·현재가는 **비교보다 먼저** 읽는다. 구 코드는 pos_data 원값을 그대로
-        # ``drawdown <= max_drawdown_pct`` / ``round(pnl_rate, 2)`` 에 넣어, 값이
-        # 숫자가 아니면('n/a'·None) TypeError 로 플러그인 전체가 죽었다. 못 읽은 값은
-        # 0 으로 뭉개지 않고 그렇다고 표시한다(_position_qty 참조).
         raw_pnl_rate = pos_data.get("pnl_rate", 0)
         raw_current_price = pos_data.get("current_price", 0)
         pnl_rate = coerce_number(raw_pnl_rate)
         current_price = coerce_number(raw_current_price)
 
-        # risk_tracker HWM 기반 drawdown (우선)
-        drawdown = pnl_rate  # fallback (읽을 수 없으면 None)
-        if has_risk_tracker:
-            hwm = context.risk_tracker.get_hwm(symbol)
-            if hwm and hwm.hwm_price > 0:
-                drawdown = -float(hwm.drawdown_pct)  # drawdown_pct는 양수, 여기선 음수로 변환
+        drawdown = pnl_rate
+        basis, basis_reason = "pnl_rate", None
+        if has_risk_tracker and not _is_short(pos_data):
+            drawdown, basis, basis_reason = _hwm_drawdown(
+                context.risk_tracker, symbol, exchange_name, current_price, pnl_rate, raw_current_price,
+                raw_pnl_rate, drawdown)
 
         if drawdown is None:
-            # pnl_rate 도 못 읽었고 HWM 도 없다 — 낙폭을 지어내지 않는다.
             failed.append(sym_dict)
             symbol_results.append({
                 "symbol": symbol, "exchange": exchange_name,
@@ -156,10 +196,13 @@ async def drawdown_protection_condition(
         result_info = {
             "symbol": symbol, "exchange": exchange_name,
             "drawdown": round(drawdown, 2),
+            "drawdown_basis": basis,
             "max_drawdown_pct": max_drawdown_pct,
             "triggered": triggered,
             "action": action if triggered else "hold",
         }
+        if basis_reason:
+            result_info["drawdown_basis_reason"] = basis_reason
         if current_price is None:
             result_info["current_price_unavailable_reason"] = (
                 f"현재가를 읽을 수 없음 (current_price={raw_current_price!r})"
@@ -167,7 +210,6 @@ async def drawdown_protection_condition(
         else:
             result_info["current_price"] = current_price
         if pnl_rate is None:
-            # HWM 으로 낙폭은 판정했지만 pnl_rate 자체는 못 읽은 경우.
             result_info["pnl_rate_unavailable_reason"] = (
                 f"수익률을 읽을 수 없음 (pnl_rate={raw_pnl_rate!r}) — 낙폭은 HWM 기준"
             )
@@ -181,25 +223,16 @@ async def drawdown_protection_condition(
                 result_info["hwm_drawdown_pct"] = float(hwm.drawdown_pct)
 
         if triggered:
-            # action에 따라 sell_quantity 설정
             if action == "reduce_half":
                 qty = pos_data.get("qty", pos_data.get("quantity", 0))
                 half = half_position_qty(qty)
                 if half is None:
-                    # 수량을 읽을 수 없으면(없음·문자열 쓰레기·NaN·0 이하) 임의의 수량을
-                    # 지어내지 않는다. 왜 안 실었는지를 결과에 남긴다
-                    # ('안 보낸 필드는 안 보냈다고 표시' 규약).
                     result_info["sell_quantity_unavailable_reason"] = (
                         f"보유 수량을 읽을 수 없어 절반 수량을 싣지 않음 (qty={qty!r})"
                     )
                 else:
                     sym_dict["sell_quantity"] = half
                     result_info["sell_quantity"] = half
-                    # 0 < 절반 < 1 이면 주문 송신부가 정수부 0 으로 접어 주문 자체를
-                    # 만들지 않는다(_position_qty.below_broker_lot). 1주 보유의
-                    # reduce_half 가 정확히 이 구간이다(0.5주). 수량은 그대로 둔다 —
-                    # 정수화·올림은 송신부의 규약이다. 다만 '절반 축소했다고 보고했는데
-                    # 아무 일도 없었다' 를 없애기 위해 사유를 드러낸다.
                     if below_broker_lot(half):
                         result_info["reduce_skipped_reason"] = (
                             f"절반 축소 수량 {half!r} 주는 1주 미만이라 주문 송신부가 정수부(0)로 "

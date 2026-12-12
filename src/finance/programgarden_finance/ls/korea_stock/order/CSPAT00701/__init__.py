@@ -20,12 +20,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrCSPAT00701(TROrderAbstract):
-    """
-    LS증권 OpenAPI CSPAT00701 현물정정주문 API용 클래스입니다.
-
-    기존 주문의 가격/수량/호가유형을 정정합니다.
-    원주문번호(OrgOrdNo)는 CSPAT00601 주문 시 받은 OrdNo를 사용합니다.
-    """
 
     def __init__(
         self,

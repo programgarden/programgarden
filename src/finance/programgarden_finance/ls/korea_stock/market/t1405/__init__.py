@@ -21,12 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1405(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1405 투자경고/매매정지/정리매매조회 클래스입니다.
-
-    투자경고, 매매정지, 정리매매, 투자주의/위험/위험예고 등 종목을 조회합니다.
-    cts_shcode 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1405Request):
         super().__init__(
@@ -95,7 +89,6 @@ class TrT1405(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1405Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1405Response]:
-        """동기 방식으로 투자경고/매매정지/정리매매 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1405Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1405 response missing continuation data")
@@ -105,7 +98,6 @@ class TrT1405(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1405Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1405Response]:
-        """비동기 방식으로 투자경고/매매정지/정리매매 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1405Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1405 response missing continuation data")

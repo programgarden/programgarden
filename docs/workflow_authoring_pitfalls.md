@@ -1,6 +1,6 @@
 # 워크플로우 JSON 작성 시 자주 놓치는 것
 
-실전 봇을 운영하면서 확인된 구성 실수와 해결책.
+자주 나오는 구성 실수와 해결책.
 새 워크플로우 작성 전 체크리스트로 사용 권장.
 
 ## 1. Edge 참조 노드가 실제로 정의되어 있는지
@@ -95,11 +95,6 @@ secrets = {
 }
 workflow = _inject_credentials_into_workflow(workflow, secrets)
 ```
-
-### 서버 프로덕션 환경
-서버가 DB에서 암호화된 credential을 복호화하여 `workflow.credentials[].data[].value`에
-직접 주입한 뒤 실행하는 것이 표준 경로
-(`context.get_workflow_credential()` docstring 참고).
 
 ---
 
@@ -211,10 +206,8 @@ per-item 상세 정보가 필요 없고 **요약성 메시지**로 충분하면,
 }
 ```
 
-이 패턴은 auto-iterate가 N번 실행될 때 **동일한 요약 메시지가 N번 발송**되지만
-(워크플로우 59 `trend_trailing_bot` 의 정적 템플릿 패턴과 동일한 트레이드오프),
-미해석 리터럴 원문이 나가는 것보다는 낫습니다. 68-77 예제의 `telegram_*` 노드가
-이 스타일을 따릅니다.
+이 패턴은 auto-iterate가 N번 실행될 때 **동일한 요약 메시지가 N번 발송**되지만,
+미해석 리터럴 원문이 나가는 것보다는 낫습니다.
 
 ### ⚠️ IfNode는 per-item 평가가 불가능함 — 알려진 제약
 
@@ -238,16 +231,14 @@ per-item 상세 정보가 필요 없고 **요약성 메시지**로 충분하면,
 
 **올바른 패턴**:
 1. **계좌 전체 수익률 기준**: `{{ nodes.account.balance.total_pnl_rate }}` 로 전체 평가
-   (포지션별이 아니라 계좌 합산). 예제 #72 참고.
+   (포지션별이 아니라 계좌 합산).
 2. **per-position 자동 손절이 필요하면 전용 플러그인 사용**:
    - `stop_loss`, `profit_target`, `trailing_stop`, `dynamic_stop_loss`
    - ConditionNode 기반이라 per-item iteration 정상 작동
 3. **리스크 모니터링만 원하면** `PortfolioNode.drawdown_percent` + IfNode 조합
    (포트폴리오 집계 스칼라 비교).
 
-**기존 예제에도 동일 제약 존재**: 워크플로우 59/62/74/77 등이 `{{ item.pnl_rate }}`
-패턴을 사용하지만, 위 이유로 실제 per-position 손절 로직은 작동하지 않습니다
-(dry_run 테스트는 terminal state 도달만 확인하므로 통과). 실전 리스크 관리는
+ 실전 리스크 관리는
 반드시 `stop_loss` 계열 플러그인으로 이관 권장.
 
 ---
@@ -379,8 +370,8 @@ Consumer 정책:
 
 | 노드 | 발생 시점 | 흡수 |
 |------|----------|------|
-| `PositionSizingNode` | `balance._partial_failure=True` 감지 → `BalanceUnavailableError` raise (fixed_quantity / dry_run 면제) | `resilience.fallback=skip` |
-| `IfNode` | `>=`/`>`/`<`/`<=` 에서 `None` operand → `ConditionEvaluationError` raise (dry_run 시 silent False 유지) | 동일 |
+| `PositionSizingNode` | `balance._partial_failure=True` 감지 → `BalanceUnavailableError` raise (fixed_quantity 면제) | `resilience.fallback=skip` |
+| `IfNode` | `>=`/`>`/`<`/`<=` 에서 `None` operand → `ConditionEvaluationError` raise | 동일 |
 
 ### 권장 패턴 — resilience + IfNode 가드 이중화
 
@@ -411,8 +402,7 @@ Consumer 정책:
 
 1. 모든 AccountNode 의 downstream PositionSizingNode/주문 노드 경로에
    `resilience.fallback=skip` 또는 IfNode 가드 둘 중 하나 이상 적용
-2. `dry_run=True` 로 검증 시 silent fallback 유지 — 실 운영에서만 raise
-3. 워크플로우 로그에서 `BalanceUnavailableError` / `ConditionEvaluationError`
+2. 워크플로우 로그에서 `BalanceUnavailableError` / `ConditionEvaluationError`
    발생 빈도 모니터링 (transient API 장애의 조기 경보)
 
 ---

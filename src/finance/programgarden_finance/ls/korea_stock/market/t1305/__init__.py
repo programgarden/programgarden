@@ -21,12 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1305(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1305 기간별주가 클래스입니다.
-
-    특정 종목의 일/주/월 봉 단위 가격, 거래량, 투자자별 순매수, 체결강도 등을 조회합니다.
-    ``date`` cursor 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1305Request):
         super().__init__(
@@ -95,7 +89,6 @@ class TrT1305(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1305Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1305Response]:
-        """동기 방식으로 기간별주가 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1305Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1305 response missing continuation data")
@@ -105,7 +98,6 @@ class TrT1305(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1305Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1305Response]:
-        """비동기 방식으로 기간별주가 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1305Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1305 response missing continuation data")

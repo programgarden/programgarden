@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1631 (Korean Stock Program Trading Comprehensive Query).
-
-t1631 returns Korean stock program trading data:
-    - Eight scalar order/remainder aggregates from the (sell vs buy) ×
-      (arbitrage vs non-arbitrage) × (unfilled-remaining vs ordered)
-      breakdown documented in the LS spec — exposed via
-      ``T1631Response.summary_block``.
-    - An Object Array of program trading rows (sell / buy / net quantity
-      and amount per row) — exposed via ``T1631Response.block``. The LS
-      public spec does not document the meaning or ordering of the rows.
-
-Unlike t1636, this TR has **no IDXCTS continuation** — a single response
-covers either the same-day query (``dgubun='1'``) or the period query
-(``dgubun='2'``) over ``[sdate, edate]``.
-
-Field descriptions follow LS official spec wording verbatim. Korean
-field labels (한글명) are appended in parentheses so AI chatbots can map
-between English descriptions and Korean LS documentation. Inferred
-formulas, units, or row semantics that are not in the LS public spec
-are intentionally omitted — consume every value as reported by LS.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -29,23 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1631RequestHeader(BlockRequestHeader):
-    """t1631 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1631ResponseHeader(BlockResponseHeader):
-    """t1631 response header. Carries continuation flags (``tr_cont`` / ``tr_cont_key``)."""
     pass
 
 
 class T1631InBlock(BaseModel):
-    """t1631InBlock — input block for Korean stock program trading comprehensive query.
-
-    Selects the market (``gubun``: 거래소 vs 코스닥), the date mode
-    (``dgubun``: 당일조회 vs 기간조회), the date range (``sdate`` /
-    ``edate``, may be left empty for same-day per LS official example),
-    and the exchange filter (``exchgubun``).
-    """
 
     gubun: Literal["1", "2"] = Field(
         ...,
@@ -103,7 +73,6 @@ class T1631InBlock(BaseModel):
 
 
 class T1631Request(BaseModel):
-    """t1631 full request envelope (header + body + setup options)."""
 
     header: T1631RequestHeader = T1631RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -120,23 +89,9 @@ class T1631Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t1631",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T1631OutBlock(BaseModel):
-    """t1631OutBlock — eight scalar order/remainder aggregates.
-
-    Documented in the LS spec as the (sell vs buy) × (arbitrage vs
-    non-arbitrage) × (unfilled-remaining vs ordered) breakdown:
-
-    - ``cdhrem`` / ``bdhrem``: 매도차익미체결잔량 / 매도비차익미체결잔량.
-    - ``tcdrem`` / ``tbdrem``: 매도차익주문수량 / 매도비차익주문수량.
-    - ``cshrem`` / ``bshrem``: 매수차익미체결잔량 / 매수비차익미체결잔량.
-    - ``tcsrem`` / ``tbsrem``: 매수차익주문수량 / 매수비차익주문수량.
-
-    Unlike t1636, this block is **not** a continuation marker — it carries
-    actual data and is always present on a successful response.
-    """
 
     cdhrem: int = Field(
         default=0,
@@ -189,13 +144,6 @@ class T1631OutBlock(BaseModel):
 
 
 class T1631OutBlock1(BaseModel):
-    """t1631OutBlock1 — program trading rows.
-
-    Object Array. The LS public spec documents only the per-row field
-    schema (sell / buy / net quantity and amount). The meaning of an
-    individual row and the ordering of the array are not documented by
-    LS — consume the array as reported.
-    """
 
     offervolume: int = Field(
         default=0,
@@ -250,7 +198,6 @@ class T1631OutBlock1(BaseModel):
 
 
 class T1631Response(BaseModel):
-    """t1631 full API response envelope."""
 
     header: Optional[T1631ResponseHeader] = None
     summary_block: Optional[T1631OutBlock] = Field(

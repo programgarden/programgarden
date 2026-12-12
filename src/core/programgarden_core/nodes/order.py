@@ -1,15 +1,3 @@
-"""
-ProgramGarden Core - Order Nodes
-
-상품별 주문 노드 (해외주식 3개 + 해외선물 3개 + 국내주식 3개 = 총 9개):
-- OverseasStockNewOrderNode, OverseasStockModifyOrderNode, OverseasStockCancelOrderNode (해외주식)
-- OverseasFuturesNewOrderNode, OverseasFuturesModifyOrderNode, OverseasFuturesCancelOrderNode (해외선물)
-- KoreaStockNewOrderNode, KoreaStockModifyOrderNode, KoreaStockCancelOrderNode (국내주식)
-
-입력 구조:
-- NewOrder: orders 배열 [{symbol, exchange, quantity, price}, ...]
-- Modify/Cancel: original_order_id, symbol, exchange 단일 필드
-"""
 
 from typing import Optional, List, Literal, Dict, Any, ClassVar, TYPE_CHECKING
 import logging
@@ -44,7 +32,6 @@ from programgarden_core.models.connection_rule import (
 )
 
 
-# Cancellation acknowledgements are not terminal order outcomes.
 CANCEL_RESULT_FIELDS: List[Dict[str, str]] = [
     {"name": "success", "type": "boolean", "description": "Whether the cancellation request was acknowledged"},
     {"name": "status", "type": "string", "description": "accepted means request acknowledgement only"},
@@ -55,10 +42,6 @@ CANCEL_RESULT_FIELDS: List[Dict[str, str]] = [
     {"name": "error", "type": "string", "description": "Request failure reason when available"},
 ]
 
-
-# =============================================================================
-# 베이스 클래스
-# =============================================================================
 
 class BaseOrderNode(BaseNode):
     """
@@ -74,7 +57,6 @@ class BaseOrderNode(BaseNode):
 
     category: NodeCategory = NodeCategory.ORDER
 
-    # 실시간 노드에서 직접 연결 차단 (ThrottleNode 경유 필수)
     _connection_rules: ClassVar[List[ConnectionRule]] = [
         ConnectionRule(
             deny_direct_from=REALTIME_SOURCE_NODE_TYPES,
@@ -85,20 +67,17 @@ class BaseOrderNode(BaseNode):
         ),
     ]
 
-    # 런타임 rate limit: 최소 5초 간격, 동시 실행 1개 (중복 주문 방지)
     _rate_limit: ClassVar[Optional[RateLimitConfig]] = RateLimitConfig(
         min_interval_sec=5,
         max_concurrent=1,
         on_throttle="skip",
     )
 
-    # 브로커 연결 (필수)
     connection: Optional[Dict] = Field(
         default=None,
         description="브로커 연결 정보 (BrokerNode.connection 바인딩)",
     )
 
-    # 공통 주문 설정
     side: Literal["buy", "sell"] = Field(
         default="buy",
         description="매매 구분 (buy: 매수, sell: 매도)",
@@ -108,18 +87,16 @@ class BaseOrderNode(BaseNode):
         description="주문 유형 (market: 시장가, limit: 지정가)",
     )
 
-    # 단일 주문 입력 (Item-based execution)
     order: Any = Field(
         default=None,
         description="단일 주문 {symbol, exchange, quantity, price}",
     )
 
-    # Resilience: 주문 노드는 기본적으로 재시도 비활성화 (중복 주문 위험)
     resilience: ResilienceConfig = Field(
         default_factory=lambda: ResilienceConfig(
             retry=RetryConfig(
                 enabled=False,
-                retry_on=[RetryableError.NETWORK_ERROR],  # 네트워크 에러만 허용
+                retry_on=[RetryableError.NETWORK_ERROR],
             ),
             fallback=FallbackConfig(mode=FallbackMode.ERROR),
         ),
@@ -128,7 +105,6 @@ class BaseOrderNode(BaseNode):
 
     @model_validator(mode="after")
     def _clamp_order_retry(self) -> "BaseOrderNode":
-        """주문 노드의 retry 횟수를 3 이하로 강제 (M-1: 중복 주문 위험 방지)."""
         _MAX_ORDER_RETRIES = 3
         if self.resilience.retry.enabled and self.resilience.retry.max_retries > _MAX_ORDER_RETRIES:
             logging.getLogger("programgarden_core.order").warning(
@@ -139,25 +115,11 @@ class BaseOrderNode(BaseNode):
         return self
 
     def is_retryable_error(self, error: Exception) -> Optional[RetryableError]:
-        """
-        주문 에러가 재시도 가능한지 판단.
-
-        주문 노드는 네트워크 에러(연결 실패)만 재시도 허용.
-        주문이 서버에 도달했는지 확인 불가한 경우 재시도 금지.
-
-        Args:
-            error: 발생한 예외
-
-        Returns:
-            RetryableError 유형, 또는 None (재시도 불가)
-        """
         error_str = str(error).lower()
 
-        # 네트워크 연결 실패 (주문이 서버에 도달하기 전 실패)만 재시도 허용
         if "connection refused" in error_str or "connection reset" in error_str:
             return RetryableError.NETWORK_ERROR
 
-        # 그 외 모든 에러는 재시도 불가 (중복 주문 방지)
         return None
 
     _inputs: List[InputPort] = [
@@ -236,7 +198,6 @@ class BaseModifyOrderNode(BaseNode):
 
     category: NodeCategory = NodeCategory.ORDER
 
-    # 실시간 노드에서 직접 연결 차단 (ThrottleNode 경유 필수)
     _connection_rules: ClassVar[List[ConnectionRule]] = [
         ConnectionRule(
             deny_direct_from=REALTIME_SOURCE_NODE_TYPES,
@@ -247,20 +208,17 @@ class BaseModifyOrderNode(BaseNode):
         ),
     ]
 
-    # 런타임 rate limit: 최소 5초 간격, 동시 실행 1개 (중복 정정/취소 방지)
     _rate_limit: ClassVar[Optional[RateLimitConfig]] = RateLimitConfig(
         min_interval_sec=5,
         max_concurrent=1,
         on_throttle="skip",
     )
 
-    # 브로커 연결 (필수)
     connection: Optional[Dict] = Field(
         default=None,
         description="브로커 연결 정보 (BrokerNode.connection 바인딩)",
     )
 
-    # 정정/취소 대상
     original_order_id: Any = Field(
         default=None,
         description="정정/취소할 원주문번호",
@@ -274,7 +232,6 @@ class BaseModifyOrderNode(BaseNode):
         description="거래소 코드",
     )
 
-    # Resilience: 정정/취소 노드도 기본적으로 재시도 비활성화
     resilience: ResilienceConfig = Field(
         default_factory=lambda: ResilienceConfig(
             retry=RetryConfig(
@@ -288,7 +245,6 @@ class BaseModifyOrderNode(BaseNode):
 
     @model_validator(mode="after")
     def _clamp_order_retry(self) -> "BaseModifyOrderNode":
-        """정정/취소 노드의 retry 횟수를 3 이하로 강제 (M-1)."""
         _MAX_ORDER_RETRIES = 3
         if self.resilience.retry.enabled and self.resilience.retry.max_retries > _MAX_ORDER_RETRIES:
             logging.getLogger("programgarden_core.order").warning(
@@ -299,7 +255,6 @@ class BaseModifyOrderNode(BaseNode):
         return self
 
     def is_retryable_error(self, error: Exception) -> Optional[RetryableError]:
-        """정정/취소 에러가 재시도 가능한지 판단."""
         error_str = str(error).lower()
 
         if "connection refused" in error_str or "connection reset" in error_str:
@@ -341,10 +296,6 @@ class BaseModifyOrderNode(BaseNode):
         }
 
 
-# =============================================================================
-# 해외주식 주문 노드
-# =============================================================================
-
 class OverseasStockNewOrderNode(BaseOrderNode):
     """
     해외주식 신규주문 노드
@@ -379,7 +330,7 @@ class OverseasStockNewOrderNode(BaseOrderNode):
         ],
         "typical_scenarios": [
             "ConditionNode.result → PositionSizingNode → OverseasStockNewOrderNode (signal-driven buy)",
-            "OverseasStockAccountNode.positions → ConditionNode (stop-loss) → SymbolFilterNode (intersection with positions) → OverseasStockNewOrderNode (sell, limit, price={{ item.current_price }})",
+            "OverseasStockAccountNode.positions → ConditionNode (stop-loss) → CodeNode (match passed_symbols against positions, return [{symbol, exchange, quantity, price}]) → OverseasStockNewOrderNode (sell, limit, order={{ item }})",
             "ScreenerNode.symbols → SplitNode → PositionSizingNode → OverseasStockNewOrderNode (basket order)",
         ],
     }
@@ -389,18 +340,18 @@ class OverseasStockNewOrderNode(BaseOrderNode):
         "Supports extended price_type options: LOO, LOC, MOO, MOC for open/close auction orders",
         "is_tool_enabled=True — AI Agent can call this node as a tool to place orders autonomously",
         "retry is disabled by default (resilience.retry.enabled=False); only pure network-connection failures may be retried, never a submitted order",
-        "US daytime (Blue Ocean) session accepts LIMIT orders only — a market order is refused at intake with rsp_cd=00891 and no order number (00891 is a generic order-price rejection: it was also observed on 2026-09-24 for a price of 1 USD or more sent with more than two decimals — '주문단가 오류. $1이상은 소수점 2째 자리까지 입력가능합니다'). A workflow scheduled across both the daytime and the regular overnight session must therefore use order_type='limit' for it to work in both.",
+        "US daytime (Blue Ocean) session accepts LIMIT orders only — a market order is refused at intake with rsp_cd=00891 and no order number (00891 is a generic order-price rejection: it is also returned for a price of 1 USD or more sent with more than two decimals — '주문단가 오류. $1이상은 소수점 2째 자리까지 입력가능합니다'). A workflow scheduled across both the daytime and the regular overnight session must therefore use order_type='limit' for it to work in both.",
         "A limit order needs a price. Buy orders fall back to a current-price lookup, and so do sell orders since engine 1.37.3, but that lookup (g3101) only accepts exchange codes 81/82 — it fails for a holding listed on any other market. Prefer feeding the price the account balance already carries: price='{{ item.current_price }}'.",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "Every executed new-order node places an order, booked in replay as SIM-<node_id> (SIM-<node_id>#2 on a repeat, SIM-REPLACE-<modify_node> for a replacement); a node behind a false IfNode books nothing, and one intended order maps to one new-order node",
+        
+        
+        
+        
+        
         "The result port is an array of one order object {order_id, exchange, symbol, side, quantity, price, status}",
-        "A rejected order is still booked with status rejected; a timeout books unknown and reserves the cost; cash is debited on fills only; live_order_count is always 0 in replay",
+        
         "It may depend only on its gating IfNode; any other upstream completion triggers it even when the gate is false",
         "The engine does not refuse a buy for a held symbol; only a workflow guard can block buying while holding",
-        "An overseas-stock market buy is submitted live as a limit order at the current price (LS accepts limit buys only; sells may be market or limit); replay mirrors it, so the booked intent is order_type limit at the quote",
+        "An overseas-stock market buy is submitted live as a limit order at the current price (LS accepts limit buys only; sells may be market or limit)",
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -426,7 +377,7 @@ class OverseasStockNewOrderNode(BaseOrderNode):
         {
             "pattern": "Wiring an order node to ConditionNode.symbols or AccountNode.held_symbols for a close/sell order",
             "reason": "`symbols` lists every evaluated symbol, not the ones that passed, and neither port carries `quantity` or `current_price` — the order node cannot build an order and skips the item.",
-            "alternative": "Use `passed_symbols` for the pass list, and to recover quantity and price put a SymbolFilterNode (operation='intersection', input_a='{{ nodes.account.positions }}', input_b='{{ nodes.cond.passed_symbols }}') in between — intersection preserves input_a's full position dicts.",
+            "alternative": "Use `passed_symbols` for the pass list. The order reads only `quantity` — never `sell_quantity`. Market order with StopLoss / ProfitTarget / TrailingStop / PartialTakeProfit picks (they carry `quantity`): bind the order straight to them with an explicit from_port='passed_symbols'. DrawdownProtection reduce_half / VaRCVaRMonitor reduce_position picks carry only `sell_quantity` (bound straight, nothing is sold), and a limit order needs a price `passed_symbols` does not carry: put ONE CodeNode in between that matches passed_symbols against '{{ nodes.account.positions }}' and returns complete orders [{symbol, exchange, quantity, price}] — quantity = the pick's `quantity`, else its numeric `sell_quantity` ('all' = the held quantity), else the held quantity, never more than sellable_qty; price = the position's current_price — and bind order='{{ item }}'.",
         },
         {
             "pattern": "Using a dict-keyed positions object {symbol: {...}} from a RealAccountNode output as order input",
@@ -539,7 +490,6 @@ class OverseasStockNewOrderNode(BaseOrderNode):
     _updated_at: ClassVar[str] = "2026-05-19"
     _change_note: ClassVar[Optional[str]] = None
 
-    # 해외주식 전용 필드
     price_type: Literal["limit", "market", "LOO", "LOC", "MOO", "MOC"] = Field(
         default="limit",
         description="호가 유형 (limit, market, LOO, LOC, MOO, MOC)",
@@ -669,12 +619,12 @@ class OverseasStockModifyOrderNode(BaseModifyOrderNode):
         "Modifies price and/or quantity of a single open order identified by original_order_id + symbol + exchange",
         "Retry disabled by default (same safety rationale as new-order nodes — a duplicate modify can cause unintended fills)",
         "Rate-limited to 1 concurrent execution with 5-second minimum interval to prevent rapid repeated modifications",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "A modify is only acknowledged in the tick; the original order is replaced only when a matching completion is observed via a downstream *OpenOrdersNode recording's top-level order_events array",
-        "Replay supports limit-to-limit modification only; the replacement order is booked as SIM-REPLACE-<node_id>",
+        
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -796,13 +746,11 @@ class OverseasStockModifyOrderNode(BaseModifyOrderNode):
         ],
     }
 
-    # 해외주식 전용 필드
     price_type: Literal["limit", "market"] = Field(
         default="limit",
         description="호가 유형",
     )
 
-    # 정정 대상
     new_quantity: Optional[int] = Field(
         default=None,
         description="정정할 수량 (변경하지 않으면 기존 수량 유지)",
@@ -962,11 +910,11 @@ class OverseasStockCancelOrderNode(BaseModifyOrderNode):
         "Cancels a single open order identified by original_order_id + symbol + exchange; auto-iterate to cancel multiple",
         "Retry disabled by default — a duplicate cancel on an already-cancelled order returns an error from the broker",
         "Rate-limited to 1 concurrent execution with 5-second minimum interval",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "A cancel is only acknowledged in the tick; the order is cancelled only when a matching completion is observed via a downstream *OpenOrdersNode recording's top-level order_events array",
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -1158,10 +1106,6 @@ class OverseasStockCancelOrderNode(BaseModifyOrderNode):
         }
 
 
-# =============================================================================
-# 해외선물 주문 노드
-# =============================================================================
-
 class OverseasFuturesNewOrderNode(BaseOrderNode):
     """
     해외선물 신규주문 노드
@@ -1205,15 +1149,15 @@ class OverseasFuturesNewOrderNode(BaseOrderNode):
         "is_tool_enabled=True — AI Agent can call this node as a tool to place futures orders",
         "Retry disabled by default to prevent duplicate futures contract positions",
         "Rate-limited to 1 concurrent execution with 5-second minimum interval",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "Every executed new-order node places an order, booked in replay as SIM-<node_id> (SIM-<node_id>#2 on a repeat, SIM-REPLACE-<modify_node> for a replacement); a node behind a false IfNode books nothing, and one intended order maps to one new-order node",
+        
+        
+        
+        
+        
         "The result port is an array of one order object {order_id, exchange, symbol, side, quantity, price, status}",
-        "A rejected order is still booked with status rejected; a timeout books unknown and reserves the cost; cash is debited on fills only; live_order_count is always 0 in replay",
+        
         "It may depend only on its gating IfNode; any other upstream completion triggers it even when the gate is false",
-        "The simulator refuses a futures order that adds to a same-direction position; position reversal is not supported",
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -1342,7 +1286,6 @@ class OverseasFuturesNewOrderNode(BaseOrderNode):
     _updated_at: ClassVar[str] = "2026-05-19"
     _change_note: ClassVar[Optional[str]] = None
 
-    # 해외선물 전용 필드
     expiry_month: Optional[str] = Field(
         default=None,
         description="만기년월 (예: 202503)",
@@ -1463,12 +1406,12 @@ class OverseasFuturesModifyOrderNode(BaseModifyOrderNode):
         "Modifies price and/or quantity of a single open futures order by original_order_id + symbol + exchange",
         "Supports the same exchanges as OverseasFuturesNewOrderNode (CME, EUREX, SGX, HKEX)",
         "Retry disabled by default — duplicate modify on a futures order can create unexpected position delta",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "A modify is only acknowledged in the tick; the original order is replaced only when a matching completion is observed via a downstream *OpenOrdersNode recording's top-level order_events array",
-        "Replay supports limit-to-limit modification only; the replacement order is booked as SIM-REPLACE-<node_id>",
+        
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -1590,7 +1533,6 @@ class OverseasFuturesModifyOrderNode(BaseModifyOrderNode):
         ],
     }
 
-    # 정정 대상
     new_quantity: Optional[int] = Field(
         default=None,
         description="정정할 수량",
@@ -1733,11 +1675,11 @@ class OverseasFuturesCancelOrderNode(BaseModifyOrderNode):
         "Cancels a single open futures order by original_order_id + symbol + exchange; auto-iterate for batch cancellation",
         "Retry disabled by default — a duplicate cancel returns a broker error if the order was already cancelled",
         "Rate-limited to 1 concurrent execution with 5-second minimum interval",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "A cancel is only acknowledged in the tick; the order is cancelled only when a matching completion is observed via a downstream *OpenOrdersNode recording's top-level order_events array",
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -1808,7 +1750,7 @@ class OverseasFuturesCancelOrderNode(BaseModifyOrderNode):
                                         {'id': 'cancel',
                                          'type': 'OverseasFuturesCancelOrderNode',
                                          'original_order_id': '123456',
-                                         'symbol': 'OWNER_CONFIRMED_CONTRACT',
+                                         'symbol': 'CONTRACT',
                                          'exchange': 'CME'}],
                               'edges': [{'from': 'start', 'to': 'broker'}, {'from': 'broker', 'to': 'cancel'}],
                               'credentials': [{'credential_id': 'broker_cred',
@@ -1929,10 +1871,6 @@ class OverseasFuturesCancelOrderNode(BaseModifyOrderNode):
         }
 
 
-# =============================================================================
-# 국내주식 주문 노드
-# =============================================================================
-
 class KoreaStockNewOrderNode(BaseOrderNode):
     """
     국내주식 신규주문 노드
@@ -1976,13 +1914,13 @@ class KoreaStockNewOrderNode(BaseOrderNode):
         "is_tool_enabled=True — AI Agent can call this node as a tool to place Korean stock orders",
         "Real-market only — paper_trading mode is not supported for Korean domestic stocks; KoreaStockBrokerNode enforces this",
         "Retry disabled by default to prevent duplicate KRW-denominated orders",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "Every executed new-order node places an order, booked in replay as SIM-<node_id> (SIM-<node_id>#2 on a repeat, SIM-REPLACE-<modify_node> for a replacement); a node behind a false IfNode books nothing, and one intended order maps to one new-order node",
+        
+        
+        
+        
+        
         "The result port is an array of one order object {order_id, exchange, symbol, side, quantity, price, status}",
-        "A rejected order is still booked with status rejected; a timeout books unknown and reserves the cost; cash is debited on fills only; live_order_count is always 0 in replay",
+        
         "It may depend only on its gating IfNode; any other upstream completion triggers it even when the gate is false",
         "The engine does not refuse a buy for a held symbol; only a workflow guard can block buying while holding",
     ]
@@ -2122,7 +2060,6 @@ class KoreaStockNewOrderNode(BaseOrderNode):
     _updated_at: ClassVar[str] = "2026-05-19"
     _change_note: ClassVar[Optional[str]] = None
 
-    # 국내주식 전용 필드
     price_type: Literal["limit", "market", "conditional_limit"] = Field(
         default="limit",
         description="호가 유형 (limit: 지정가, market: 시장가, conditional_limit: 조건부지정가)",
@@ -2244,12 +2181,12 @@ class KoreaStockModifyOrderNode(BaseModifyOrderNode):
         "Modifies price and/or quantity of a single open Korean stock order by original_order_id + symbol",
         "No exchange field required — Korean stock symbol (6-digit code) uniquely identifies the instrument",
         "Retry disabled by default to prevent double-modification risk in KRW-denominated orders",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "A modify is only acknowledged in the tick; the original order is replaced only when a matching completion is observed via a downstream *OpenOrdersNode recording's top-level order_events array",
-        "Replay supports limit-to-limit modification only; the replacement order is booked as SIM-REPLACE-<node_id>",
+        
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -2370,7 +2307,6 @@ class KoreaStockModifyOrderNode(BaseModifyOrderNode):
         ],
     }
 
-    # 정정 대상
     new_quantity: Optional[int] = Field(
         default=None,
         description="정정할 수량 (변경하지 않으면 기존 수량 유지)",
@@ -2503,11 +2439,11 @@ class KoreaStockCancelOrderNode(BaseModifyOrderNode):
         "Cancels a single open Korean stock order by original_order_id + symbol; auto-iterate for batch cancellation",
         "No exchange field required — Korean stock symbols uniquely identify KOSPI/KOSDAQ instruments",
         "Retry disabled by default — a duplicate cancel returns an error if the order was already cancelled",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "A cancel is only acknowledged in the tick; the order is cancelled only when a matching completion is observed via a downstream *OpenOrdersNode recording's top-level order_events array",
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {

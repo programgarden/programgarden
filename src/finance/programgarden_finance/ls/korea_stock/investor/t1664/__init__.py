@@ -20,12 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1664(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1664 투자자매매종합(차트) 클래스입니다.
-
-    시장별 투자자 유형(개인, 외국인, 기관 등)의 순매수와
-    차익/비차익 순매수, 베이시스를 시간별/일별 차트 데이터로 조회합니다.
-    """
 
     def __init__(self, request_data: T1664Request):
         super().__init__(

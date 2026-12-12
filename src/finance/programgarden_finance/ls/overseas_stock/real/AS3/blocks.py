@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI AS3 (Overseas Stock Order Cancel — US Markets).
-
-AS3 is a Real-time WebSocket TR that pushes order-cancel events for US-listed
-overseas stocks. The ``AS3RealRequestBody`` carries only the WebSocket
-subscription envelope (``tr_cd`` + ``tr_key``); the ``AS3RealResponseBody``
-carries the per-cancel push payload — a system / WS frame header followed by
-cancel-related fields (mirrors AS1/AS2 shape).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Enum codes documented verbatim (``sOrdxctPtnCode``, ``sOrdPtnCode``)
-      are listed exhaustively. Code classifiers without a declared enum
-      mapping in the source are described as "consume as returned by LS."
-    - Decimal scale / currency / time-zone are NOT declared in available
-      source — examples are illustrative shapes (LS WS sample payload style).
-    - Account number placeholders use ``"12345678901"`` — never real accounts.
-    - ``sBnsTp`` enum is NOT documented in the AS3 source's in-line comments
-      (unlike AS1) — described as "consume as returned by LS." rather than
-      inferred from AS1.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -29,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class AS3RealRequestHeader(BlockRealRequestHeader):
-    """AS3 real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class AS3RealResponseHeader(BlockRealResponseHeader):
-    """AS3 real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class AS3RealRequestBody(BaseModel):
-    """AS3RealRequestBody — WebSocket subscription envelope for cancel push."""
 
     tr_cd: str = Field(
         default="AS3",
@@ -60,9 +35,6 @@ class AS3RealRequestBody(BaseModel):
 
 
 class AS3RealRequest(BaseModel):
-    """
-    해외주식주문취소(미국) 실시간 요청 (Overseas Stock Order Cancel — US, real-time request envelope).
-    """
     header: AS3RealRequestHeader = Field(
         AS3RealRequestHeader(
             token="",
@@ -82,11 +54,7 @@ class AS3RealRequest(BaseModel):
 
 
 class AS3RealResponseBody(BaseModel):
-    """AS3RealResponseBody — cancel push payload for a US overseas-stock symbol."""
 
-    # ------------------------------------------------------------------
-    # System / WS frame header fields (shared across AS0~AS4 push payloads)
-    # ------------------------------------------------------------------
     lineseq: str = Field(
         ...,
         title="라인일련번호 (Line sequence number)",
@@ -310,9 +278,6 @@ class AS3RealResponseBody(BaseModel):
         examples=[""],
     )
 
-    # ------------------------------------------------------------------
-    # Cancel-specific fields (AS3)
-    # ------------------------------------------------------------------
     sOrdxctPtnCode: str = Field(
         ...,
         title="주문체결유형코드 (Order-execution-pattern code)",
@@ -772,7 +737,6 @@ class AS3RealResponse(BaseModel):
     rsp_msg: str = Field(..., title="응답 메시지 (Response message)")
     error_msg: Optional[str] = Field(None, title="오류 메시지 (Error message)")
     _raw_data: Optional[Response] = PrivateAttr(default=None)
-    """private으로 BaseModel의 직렬화에 포함시키지 않는다"""
 
     @property
     def raw_data(self) -> Optional[Response]:

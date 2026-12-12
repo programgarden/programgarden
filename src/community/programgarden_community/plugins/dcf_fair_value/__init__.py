@@ -1,23 +1,3 @@
-"""
-DCF Fair Value (2단계 현금흐름할인) 플러그인
-
-2-stage Discounted Cash Flow 로 주당 내재가치(fair value)를 추정하고,
-현재가 대비 안전마진을 적용해 저평가 여부를 판정합니다.
-
-  Stage 1: FCF 를 growth_rate 로 years 년간 성장시켜 각 연도 FCF 를 할인
-  Terminal: 마지막 FCF 를 (1+terminal_growth)/(r-terminal_growth) 로 영구가치화
-  fair_value_per_share = (Σ PV(FCF) + PV(Terminal)) / shares_outstanding
-
-Required upstream input: free cash flow (`fcf`) from a verified data source.
-LS security-detail fundamentals do not include cash-flow statements. Supply
-actual fcf explicitly; missing input yields fcf_unavailable without estimation.
-
-입력 형식 (종목당 1행):
-- data: [{symbol, exchange, fcf, shares_outstanding, current_price}, ...]
-- fields: {growth_rate, discount_rate, terminal_growth, years, margin_of_safety}
-
-r <= terminal_growth 이면 terminal value 발산 → analysis.error (config 오류).
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -114,7 +94,6 @@ DCF_SCHEMA = PluginSchema(
 
 
 def _safe_float(value: Any, default: Optional[float] = None) -> Optional[float]:
-    """안전한 float 변환 (NaN/inf → default)"""
     if value is None:
         return default
     try:
@@ -134,11 +113,6 @@ def compute_dcf_fair_value(
     terminal_growth: float,
     years: int,
 ) -> Optional[float]:
-    """
-    2단계 DCF 주당 내재가치.
-
-    호출 전 discount_rate > terminal_growth 및 shares > 0 를 보장할 것.
-    """
     if shares <= 0:
         return None
 
@@ -151,7 +125,6 @@ def compute_dcf_fair_value(
         pv_sum += projected_fcf / ((1.0 + r) ** t)
         last_fcf = projected_fcf
 
-    # Gordon terminal value at year N, discounted back to present
     terminal_value = last_fcf * (1.0 + terminal_growth) / (r - terminal_growth)
     pv_terminal = terminal_value / ((1.0 + r) ** years)
 
@@ -167,7 +140,6 @@ async def dcf_fair_value_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """DCF 적정가치 조건 평가 (종목별 독립)"""
     mapping = field_mapping or {}
     symbol_field = mapping.get("symbol_field", "symbol")
     exchange_field = mapping.get("exchange_field", "exchange")
@@ -181,7 +153,6 @@ async def dcf_fair_value_condition(
     years = int(fields.get("years", 10))
     margin_of_safety = _safe_float(fields.get("margin_of_safety", 0.25), 0.25) or 0.0
 
-    # === config 오류: r <= terminal_growth → terminal value 발산 ===
     if discount_rate <= terminal_growth:
         return {
             "passed_symbols": [], "failed_symbols": [],
@@ -224,7 +195,6 @@ async def dcf_fair_value_condition(
         shares = _safe_float(row.get(shares_field))
         current_price = _safe_float(row.get(price_field))
 
-        # === fcf 필수 (숨은 추정 금지) ===
         if fcf is None:
             fcf_missing_count += 1
             failed.append(sym_dict)
@@ -250,7 +220,7 @@ async def dcf_fair_value_condition(
         fair_value = compute_dcf_fair_value(
             fcf, shares, growth_rate, discount_rate, terminal_growth, years
         )
-        if fair_value is None or fair_value != fair_value:  # None/NaN 가드
+        if fair_value is None or fair_value != fair_value:
             failed.append(sym_dict)
             symbol_results.append({
                 "symbol": sym, "exchange": exchange,
@@ -263,7 +233,6 @@ async def dcf_fair_value_condition(
         valid_count += 1
         buy_price = fair_value * (1.0 - margin_of_safety)
 
-        # current_price 없으면 저평가 판정 불가 (silent 금지 → missing_reason)
         if current_price is None or current_price <= 0:
             failed.append(sym_dict)
             symbol_results.append({

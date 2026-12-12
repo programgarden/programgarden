@@ -1,19 +1,3 @@
-"""
-Shared pure-Python technical-analysis helpers (stdlib only).
-
-Leading-underscore module name → excluded from plugin auto-registration
-(``register_all_plugins`` only imports concrete ``<name>/__init__.py`` packages).
-
-These helpers are deliberately **stdlib-only** (``math`` / ``statistics``) so that
-the indicator plugins built on top of them (FisherTransform / CMO / SchaffTrendCycle
-/ QQE) are *dual-use*: they run as community plugins **and** can be inlined verbatim
-into the CodeNode stdlib-only sandbox. Introducing any third-party import here
-(numpy / pandas / scipy) would break that guarantee — do not add one.
-
-No-silent-failure contract: every helper returns explicit sentinels (``None`` for
-non-finite / undefined results) rather than absorbing errors. Callers are expected
-to surface an explicit reason when a helper yields ``None``.
-"""
 
 from __future__ import annotations
 
@@ -22,11 +6,6 @@ from typing import Any, Dict, List, Optional, Sequence
 
 
 def sanitize(x: Any, ndigits: Optional[int] = 6) -> Optional[float]:
-    """Coerce a numeric value to a finite, JSON-serializable float.
-
-    NaN / +-inf / non-numeric → ``None`` (no silent NaN leaking into JSON).
-    Finite values are rounded to ``ndigits`` decimals (pass ``None`` to skip rounding).
-    """
     if x is None:
         return None
     try:
@@ -46,12 +25,6 @@ def group_by_symbol(
     exchange_field: str = "exchange",
     date_field: str = "date",
 ) -> List[Dict[str, Any]]:
-    """Group a flat row array by (symbol, exchange), each group sorted by date asc.
-
-    Returns a **list** of ``{"symbol", "exchange", "rows": [...]}`` (never a
-    symbol-keyed dict — mandated symbol-array format). First-seen order of the
-    (symbol, exchange) pair is preserved for deterministic output.
-    """
     order: List = []
     groups: Dict = {}
     for row in data or []:
@@ -75,12 +48,6 @@ def group_by_symbol(
 
 
 def ema(seq: Sequence[float], n: int) -> List[float]:
-    """Exponential moving average — full-length series (adjust=False convention).
-
-    Seeded with ``seq[0]`` then recursively smoothed with ``k = 2/(n+1)``. Output
-    length equals input length so two EMA series can be subtracted element-wise
-    (e.g. MACD line = ema(fast) - ema(slow)).
-    """
     if not seq:
         return []
     k = 2.0 / (n + 1.0)
@@ -93,11 +60,6 @@ def ema(seq: Sequence[float], n: int) -> List[float]:
 
 
 def rma(seq: Sequence[float], n: int) -> List[float]:
-    """Wilder's smoothing (RMA / SMMA) — full-length series.
-
-    Equivalent to an EMA with ``alpha = 1/n`` (``rma[i] = rma[i-1] + (x - rma[i-1])/n``),
-    seeded with ``seq[0]``. Used for Wilder RSI and QQE band smoothing.
-    """
     if not seq:
         return []
     if n <= 0:
@@ -112,23 +74,12 @@ def rma(seq: Sequence[float], n: int) -> List[float]:
 
 
 def rolling(seq: Sequence[float], n: int) -> List[List[float]]:
-    """Trailing windows of length ``n``.
-
-    Returns ``[seq[i-n+1 : i+1] for i in range(n-1, len(seq))]`` — a list of
-    ``len(seq) - n + 1`` windows (empty when the series is shorter than ``n``).
-    """
     if n <= 0 or len(seq) < n:
         return []
     return [list(seq[i - n + 1 : i + 1]) for i in range(n - 1, len(seq))]
 
 
 def stochastic(values: Sequence[float], period: int) -> List[Optional[float]]:
-    """Raw %K stochastic of a **single** series over ``period``.
-
-    ``%K = 100 * (v - min_window) / (max_window - min_window)``. Full-length list:
-    warmup indices (< ``period`` - 1) and flat windows (max == min, undefined) yield
-    ``None`` so the caller decides how to handle them (forward-fill, skip, ...).
-    """
     out: List[Optional[float]] = []
     for i in range(len(values)):
         if i < period - 1:
@@ -144,6 +95,49 @@ def stochastic(values: Sequence[float], period: int) -> List[Optional[float]]:
     return out
 
 
+TRIGGER_STATE = "state"
+TRIGGER_EDGE = "edge"
+
+
+def apply_trigger(
+    passed_now: bool,
+    passed_prev: Optional[bool],
+    trigger: Optional[str],
+) -> bool:
+    if trigger == TRIGGER_EDGE:
+        if passed_prev is None:
+            return False
+        return bool(passed_now) and not bool(passed_prev)
+    return bool(passed_now)
+
+
+def trigger_field_schema() -> Dict[str, Any]:
+    return {
+        "type": "string",
+        "default": TRIGGER_STATE,
+        "title": "Signal Trigger",
+        "description": (
+            "state: the condition holds on the latest bar (fires every bar while "
+            "true — the long-standing default). edge: fires only on the bar the "
+            "condition first becomes true (a fresh cross / breakout / threshold "
+            "entry), so an order gated on passed_symbols fires once per event "
+            "instead of every bar."
+        ),
+        "enum": [TRIGGER_STATE, TRIGGER_EDGE],
+    }
+
+
+def trigger_locale_ko() -> Dict[str, str]:
+    return {
+        "fields.trigger": (
+            "신호 방식 — state: 최신 봉에서 조건이 충족된 '동안' 계속 신호(조건이 유지되는 "
+            "한 매 봉 발동, 기존 기본값). edge: 조건이 '처음 충족되는' 봉에서만 신호(갓 "
+            "발생한 교차/돌파/기준선 진입). 주문을 passed_symbols에 연결할 때 edge는 "
+            "사건마다 한 번, state는 매 봉 발동됩니다."
+        ),
+    }
+
+
 __all__ = [
     "sanitize",
     "group_by_symbol",
@@ -151,4 +145,9 @@ __all__ = [
     "rma",
     "rolling",
     "stochastic",
+    "apply_trigger",
+    "trigger_field_schema",
+    "trigger_locale_ko",
+    "TRIGGER_STATE",
+    "TRIGGER_EDGE",
 ]

@@ -19,9 +19,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT8407(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t8407 API용주식멀티현재가조회 클래스입니다.
-    """
 
     def __init__(self, request_data: T8407Request):
         super().__init__(
@@ -53,12 +50,14 @@ class TrT8407(TRRequestAbstract):
         error_msg: Optional[str] = None
         if exc is not None:
             error_msg = str(exc)
-            logger.error(f"t8407 request failed: {exc}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"t8407 request failed: {exc}")
         elif is_error_status:
             error_msg = f"HTTP {status}"
             if resp_json.get("rsp_msg"):
                 error_msg = f"{error_msg}: {resp_json['rsp_msg']}"
-            logger.error(f"t8407 request failed with status: {error_msg}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"t8407 request failed with status: {error_msg}")
 
         result = T8407Response(
             header=header,
@@ -75,8 +74,8 @@ class TrT8407(TRRequestAbstract):
     def req(self) -> T8407Response:
         return self._generic.req()
 
-    async def req_async(self) -> T8407Response:
-        return await self._generic.req_async()
+    async def req_async(self, session=None) -> T8407Response:
+        return await self._generic.req_async(session=session)
 
     async def _req_async_with_session(self, session: aiohttp.ClientSession) -> T8407Response:
         if hasattr(self._generic, "_req_async_with_session"):

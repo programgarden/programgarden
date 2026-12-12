@@ -1,10 +1,3 @@
-"""
-ProgramGarden Core - Futures Symbol Nodes
-
-해외선물 종목 관련:
-- OverseasFuturesSymbolQueryNode: 해외선물 전체 거래 가능 종목 조회 (o3101 API)
-- FuturesContractNode: 기초자산의 **현재 상장 월물**을 실행 시점에 해소 (o3101 API)
-"""
 
 from typing import Any, Optional, List, Literal, Dict, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -72,7 +65,7 @@ class OverseasFuturesSymbolQueryNode(BaseNode):
     _features: ClassVar[List[str]] = [
         "Queries o3101 API (overseas futures master) — returns [{symbol, exchange, name, contract_month, currency, ...}] list",
         "Filter by futures_exchange (1=all, 2=CME, 3=SGX, 4=EUREX, 5=ICE, 6=HKEX, 7=OSE) and futures_contract_month (front/next/F/2026F)",
-        "Overseas-futures entitlement is per exchange — a test account typically only carries HKEX and LME. Picking an exchange the account does not carry fails loudly with the list LS actually returns (never a silent empty universe)",
+        "Overseas-futures entitlement is per exchange. Picking an exchange the account does not carry fails loudly with the list LS actually returns (never a silent empty universe)",
         "Expired contract months are dropped — LS serves neither bars nor quotes for them, and reports no error",
         "Contract month codes: F=Jan, G=Feb, H=Mar, J=Apr, K=May, M=Jun, N=Jul, Q=Aug, U=Sep, V=Oct, X=Nov, Z=Dec",
         "max_results cap (100–10000) prevents runaway API calls; uses continuation query under the hood",

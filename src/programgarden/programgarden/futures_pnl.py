@@ -1,10 +1,3 @@
-"""Preserve currency-scoped estimates without inventing workflow accounting.
-
-Current positions and a native gross price-change estimate do not establish
-realized PnL, opening capital, workflow ownership, fees or account return.
-The legacy workflow/total scalars therefore remain unavailable. Estimates and
-the original broker observations remain visible as separate metadata.
-"""
 
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -46,7 +39,6 @@ def _finite(value: Any) -> Decimal | None:
 
 
 def futures_pnl_metadata(positions: dict[str, Any] | None) -> dict[str, Any]:
-    """Group explicit same-basis estimates; never treat missing metadata as USD."""
     buckets: dict[str, dict[str, Any]] = {}
     details: dict[str, dict[str, Any]] = {}
     unavailable = 0
@@ -72,8 +64,6 @@ def futures_pnl_metadata(positions: dict[str, Any] | None) -> dict[str, Any]:
             bucket["position_count"] += 1
         else:
             unavailable += 1
-        # Keep only explicit financial evidence and position facts, never an
-        # arbitrary broker/context payload or an inferred workflow classification.
         detail = {key: pos.get(key) for key in (
             "quantity", "buy_price", "current_price", "direction",
             "currency", "pnl_currency", "pnl_basis", "pnl_status",

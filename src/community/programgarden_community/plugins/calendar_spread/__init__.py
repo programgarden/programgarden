@@ -1,14 +1,3 @@
-"""
-CalendarSpread (캘린더 스프레드) 플러그인 - 선물 전용
-
-선물 월물 간 스프레드의 평균회귀 또는 모멘텀 매매 신호 생성.
-
-입력 형식:
-- data: 플랫 배열 (2개 월물의 시계열 데이터 포함)
-  [{symbol: "CLF26", date: "20260116", close: 70.5, ...},
-   {symbol: "CLG26", date: "20260116", close: 71.2, ...}, ...]
-- fields: {spread_ma_period, entry_deviation, exit_deviation, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -79,7 +68,6 @@ CALENDAR_SPREAD_SCHEMA = PluginSchema(
     },
 )
 
-# 선물 월물 코드 매핑
 MONTH_CODES = {
     "F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6,
     "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12,
@@ -87,7 +75,6 @@ MONTH_CODES = {
 
 
 def _parse_contract_order(symbol: str) -> Optional[int]:
-    """선물 심볼에서 만기 순서 추출"""
     if len(symbol) < 3:
         return None
     year_part = symbol[-2:]
@@ -109,7 +96,6 @@ async def calendar_spread_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """캘린더 스프레드 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -128,7 +114,6 @@ async def calendar_spread_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -142,7 +127,6 @@ async def calendar_spread_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # 만기 순서로 정렬하여 근월물/원월물 결정
     contract_orders = []
     for sym in symbol_data_map:
         order = _parse_contract_order(sym)
@@ -163,7 +147,6 @@ async def calendar_spread_condition(
     front_sym = contract_orders[0][0]
     back_sym = contract_orders[1][0]
 
-    # 날짜별 가격 맵
     front_prices: Dict[str, float] = {}
     for row in symbol_data_map[front_sym]:
         date = row.get(date_field, "")
@@ -184,7 +167,6 @@ async def calendar_spread_condition(
             except (ValueError, TypeError):
                 pass
 
-    # 공통 날짜의 스프레드 시계열
     common_dates = sorted(set(front_prices.keys()) & set(back_prices.keys()))
     if len(common_dates) < spread_ma_period:
         return {
@@ -197,7 +179,6 @@ async def calendar_spread_condition(
 
     spreads = [back_prices[d] - front_prices[d] for d in common_dates]
 
-    # 스프레드 이동평균/표준편차
     recent_spreads = spreads[-spread_ma_period:]
     spread_ma = sum(recent_spreads) / len(recent_spreads)
     spread_std = (sum((s - spread_ma) ** 2 for s in recent_spreads) / len(recent_spreads)) ** 0.5
@@ -206,27 +187,25 @@ async def calendar_spread_condition(
     z_score = (current_spread - spread_ma) / spread_std if spread_std > 0 else 0
     z_score = round(z_score, 2)
 
-    # 신호 판단
     if strategy == "mean_revert":
         if z_score > entry_deviation:
-            signal = "sell"  # 스프레드가 높으면 근월물 매수, 원월물 매도
+            signal = "sell"
         elif z_score < -entry_deviation:
-            signal = "buy"  # 스프레드가 낮으면 근월물 매도, 원월물 매수
+            signal = "buy"
         elif abs(z_score) < exit_deviation:
             signal = "exit"
         else:
             signal = None
-    else:  # momentum
+    else:
         if z_score > entry_deviation:
-            signal = "buy"  # 스프레드 확대 추세 따라가기
+            signal = "buy"
         elif z_score < -entry_deviation:
-            signal = "sell"  # 스프레드 축소 추세 따라가기
+            signal = "sell"
         else:
             signal = None
 
     has_signal = signal is not None and signal != "exit"
 
-    # 결과
     passed, failed, symbol_results, values = [], [], [], []
 
     for sym in [front_sym, back_sym]:
@@ -249,7 +228,6 @@ async def calendar_spread_condition(
             "signal": signal,
         })
 
-    # time_series (스프레드 이력)
     time_series = []
     start_idx = max(0, len(common_dates) - spread_ma_period)
     for i in range(start_idx, len(common_dates)):

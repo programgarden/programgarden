@@ -1,16 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI SC4 (Stock order reject push).
-
-SC4 is a Real-time WebSocket TR that pushes per-event notifications when
-a stock order is rejected by the exchange.  Subscription is account-keyed
-(``tr_type='1'``); a single SC0..SC4 registration enables all five
-order-event streams.
-
-The ``SC4RealResponseBody`` inherits ``SC1RealResponseBody`` — same
-~130 fields.  When ``ordxctptncode='14'`` the event is an order reject.
-
-Field source policy: identical to SC1 (see that module's docstring for
-the full policy).
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -21,17 +8,14 @@ from ..SC1.blocks import SC1RealResponseBody
 
 
 class SC4RealRequestHeader(BlockRealRequestHeader):
-    """SC4 real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class SC4RealResponseHeader(BlockRealResponseHeader):
-    """SC4 real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class SC4RealRequestBody(BaseModel):
-    """SC4RealRequestBody — WebSocket subscription envelope for stock order reject push."""
 
     tr_cd: str = Field(
         default="SC4",
@@ -53,7 +37,6 @@ class SC4RealRequestBody(BaseModel):
 
 
 class SC4RealRequest(BaseModel):
-    """SC4 (stock-order rejection) real-time subscription request."""
     header: SC4RealRequestHeader = Field(
         SC4RealRequestHeader(token="", tr_type="1"),
         title="요청 헤더 (Request header)",
@@ -67,16 +50,10 @@ class SC4RealRequest(BaseModel):
 
 
 class SC4RealResponseBody(SC1RealResponseBody):
-    """SC4RealResponseBody — order-reject event (ordxctptncode='14').
-
-    Inherits ``SC1RealResponseBody`` verbatim.  ``ordxctptncode='14'``
-    indicates this event is an order rejection.
-    """
     pass
 
 
 class SC4RealResponse(BaseModel):
-    """SC4 (stock-order rejection) real-time response."""
     header: Optional[SC4RealResponseHeader]
     body: Optional[SC4RealResponseBody]
 

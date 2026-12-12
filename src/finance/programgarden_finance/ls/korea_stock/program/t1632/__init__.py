@@ -21,23 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1632(TRRequestAbstract, OccursReqAbstract):
-    """LS Securities OpenAPI t1632 — time-bucketed program-trading trend query.
-
-    Returns time-bucketed KP200 index, BASIS, and program-trading flow
-    (total / arbitrage / non-arbitrage buy, sell, and net-buy) for:
-
-    - KOSPI exchange (``gubun='0'``) — **note**: t1631 uses ``'1'`` for the
-      same market; encodings differ.
-    - KOSDAQ market (``gubun='1'``).
-
-    Supports ``tr_cont`` continuation paging via ``date`` + ``time`` CTS
-    cursors (not idx — unlike t1452 which pages by idx). Use
-    ``occurs_req()`` / ``occurs_req_async()`` to auto-page through all
-    time buckets without managing cursors manually.
-
-    Unlike t1631, this class **inherits** ``OccursReqAbstract`` because
-    t1632 supports multi-page responses (tr_cont='Y').
-    """
 
     def __init__(
         self,
@@ -123,24 +106,6 @@ class TrT1632(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T1632Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T1632Response]:
-        """Auto-page through all time buckets using tr_cont + date/time CTS cursors.
-
-        Advances the ``date`` and ``time`` fields in the InBlock (and the
-        ``tr_cont`` / ``tr_cont_key`` header fields) from the continuation
-        marker returned in each response, until ``tr_cont`` is no longer
-        ``'Y'``.
-
-        Note: t1632 pages by ``date`` + ``time`` CTS — not by ``idx`` as
-        t1452 does.
-
-        Args:
-            callback: Optional callable invoked after each page. Receives the
-                ``T1632Response`` for that page and a ``RequestStatus``.
-            delay: Seconds to wait between pages (default 1).
-
-        Returns:
-            All collected ``T1632Response`` objects in page order.
-        """
         def _updater(req_data, resp: T1632Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1632 response missing continuation data")
@@ -156,18 +121,6 @@ class TrT1632(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T1632Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T1632Response]:
-        """Async variant of ``occurs_req``.
-
-        Auto-pages through all time buckets using tr_cont + date/time CTS
-        cursors. See ``occurs_req`` for details.
-
-        Args:
-            callback: Optional callable invoked after each page.
-            delay: Seconds to wait between pages (default 1).
-
-        Returns:
-            All collected ``T1632Response`` objects in page order.
-        """
         def _updater(req_data, resp: T1632Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1632 response missing continuation data")

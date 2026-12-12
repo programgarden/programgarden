@@ -1,29 +1,17 @@
-"""
-QQE (Quantitative Qualitative Estimation) 플러그인 (pure-Python, stdlib only)
-
-QQE builds a smoothed RSI trailing-stop line:
-
-1. Wilder RSI over ``rsi_period``
-2. Smooth the RSI with a Wilder RMA (smoothing factor ``sf``) → RSI-MA
-3. ATR-of-RSI = |RSI-MA change|, double-smoothed with a Wilder RMA over
-   ``2*rsi_period - 1`` and scaled by ``factor`` → dynamic band (DAR)
-4. A trailing band (long/short) around RSI-MA yields the **fast QQE line** and a
-   +1/-1 trend. Trend flipping up is a long signal; flipping down is a short signal.
-
-입력 형식 (ConditionNode와 통일):
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {rsi_period, smoothing, factor, direction}
-- field_mapping: {close_field, date_field, symbol_field, exchange_field}
-
-pandas-ta/numpy 미사용 — CodeNode stdlib 샌드박스에 그대로 인라인 가능 (_ta_common.rma 재사용).
-"""
 
 from typing import List, Dict, Any, Optional, Tuple
 
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
 
-from .._ta_common import sanitize, group_by_symbol, rma
+from .._ta_common import (
+    sanitize,
+    group_by_symbol,
+    rma,
+    apply_trigger,
+    trigger_field_schema,
+    trigger_locale_ko,
+)
 
 
 QQE_SCHEMA = PluginSchema(
@@ -69,6 +57,7 @@ QQE_SCHEMA = PluginSchema(
             "description": "long: pass when trend is +1 (bullish), short: pass when trend is -1",
             "enum": ["long", "short"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close"],
@@ -91,13 +80,13 @@ QQE_SCHEMA = PluginSchema(
             "fields.smoothing": "RSI에 적용하는 와일더 RMA 평활 계수 (SF)",
             "fields.factor": "ATR-of-RSI 밴드(DAR)에 곱하는 배수",
             "fields.direction": "방향 (long: 추세 +1 통과, short: 추세 -1 통과)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def _wilder_rsi(closes: List[float], period: int) -> List[Optional[float]]:
-    """Wilder RSI aligned to ``closes`` (index 0 → ``None``)."""
     n = len(closes)
     rsi: List[Optional[float]] = [None] * n
     if n < 2:
@@ -131,11 +120,6 @@ def calculate_qqe_series(
     sf: int = 5,
     factor: float = 4.236,
 ) -> Tuple[List[Optional[float]], List[Optional[int]], List[Optional[float]]]:
-    """QQE 시계열.
-
-    Returns ``(qqe_line, trend, rsi_ma)`` each aligned to ``closes`` with ``None``
-    during warmup. ``trend`` is +1/-1.
-    """
     n = len(closes)
     qqe: List[Optional[float]] = [None] * n
     trend_out: List[Optional[int]] = [None] * n
@@ -147,7 +131,7 @@ def calculate_qqe_series(
     warmup = rsi_period + sf
 
     rsi = _wilder_rsi(closes, rsi_period)
-    rsi_vals = [rsi[k] for k in range(1, n)]  # aligned to close index k = j + 1
+    rsi_vals = [rsi[k] for k in range(1, n)]
     rsima_vals = rma(rsi_vals, sf)
     for k in range(1, n):
         rsima_out[k] = rsima_vals[k - 1]
@@ -203,7 +187,6 @@ async def qqe_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """QQE 조건 평가 → 표준 6-key 플러그인 결과."""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -218,6 +201,7 @@ async def qqe_condition(
     sf = int(fields.get("smoothing", 5))
     factor = float(fields.get("factor", 4.236))
     direction = fields.get("direction", "long")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -323,12 +307,21 @@ async def qqe_condition(
         latest_qqe = None
         latest_trend = None
         latest_rsima = None
+        latest_idx = None
         for i in range(len(qqe_series) - 1, -1, -1):
             if qqe_series[i] is not None:
                 latest_qqe = qqe_series[i]
                 latest_trend = trend_series[i]
                 latest_rsima = rsima_series[i]
+                latest_idx = i
                 break
+
+        prev_trend = None
+        if latest_idx is not None:
+            for i in range(latest_idx - 1, -1, -1):
+                if qqe_series[i] is not None:
+                    prev_trend = trend_series[i]
+                    break
 
         if latest_qqe is None or latest_trend is None:
             failed.append(sym_dict)
@@ -353,10 +346,12 @@ async def qqe_condition(
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
         if direction == "short":
-            passed_condition = latest_trend == -1
+            state_now = latest_trend == -1
+            state_prev = (prev_trend == -1) if prev_trend is not None else None
         else:
-            passed_condition = latest_trend == 1
-        (passed if passed_condition else failed).append(sym_dict)
+            state_now = latest_trend == 1
+            state_prev = (prev_trend == 1) if prev_trend is not None else None
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed,

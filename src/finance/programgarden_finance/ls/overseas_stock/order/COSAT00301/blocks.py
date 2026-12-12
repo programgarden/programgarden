@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSAT00301 (Overseas Stock New/Cancel Order — US Markets).
-
-COSAT00301 places a new buy, sell, or cancel order for US-listed overseas stocks
-(NYSE / NASDAQ). The InBlock1 input carries the order parameters; OutBlock1 echoes
-them back; OutBlock2 returns the assigned order number and account / issue names.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Enum codes (OrdPtnCode, OrdMktCode, OrdprcPtnCode) are documented
-      verbatim from the Korean docstring in the original source.
-    - Fields without declared enum mappings use "consume as returned by LS."
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_COSAT00301.py``
-      (GOSS 1-share buy/sell test) plus safe placeholder values.
-      Account number placeholder ``"12345678901"`` is always used — never real accounts.
-
-SAFETY: This is a live order-placement TR. Examples are illustrative only and
-must NOT be used as-is to submit real orders.
-"""
 
 from typing import Literal, Optional
 from pydantic import BaseModel, PrivateAttr, Field, model_validator
@@ -27,32 +6,18 @@ from requests import Response
 from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
-# Guide apis[36].t[0] OrdprcPtnCode: "00@지정가 / M1@LOO / M2@LOC / 매도인경우 호가유형 확대 /
-# 03@시장가 / M3@MOO / M4@MOC" — the last three apply to sell orders only.
 SELL_ONLY_PRICE_TYPE_CODES = frozenset({"03", "M3", "M4"})
 
 
 class COSAT00301RequestHeader(BlockRequestHeader):
-    """COSAT00301 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSAT00301ResponseHeader(BlockResponseHeader):
-    """COSAT00301 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSAT00301InBlock1(BaseModel):
-    """COSAT00301InBlock1 — input block for a US-market new / cancel order.
-
-    ``OrdPtnCode`` controls whether this is a sell ('01'), buy ('02'), or cancel
-    ('08'). For cancel orders, ``OrgOrdNo`` is required. For buy/sell orders,
-    ``OrgOrdNo`` should be omitted (None).
-
-    A buy ('02') accepts only ``OrdprcPtnCode`` '00', 'M1' or 'M2': the guide
-    lists '03' (market), 'M3' (MOO) and 'M4' (MOC) under "매도인경우 호가유형 확대"
-    (sell only). Building a buy with those codes raises ``ValueError``.
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -93,10 +58,7 @@ class COSAT00301InBlock1(BaseModel):
         ...,
         title="주문수량 (Order quantity)",
         description=(
-            "Order quantity in shares. Integers only — the LS gateway rejects "
-            "fractional quantities at its type-validation layer (measured "
-            "2026-08-24: OrdQty=0.1 -> HTTP 500, rsp_cd IGW40011 '주문수량"
-            "(OrdQty) data type을 확인하세요.')."
+            'Order quantity in shares.'
         ),
         examples=[1, 5],
     )
@@ -142,7 +104,6 @@ class COSAT00301InBlock1(BaseModel):
 
 
 class COSAT00301Request(BaseModel):
-    """COSAT00301 full request envelope (header + body + setup options)."""
 
     header: COSAT00301RequestHeader = Field(
         COSAT00301RequestHeader(
@@ -174,11 +135,6 @@ class COSAT00301Request(BaseModel):
 
 
 class COSAT00301OutBlock1(BaseModel):
-    """COSAT00301OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back in OutBlock1. Additional fields
-    ``AcntNo``, ``InptPwd``, and ``RegCommdaCode`` are appended server-side.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -264,11 +220,6 @@ class COSAT00301OutBlock1(BaseModel):
 
 
 class COSAT00301OutBlock2(BaseModel):
-    """COSAT00301OutBlock2 — order acknowledgment block.
-
-    Contains the LS-assigned order number and display names for the account
-    and issue. Present only on a successful order submission.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -297,7 +248,6 @@ class COSAT00301OutBlock2(BaseModel):
 
 
 class COSAT00301Response(BaseModel):
-    """COSAT00301 full response envelope."""
 
     header: Optional[COSAT00301ResponseHeader] = Field(
         None,
@@ -338,7 +288,6 @@ class COSAT00301Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

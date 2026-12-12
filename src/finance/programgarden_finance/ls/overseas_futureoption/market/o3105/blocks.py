@@ -1,19 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3105 (Overseas futures current-price / instrument detail).
-
-o3105 returns a single-block snapshot combining instrument master metadata and
-the latest market data (current price, OHLC, volume, change) for one overseas
-futures contract identified by its symbol.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale, currency unit, multiplier, and tick-value semantics are
-      NOT enumerated in the source available to this codebase.
-    - ``sign``/``YdiffSign``/``Cgubun`` enum codes: consume as returned by LS.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3105.py``
-      (symbol='ESZ25') plus neutral placeholder values.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -24,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3105RequestHeader(BlockRequestHeader):
-    """o3105 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3105ResponseHeader(BlockResponseHeader):
-    """o3105 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3105InBlock(BaseModel):
-    """o3105InBlock — input block for the overseas futures current-price query."""
 
     symbol: str = Field(
         ...,
@@ -45,7 +26,6 @@ class O3105InBlock(BaseModel):
 
 
 class O3105Request(BaseModel):
-    """o3105 full request envelope (header + body + setup options)."""
 
     header: O3105RequestHeader = Field(
         O3105RequestHeader(
@@ -77,11 +57,6 @@ class O3105Request(BaseModel):
 
 
 class O3105OutBlock(BaseModel):
-    """o3105OutBlock — combined instrument master and latest market-data snapshot.
-
-    Decimal scale, currency unit, multiplier, and tick-value semantics are
-    not declared in the source available to this codebase.
-    """
 
     Symbol: str = Field(
         default="",
@@ -537,7 +512,6 @@ class O3105OutBlock(BaseModel):
 
 
 class O3105Response(BaseModel):
-    """o3105 full response envelope."""
 
     header: Optional[O3105ResponseHeader] = Field(
         None,
@@ -574,7 +548,6 @@ class O3105Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

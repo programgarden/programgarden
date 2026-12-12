@@ -1,30 +1,3 @@
-"""
-VarCvarMonitor (VaR/CVaR 모니터) 플러그인
-
-Value at Risk(VaR)와 Conditional VaR(CVaR, Expected Shortfall) 계산.
-한도 초과 시 위험 이벤트 기록 및 포지션 축소 추천.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- positions (선택): 보유 포지션 (list[dict]) — 달러 VaR 계산용
-  예: [{"symbol": "AAPL", "current_price": 150.0, "qty": 100, ...}, ...]
-- fields: {lookback, confidence_level, var_method, time_horizon, alert_threshold_pct, action}
-
-미검증 경로 주의 — ``positions`` 인자
-------------------------------------
-이 플러그인은 ``required_data=["data"]`` 라 실행기에서 **data 기반 분기**로 돈다.
-그 분기(``ConditionNodeExecutor._execute_condition_plugin``, programgarden/executor.py)
-가 만드는 plugin_kwargs 는 ``{data, fields, field_mapping, symbols}`` 이고
-(시그니처에 ``context`` 가 있으면 context 추가, 그리고 인자로 들어온 경우에만
-``held_symbols``/``position_data``), **``positions`` 키는 없다** — 유일한 호출부
-(같은 파일 ``ConditionNodeExecutor.execute``)도 ``held_symbols``/``position_data``
-를 넘기지 않는다. 따라서 워크플로우 실행 경로에서 ``positions`` 는 항상 ``None``
-이고, ``var_dollar``/``position_value``/``reduce_position`` 의 ``sell_quantity``
-는 그 경로에서 **산출되지 않는다**(관측: 위 두 심볼의 코드 읽기, 2026-09-12).
-아래 positions 분기는 라이브러리를 직접 호출하는 코드와 테스트에서만 돈다 —
-즉 실행기 경로에 대해서는 미검증이다. (실행기가 positions 를 넘기게 하는 수정은
-이 플러그인의 범위 밖이다.)
-"""
 
 import logging
 from typing import List, Dict, Any, Optional, Set
@@ -36,7 +9,6 @@ from .._position_qty import below_broker_lot, coerce_qty, half_position_qty
 logger = logging.getLogger(__name__)
 
 
-# risk_features 선언
 risk_features: Set[str] = {"events"}
 
 VAR_CVAR_MONITOR_SCHEMA = PluginSchema(
@@ -123,12 +95,10 @@ VAR_CVAR_MONITOR_SCHEMA = PluginSchema(
 )
 
 
-# z-score 매핑 (정규분포)
 _Z_SCORES = {90.0: 1.282, 95.0: 1.645, 99.0: 2.326}
 
 
 def _calculate_historical_var(returns: List[float], confidence: float) -> float:
-    """Historical VaR 계산 (백분위수 방식)"""
     if not returns:
         return 0.0
     sorted_returns = sorted(returns)
@@ -138,7 +108,6 @@ def _calculate_historical_var(returns: List[float], confidence: float) -> float:
 
 
 def _calculate_parametric_var(returns: List[float], confidence: float) -> float:
-    """Parametric VaR 계산 (정규분포 가정)"""
     if len(returns) < 2:
         return 0.0
     mean_r = sum(returns) / len(returns)
@@ -158,8 +127,6 @@ async def var_cvar_monitor_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """VaR/CVaR 모니터 조건 평가"""
-    # positions를 symbol → dict 매핑으로 변환 (list[dict] 컨벤션)
     position_map: Dict[str, Dict[str, Any]] = {}
     if positions:
         for p in positions:
@@ -186,7 +153,6 @@ async def var_cvar_monitor_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -241,17 +207,14 @@ async def var_cvar_monitor_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # VaR 계산
         if var_method == "parametric":
             var_1d = _calculate_parametric_var(returns, confidence)
         else:
             var_1d = _calculate_historical_var(returns, confidence)
 
-        # N-day VaR (시간 스케일링)
         var_nd = var_1d * (time_horizon ** 0.5)
         var_pct = round(var_nd * 100, 4)
 
-        # CVaR: VaR 이하 수익률의 평균 (더 보수적)
         var_cutoff = -var_1d
         tail_returns = [r for r in returns if r <= var_cutoff]
         if tail_returns:
@@ -261,7 +224,6 @@ async def var_cvar_monitor_condition(
         cvar_nd = cvar_1d * (time_horizon ** 0.5)
         cvar_pct = round(cvar_nd * 100, 4)
 
-        # 한도 초과 여부
         breached = var_pct > alert_threshold
 
         result_info = {
@@ -271,17 +233,11 @@ async def var_cvar_monitor_condition(
             "breached": breached,
         }
 
-        # positions가 있으면 달러 VaR 계산.
-        # 수량은 int() 로 자르지 않는다 — 0.532주(LS 해외주식 소수점 주식) 포지션이
-        # int(0.532)=0 이 되어 150달러 x 0.532 = 79.8달러짜리 포지션이 0.0 으로
-        # 보고됐다(관측: 이 파일의 수정 전 코드로 재현, 2026-09-12).
         if symbol in position_map:
             pos = position_map[symbol]
             current_price = coerce_qty(pos.get("current_price", 0))
             qty = coerce_qty(pos.get("qty", pos.get("quantity", 0)))
             if current_price is None or qty is None:
-                # 못 읽은 값을 0 으로 뭉개면 '포지션 가치 0' 이라는 거짓 사실이 된다.
-                # 왜 못 실었는지를 남긴다 ('안 보낸 필드는 안 보냈다고 표시' 규약).
                 result_info["position_value_unavailable_reason"] = (
                     "포지션 금액을 계산할 수 없음 "
                     f"(current_price={pos.get('current_price')!r}, "
@@ -303,9 +259,6 @@ async def var_cvar_monitor_condition(
                     raw_qty = position_map[symbol].get(
                         "qty", position_map[symbol].get("quantity", 0)
                     )
-                    # 구 코드 ``max(1, qty // 2)`` 는 0.532주 보유에서 1주 매도를
-                    # 실어 보냈다(보유 초과). 공용 헬퍼로 통일 — 절단·바닥올림 없음,
-                    # 상한은 보유량 (_position_qty.half_position_qty).
                     half = half_position_qty(raw_qty)
                     if half is None:
                         result_info["sell_quantity_unavailable_reason"] = (
@@ -314,11 +267,6 @@ async def var_cvar_monitor_condition(
                     else:
                         sym_dict["sell_quantity"] = half
                         result_info["sell_quantity"] = half
-                        # 0 < 절반 < 1 이면 주문 송신부가 정수부 0 으로 접어 주문
-                        # 자체를 만들지 않는다(_position_qty.below_broker_lot).
-                        # 수량은 그대로 둔다 — 정수화·올림은 송신부의 규약이다.
-                        # 다만 '축소했다고 보고했는데 아무 일도 없었다' 를 없애기
-                        # 위해 사유를 드러낸다.
                         if below_broker_lot(half):
                             result_info["reduce_skipped_reason"] = (
                                 f"축소 수량 {half!r} 주는 1주 미만이라 주문 송신부가 정수부(0)로 "
@@ -326,17 +274,11 @@ async def var_cvar_monitor_condition(
                                 "일어나지 않는다"
                             )
                 else:
-                    # positions 에 해당 종목이 없으면 수량을 지어내지 않는다.
                     result_info["sell_quantity_unavailable_reason"] = (
                         "positions 입력에 해당 종목이 없어 축소 수량을 싣지 않음"
                     )
             passed.append(sym_dict)
 
-            # risk_event 기록 — 메서드 이름·호출 규약은 **실제 트래커**(WorkflowRiskTracker)의
-            # record_risk_event(event_type, severity, symbol, exchange, details, node_id) 에 맞춘다.
-            # 종전의 record_event(data=) 는 실제 클래스에 없는 이름이라 except 가 AttributeError 를
-            # 삼켜 var_breach 이벤트가 **한 건도 기록되지 않았다**(2026-09-12 코드 대조). 메서드가
-            # 없는 트래커 변종이면 크래시 대신 이 경로만 끄고, 실패는 삼키지 않고 warning 으로 남긴다.
             _tracker = getattr(context, "risk_tracker", None) if context else None
             if _tracker is not None and hasattr(_tracker, "record_risk_event"):
                 try:
@@ -351,7 +293,7 @@ async def var_cvar_monitor_condition(
                             "var_cvar_monitor: record_risk_event returned None for %s "
                             "(events feature off or DB write failed) — event not recorded", symbol
                         )
-                except Exception as exc:  # noqa: BLE001 — 기록 실패가 조건 판정을 막으면 안 된다
+                except Exception as exc:
                     logger.warning("var_cvar_monitor: record_risk_event failed for %s: %s", symbol, exc)
             elif _tracker is not None:
                 logger.warning(
@@ -370,7 +312,6 @@ async def var_cvar_monitor_condition(
         }]
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-    # 포트폴리오 VaR (단순 합산 - 상관관계 무시)
     portfolio_var_pct = round(sum(all_vars) / len(all_vars), 4) if all_vars else 0
     portfolio_cvar_pct = round(
         sum(sr["cvar_pct"] for sr in symbol_results if "cvar_pct" in sr) / max(len(symbol_results), 1), 4

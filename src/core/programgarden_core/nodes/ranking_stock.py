@@ -1,9 +1,3 @@
-"""
-ProgramGarden Core - Overseas Stock Ranking Node
-
-해외주식 순위 조회:
-- OverseasStockRankingNode: 미국 주식 등락률·거래량·거래대금·회전율·시가총액·52주 신고가/신저가 순위 (LS g3112)
-"""
 
 from typing import Any, ClassVar, Dict, List, Literal, Optional, TYPE_CHECKING
 
@@ -25,13 +19,10 @@ from programgarden_core.nodes.base import (
 from programgarden_core.nodes.ranking_korea_stock import RANKING_LIMIT_MAX, RANKING_LIMIT_MIN, ranking_engine_required
 
 
-# Node enum → g3112 rankgubun (LS guide: 0 상승률, 1 하락률, 2 거래량, 3 거래대금, 4 회전율,
-# 5 시가총액, 6 52주신고가, 7 52주신저가). '8' 상한가 / '9' 하한가 are intentionally not exposed.
 OVERSEAS_RANKING_TYPES = [
     "change_rate_up", "change_rate_down", "volume", "trading_value",
     "turnover", "market_cap", "high_52w", "low_52w",
 ]
-# Node enum → g3112 exgubun (LS guide: 1 전체, 2 뉴욕, 3 나스닥, 4 ETF).
 OVERSEAS_RANKING_MARKETS = ["all", "NYSE", "NASDAQ", "ETF"]
 
 
@@ -97,7 +88,7 @@ class OverseasStockRankingNode(BaseNode):
         "Exchange comes from the LS key symbol prefix (81 NYSE/AMEX shown as NYSE, 82 NASDAQ); rows without it keep exchange=null and are left out of `symbols`",
         "Numbers are parsed exactly from LS strings; units of trading value and market cap are not declared by LS and are not converted",
         "Pages with cts_value up to `limit` rows, at most 5 requests at 1 request per second",
-        "Read-only; overseas stock has no paper trading. Deep validation and dry runs return 3 synthetic rows and make no broker call",
+        'Read-only; overseas stock has no paper trading.',
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -164,12 +155,7 @@ class OverseasStockRankingNode(BaseNode):
             "A connected OverseasStockBrokerNode supplies the connection automatically."
         ),
         "output_consumption": (
-            "`rankings` rows: rank, symbol, exchange (NYSE/NASDAQ or null), exchange_source (keysymbol/unavailable), "
-            "name (Korean name), exchange_name, keysymbol, price, sign (raw), change and change_pct (signed), volume, "
-            "trading_value + trading_value_unit (as_returned), turnover, market_cap + market_cap_unit (as_returned), "
-            "high_52w, low_52w, product (overseas_stock), source_tr (g3112). Empty LS strings become null. "
-            "`symbols` items: {exchange, symbol, name, product} for rows with a known exchange. `count`: number of rankings rows. "
-            "Deep validation and dry runs emit 3 synthetic rows (AAPL, MSFT, NVDA) with this exact shape and no broker call."
+            '`rankings` rows: rank, symbol, exchange (NYSE/NASDAQ or null), exchange_source (keysymbol/unavailable), name (Korean name), exchange_name, keysymbol, price, sign (raw), change and change_pct (signed), volume, trading_value + trading_value_unit (as_returned), turnover, market_cap + market_cap_unit (as_returned), high_52w, low_52w, product (overseas_stock), source_tr (g3112). Empty LS strings become null. `symbols` items: {exchange, symbol, name, product} for rows with a known exchange. `count`: number of rankings rows.'
         ),
         "common_combinations": [
             "OverseasStockRankingNode.symbols → OverseasStockMarketDataNode",
@@ -240,9 +226,4 @@ class OverseasStockRankingNode(BaseNode):
         }
 
     async def execute(self, context: Any) -> Dict[str, Any]:
-        """Fail closed on an engine without the ranking executor.
-
-        programgarden 2.6.6+ executes this node with its ranking executor and
-        never calls this method (see ``ranking_korea_stock.RANKING_MIN_ENGINE``).
-        """
         raise ranking_engine_required(self.type)

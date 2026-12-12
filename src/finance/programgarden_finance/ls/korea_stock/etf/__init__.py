@@ -17,12 +17,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class Etf:
-    """
-    국내 주식 ETF 정보를 조회하는 Etf 클래스입니다.
-
-    ETF 현재가, 일별추이, 구성종목 조회 TR을 제공합니다.
-    API 엔드포인트: /stock/etf
-    """
 
     def __init__(self, token_manager: TokenManager):
         if not token_manager:
@@ -36,9 +30,6 @@ class Etf:
         header: Optional[T1901RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1901:
-        """
-        LS openAPI의 t1901 ETF현재가(시세)조회을(를) 조회합니다.
-        """
 
         request_data = T1901Request(
             body={
@@ -64,9 +55,6 @@ class Etf:
         header: Optional[T1903RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1903:
-        """
-        LS openAPI의 t1903 ETF일별추이을(를) 조회합니다.
-        """
 
         request_data = T1903Request(
             body={
@@ -92,9 +80,6 @@ class Etf:
         header: Optional[T1904RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1904:
-        """
-        LS openAPI의 t1904 ETF구성종목조회을(를) 조회합니다.
-        """
 
         request_data = T1904Request(
             body={

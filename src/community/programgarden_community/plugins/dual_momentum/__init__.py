@@ -1,14 +1,3 @@
-"""
-DualMomentum (듀얼 모멘텀) 플러그인
-
-입력 형식 (ConditionNode와 통일):
-- data: 평탄화된 배열 [{date, close, symbol, exchange, ...}, ...]
-- fields: {lookback_period, absolute_threshold, use_relative, relative_benchmark}
-- field_mapping: {close_field, date_field, symbol_field, exchange_field}
-- symbols: [{exchange, symbol}, ...]
-
-Gary Antonacci의 Dual Momentum 전략 기반.
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -29,7 +18,6 @@ DUAL_MOMENTUM_SCHEMA = PluginSchema(
         "relative_benchmark": {"type": "string", "default": "SHY", "enum": ["SHY", "BIL", "CASH"], "title": "Benchmark"},
     },
     required_data=["data"],
-    # items { from, extract } 필수 필드 (v3.0.0+)
     required_fields=["symbol", "exchange", "date", "close"],
     optional_fields=[],
     tags=["momentum", "trend", "asset_allocation"],
@@ -99,7 +87,6 @@ async def dual_momentum_condition(
     if not symbols:
         symbols = [{"symbol": s, "exchange": symbol_exchange_map.get(s, "UNKNOWN")} for s in grouped_data.keys()]
     
-    # 벤치마크 모멘텀 계산
     benchmark_momentum = 0.0
     if use_relative and benchmark != "CASH" and benchmark in grouped_data:
         bm_data = sorted(grouped_data[benchmark], key=lambda x: x.get(date_field, ""))
@@ -138,8 +125,6 @@ async def dual_momentum_condition(
             "status": "passed" if passed_condition else "failed",
         })
         
-        # time_series 생성 (signal, side 포함)
-        # 마지막 바에만 signal 추가 (모멘텀 전략은 주기적 리밸런싱)
         time_series = []
         if symbol_data:
             last_row = symbol_data[-1]

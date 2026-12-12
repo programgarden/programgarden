@@ -23,10 +23,6 @@ logger = logging.getLogger("programgarden.ls.overseas_stock.accno.COSOQ00201")
 
 
 class TrCOSOQ00201(TRAccnoAbstract, OccursReqAbstract):
-    """LS openAPI의 COSOQ00201 해외주식 종합잔고평가를 조회하는 클래스입니다.
-
-    Uses GenericTR to standardize request/response flow.
-    """
 
     def __init__(self, request_data: COSOQ00201Request):
         super().__init__(
@@ -63,8 +59,6 @@ class TrCOSOQ00201(TRAccnoAbstract, OccursReqAbstract):
         parse_failures: list[str] = []
 
         def _parse_rows(model, rows, block_name):
-            # One malformed row must not wipe out the whole balance response
-            # (prod 2026-08-24: a single fractional row killed every position).
             parsed = []
             for idx, item in enumerate(rows or []):
                 try:
@@ -102,10 +96,6 @@ class TrCOSOQ00201(TRAccnoAbstract, OccursReqAbstract):
                 error_msg = f"{error_msg}: {resp_json['rsp_msg']}"
             logger.error(f"COSOQ00201 request failed with status: {error_msg}")
         else:
-            # A block that had data but lost every row is a real failure; a few
-            # skipped rows among survivors stays a warning carried on
-            # ``parse_warnings`` (error_msg on a partially parsed response would
-            # make consumers treat it as total failure).
             for block_name, raw_rows, parsed_rows in (
                 ("OutBlock3", block3_data, parsed_block3),
                 ("OutBlock4", block4_data, parsed_block4),
@@ -117,9 +107,6 @@ class TrCOSOQ00201(TRAccnoAbstract, OccursReqAbstract):
                     )
                     logger.error(f"COSOQ00201 {error_msg}")
                     break
-            # OutBlock2(잔고 요약)가 있었는데 통째로 잃었으면 진짜 실패다 — 무음
-            # 처리하면 예수금/평가금이 0 원으로 조용히 나간다(적대 리뷰 #2).
-            # OutBlock1 은 입력 에코라 소실돼도 로그로 충분하다.
             if error_msg is None and block2_data is not None and parsed_block2 is None:
                 error_msg = (
                     "response parse error: OutBlock2 (balance summary) failed to "
@@ -141,7 +128,6 @@ class TrCOSOQ00201(TRAccnoAbstract, OccursReqAbstract):
         )
         if resp is not None:
             result.raw_data = resp
-        # Typed empty-list defaults must not stand in for omitted broker blocks.
         result._valuation_blocks_present = all(
             isinstance(resp_json.get(name), list)
             for name in ("COSOQ00201OutBlock3", "COSOQ00201OutBlock4")
@@ -173,19 +159,6 @@ class TrCOSOQ00201(TRAccnoAbstract, OccursReqAbstract):
         *,
         max_pages: int = DEFAULT_OCCURS_MAX_PAGES,
     ) -> List[COSOQ00201Response]:
-        """해외주식 종합잔고평가 전체 페이지를 동기 방식으로 연속조회합니다.
-
-        다음 페이지는 같은 본문에 요청 헤더 ``tr_cont="Y"`` 와 직전 응답의
-        ``tr_cont_key`` 를 실어 다시 보냅니다(가이드 공통 헤더). 이 TR 의 blocks 에는
-        본문 연속조회 필드가 없어 본문은 바꾸지 않습니다. 페이지마다 이 TR 의
-        rate limit 을 지키고, 페이지 사이에 ``delay`` 초를 쉽니다.
-
-        Returns:
-            List[COSOQ00201Response]: 페이지별 응답(행을 합치지 않음). 실패한 페이지는 마지막
-            원소로 남고, 키가 비었거나 반복되거나 ``max_pages`` 에 닿으면 마지막
-            성공 페이지(여전히 ``tr_cont="Y"``)에서 멈춥니다. 전부 받았는지는
-            ``programgarden_finance.ls.tr_helpers.occurs_complete(pages)`` 로 확인하세요.
-        """
         return self._generic.header_occurs_req(callback=callback, delay=delay, max_pages=max_pages)
 
     async def occurs_req_async(
@@ -195,7 +168,6 @@ class TrCOSOQ00201(TRAccnoAbstract, OccursReqAbstract):
         *,
         max_pages: int = DEFAULT_OCCURS_MAX_PAGES,
     ) -> List[COSOQ00201Response]:
-        """해외주식 종합잔고평가 전체 페이지를 비동기 방식으로 연속조회합니다 (``occurs_req`` 와 같은 규칙)."""
         return await self._generic.header_occurs_req_async(callback=callback, delay=delay, max_pages=max_pages)
 
 

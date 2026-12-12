@@ -1,26 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAT00801 (Korea Stock Spot Cancel Order).
-
-CSPAT00801 cancels an existing Korean spot equity order. ``OrgOrdNo`` is the
-original order number returned by CSPAT00601 in OutBlock2.OrdNo (or the latest
-order number returned by CSPAT00701 in a modify chain). InBlock1 carries the
-cancel parameters; OutBlock1 echoes them back; OutBlock2 returns the new
-LS-assigned cancel-order number plus the parent order number (``PrntOrdNo``).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      The Korean source label is appended in parentheses inside ``title`` for
-      AI chatbot Korean<->English mapping.
-    - OutBlock fields whose enum mapping is not declared in available source
-      use "consume as returned by LS."
-    - ``examples`` come from ``src/finance/example/korea_stock/run_CSPAT00801.py``
-      (cancel against an intentionally non-existent OrgOrdNo for safe testing)
-      plus safe placeholder values. Account number placeholder ``"12345678901"``
-      is always used -- never real accounts.
-
-SAFETY: This is a live order-cancel TR. Examples are illustrative only and
-must NOT be used as-is to cancel real orders.
-"""
 
 from typing import Literal, Optional
 
@@ -31,22 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAT00801RequestHeader(BlockRequestHeader):
-    """CSPAT00801 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAT00801ResponseHeader(BlockResponseHeader):
-    """CSPAT00801 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CSPAT00801InBlock1(BaseModel):
-    """CSPAT00801InBlock1 -- input block for a Korean spot cancel order.
-
-    Cancels (or partially cancels) an existing order identified by ``OrgOrdNo``.
-    ``OrdQty`` is the quantity to cancel -- LS interprets this as a partial-cancel
-    request when smaller than the open quantity of the original order.
-    """
 
     OrgOrdNo: int = Field(
         ...,
@@ -80,7 +49,6 @@ class CSPAT00801InBlock1(BaseModel):
 
 
 class CSPAT00801Request(BaseModel):
-    """CSPAT00801 full request envelope (header + body + setup options)."""
 
     header: CSPAT00801RequestHeader = Field(
         CSPAT00801RequestHeader(
@@ -112,11 +80,6 @@ class CSPAT00801Request(BaseModel):
 
 
 class CSPAT00801OutBlock1(BaseModel):
-    """CSPAT00801OutBlock1 -- input echo block.
-
-    LS echoes the InBlock1 inputs back along with server-appended fields
-    (account number, password, communication medium, basket / strategy fields).
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -214,12 +177,6 @@ class CSPAT00801OutBlock1(BaseModel):
 
 
 class CSPAT00801OutBlock2(BaseModel):
-    """CSPAT00801OutBlock2 -- cancel acknowledgment block.
-
-    Returned on a successful cancel submission. ``OrdNo`` is the new LS-assigned
-    cancel-order number; ``PrntOrdNo`` is the parent order number that was
-    cancelled.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -377,12 +334,6 @@ class CSPAT00801OutBlock2(BaseModel):
 
 
 class CSPAT00801Response(BaseModel):
-    """CSPAT00801 full response envelope.
-
-    ``rsp_cd`` codes are not declared in available source -- inspect ``rsp_msg``
-    for accept / reject reasons. A cancel against a non-existent ``OrgOrdNo``
-    typically returns a non-success ``rsp_cd`` with descriptive ``rsp_msg``.
-    """
 
     header: Optional[CSPAT00801ResponseHeader] = Field(
         None,
@@ -427,7 +378,6 @@ class CSPAT00801Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

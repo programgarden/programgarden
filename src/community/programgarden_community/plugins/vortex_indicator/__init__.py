@@ -1,13 +1,3 @@
-"""
-VortexIndicator (보텍스 지표) 플러그인
-
-+VI/-VI 크로스로 추세 방향을 판단합니다.
-+VI > -VI → 상승 추세, 반대 → 하락 추세.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {period, signal_type}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -64,7 +54,6 @@ def calculate_vortex(
     closes: List[float],
     period: int = 14,
 ) -> List[Dict[str, Optional[float]]]:
-    """Vortex Indicator 시계열 계산"""
     n = len(closes)
     if n < 2 or n != len(highs) or n != len(lows):
         return []
@@ -107,7 +96,6 @@ async def vortex_indicator_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Vortex Indicator 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")

@@ -21,16 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1514(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1514 업종기간별추이 클래스입니다.
-
-    업종코드로 해당 업종 지수의 기간별(일/주/월) 추이를 조회합니다. 각 기간 행은
-    지수 OHLC(``jisu``/``openjisu``/``highjisu``/``lowjisu``), 전일대비/등락률,
-    거래량/거래대금, 시장폭(상승/보합/하락/상한/하한 **종목수**), 외인·기관
-    순매수, 거래비중, 업종배당수익률을 포함합니다.
-
-    cts_date 기반 연속조회를 지원합니다.
-    """
 
     def __init__(
         self,
@@ -104,18 +94,6 @@ class TrT1514(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1514Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1514Response]:
-        """
-        동기 방식으로 업종기간별추이 전체를 연속조회합니다.
-
-        cts_date 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1514Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1514Response):
             if resp.header is None or resp.block is None:
                 raise ValueError("t1514 response missing continuation data")
@@ -126,18 +104,6 @@ class TrT1514(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1514Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1514Response]:
-        """
-        비동기 방식으로 업종기간별추이 전체를 연속조회합니다.
-
-        cts_date 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1514Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1514Response):
             if resp.header is None or resp.block is None:
                 raise ValueError("t1514 response missing continuation data")

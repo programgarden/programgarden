@@ -1,4 +1,3 @@
-"""Opt-in strategy SQLite namespace below the host-provided durable directory."""
 import hashlib
 import re
 

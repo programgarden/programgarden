@@ -1,4 +1,3 @@
-"""Observed non-credit cash and complete pending-order evidence for domestic nodes."""
 
 import asyncio
 import re
@@ -9,7 +8,6 @@ from .valuation import DomesticPositionEvidenceUnavailable, observed_amount
 
 
 async def collect_domestic_cash_evidence(accno_client):
-    """Use the SDK example's stock-balance scope; no summary fallback or retries."""
     response = await accno_client.cspaq22200(body=CSPAQ22200InBlock1(BalCreTp="0")).req_async()
     if (not isinstance(response, CSPAQ22200Response) or response.status_code != 200
             or response.error_msg or response.rsp_cd not in {"00000", "00136"}
@@ -54,20 +52,10 @@ def _pending_order(row):
     }
 
 
-# Observed 2026-10-15 on a real account with no orders that day (read-only t0425,
-# the exact all-orders example request): HTTP 200, rsp_cd "00000" with this
-# message, header tr_cd=t0425, tr_cont="" and a present, empty tr_cont_key, and a
-# body without t0425OutBlock or t0425OutBlock1. With orders (2026-09-15) both
-# blocks were present and tr_cont was "0".
 _NO_ORDERS_MESSAGE = "조회가 완료되었습니다."
 
 
 def _observed_no_orders_answer(response):
-    """The exact observed first-page answer for an account with no orders today.
-
-    Both blocks must be omitted (a null, empty or single block is not this shape)
-    and the header must be terminal with an empty continuation key.
-    """
     header = response.header
     return (response._order_blocks_absent
             and response.rsp_msg.strip() == _NO_ORDERS_MESSAGE
@@ -76,13 +64,6 @@ def _observed_no_orders_answer(response):
 
 
 async def collect_domestic_open_orders(accno_client):
-    """Read all pages of the exact all-orders example, then select observed remainders.
-
-    Instrument identity stays KRX across venues; order_venue is separate evidence.
-    A partial list must never permit another buy. Broker rejections are not retried.
-    Only the observed no-orders answer on the first page becomes an empty list;
-    an omitted block on a later page still fails.
-    """
     request = T0425InBlock(expcode="", chegb="0", medosu="0", sortgb="1", cts_ordno="")
     tr = accno_client.t0425(body=request)
     pending, cursors, order_ids = [], set(), set()

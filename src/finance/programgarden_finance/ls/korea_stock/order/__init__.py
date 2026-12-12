@@ -26,11 +26,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class Order:
-    """
-    국내 주식 주문을 처리하는 Order 클래스입니다.
-
-    API 엔드포인트: /stock/order
-    """
 
     def __init__(self, token_manager: TokenManager):
         if not token_manager:
@@ -44,17 +39,6 @@ class Order:
         header: Optional[CSPAT00601RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAT00601:
-        """
-        국내주식 현물 매수/매도 주문을 요청합니다.
-
-        Args:
-            body (CSPAT00601InBlock1): 종목번호, 수량, 가격, 매매구분 등 입력
-            header (Optional[CSPAT00601RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAT00601: 현물주문 인스턴스 (.req() 호출로 실행)
-        """
         request_data = CSPAT00601Request(
             body={
                 "CSPAT00601InBlock1": body
@@ -79,19 +63,6 @@ class Order:
         header: Optional[CSPAT00701RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAT00701:
-        """
-        국내주식 현물 정정주문을 요청합니다.
-
-        원주문번호(OrgOrdNo)는 cspat00601(현물주문) 시 받은 OrdNo를 사용합니다.
-
-        Args:
-            body (CSPAT00701InBlock1): 원주문번호, 종목번호, 수량, 호가유형, 가격 입력
-            header (Optional[CSPAT00701RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAT00701: 현물정정주문 인스턴스 (.req() 호출로 실행)
-        """
         request_data = CSPAT00701Request(
             body={
                 "CSPAT00701InBlock1": body
@@ -116,19 +87,6 @@ class Order:
         header: Optional[CSPAT00801RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAT00801:
-        """
-        국내주식 현물 취소주문을 요청합니다.
-
-        원주문번호(OrgOrdNo)는 cspat00601(현물주문) 시 받은 OrdNo를 사용합니다.
-
-        Args:
-            body (CSPAT00801InBlock1): 원주문번호, 종목번호, 수량 입력
-            header (Optional[CSPAT00801RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAT00801: 현물취소주문 인스턴스 (.req() 호출로 실행)
-        """
         request_data = CSPAT00801Request(
             body={
                 "CSPAT00801InBlock1": body

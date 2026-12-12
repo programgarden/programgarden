@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI GSC (Overseas Stock Real-time Trade).
-
-GSC is a Real-time WebSocket TR that pushes per-trade market-data ticks for
-overseas-stock symbols (US markets — NYSE / NASDAQ / AMEX). The
-``GSCRealRequestBody`` carries the WebSocket subscription envelope (``tr_cd``
-+ ``tr_key`` — exchange-prefixed symbol such as ``"81SOXL"`` padded to 18
-characters); the ``GSCRealResponseBody`` carries the per-tick push payload
-(price / volume / change / 52-week range).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale and currency unit are NOT declared in the available
-      source — examples use illustrative values only.
-    - ``sign`` and ``cgubun`` enums are not exhaustively listed in the
-      Korean source's in-line comments — described as "consume as returned
-      by LS." rather than inferred from cross-TR knowledge.
-    - ``examples`` for ``tr_key`` come from
-      ``src/finance/example/overseas_stock/real_GSC.py`` ("81SOXL"); response
-      examples mirror typical LS WS quote-push payload shapes.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -29,22 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class GSCRealRequestHeader(BlockRealRequestHeader):
-    """GSC real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class GSCRealResponseHeader(BlockRealResponseHeader):
-    """GSC real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class GSCRealRequestBody(BaseModel):
-    """GSCRealRequestBody — WebSocket subscription envelope for trade-tick push.
-
-    ``tr_key`` is the LS-internal 18-character key combining exchange code
-    and ticker; if shorter, it is right-padded with spaces by the validator
-    below.
-    """
 
     tr_cd: str = Field(
         default="GSC",
@@ -77,9 +47,6 @@ class GSCRealRequestBody(BaseModel):
 
 
 class GSCRealRequest(BaseModel):
-    """
-    해외주식 실시간 시세 요청 (Overseas Stock Real-time Trade — request envelope).
-    """
     header: GSCRealRequestHeader = Field(
         GSCRealRequestHeader(
             token="",
@@ -99,12 +66,6 @@ class GSCRealRequest(BaseModel):
 
 
 class GSCRealResponseBody(BaseModel):
-    """GSCRealResponseBody — per-tick trade push payload for a US overseas stock.
-
-    Field labels are sourced from the LS WSS GSC response specification.
-    Decimal scale and currency unit are not declared in the available
-    source.
-    """
 
     symbol: str = Field(
         ...,
@@ -243,7 +204,6 @@ class GSCRealResponse(BaseModel):
     rsp_msg: str = Field(..., title="응답 메시지 (Response message)")
     error_msg: Optional[str] = Field(None, title="오류 메시지 (Error message)")
     _raw_data: Optional[Response] = PrivateAttr(default=None)
-    """private으로 BaseModel의 직렬화에 포함시키지 않는다"""
 
     @property
     def raw_data(self) -> Optional[Response]:

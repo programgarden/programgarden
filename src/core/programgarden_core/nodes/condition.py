@@ -1,10 +1,3 @@
-"""
-ProgramGarden Core - Condition Nodes
-
-Condition evaluation nodes:
-- ConditionNode: Condition plugin execution (RSI, MACD, etc.)
-- LogicNode: Condition combination (and/or/xor/at_least/weighted)
-"""
 
 from typing import Optional, List, Literal, Dict, Any, TYPE_CHECKING, ClassVar
 from pydantic import Field
@@ -53,13 +46,11 @@ class ConditionNode(PluginNode):
     category: NodeCategory = NodeCategory.CONDITION
     description: str = "i18n:nodes.ConditionNode.description"
 
-    # === items { from, extract } 방식 ===
     items: Optional[Dict[str, Any]] = Field(
         default=None,
         description="Data input configuration with from (source array) and extract (field mapping)",
     )
 
-    # === 익절/손절 플러그인 전용 입력 ===
     positions: Any = Field(
         default=None,
         description="Positions data binding - 익절/손절 플러그인용 (pnl_rate 포함)",
@@ -151,7 +142,17 @@ class ConditionNode(PluginNode):
         {
             "pattern": "Passing raw OHLCV dicts as `data` when the plugin expects `items`",
             "reason": "Modern plugins iterate over `items.from` after extracting per-row fields; the legacy `data` binding does not trigger extraction.",
-            "alternative": "Always use `items: { from: '{{ item.time_series }}', extract: { symbol, exchange, date, close, … } }`.",
+            "alternative": "Always use `items: { from: '{{ item.time_series }}', extract: { symbol: '{{ item.symbol }}', exchange: '{{ item.exchange }}', date: '{{ row.date }}', close: '{{ row.close }}' } }` (one symbol: `from: '{{ nodes.<history>.value.time_series }}'`).",
+        },
+        {
+            "pattern": "`items.from: '{{ nodes.<history>.values }}'` or a bar field read as `'{{ item.close }}'`",
+            "reason": "`values` is the per-symbol wrapper list `[{symbol, exchange, time_series}]` (no bars), and the executor binds each element of `from` as `row` — an extract entry without `row.` is evaluated once, so `item.close` is empty on every bar and the plugin never fires.",
+            "alternative": "`from` = the bar list (`'{{ item.time_series }}'` per symbol, `'{{ nodes.<history>.value.time_series }}'` for one symbol); every per-bar field `'{{ row.<field> }}'` (date, open, high, low, close, volume); symbol/exchange from the wrapper (`'{{ item.symbol }}'` or `'{{ nodes.<history>.value.symbol }}'`).",
+        },
+        {
+            "pattern": "TrailingStop with `fields.price_gap_percent` for 'sell when the price falls N% from its high'",
+            "reason": "`price_gap_percent` only re-prices UNFILLED orders (order-modification mode); it never sells on a drawdown, so the stop silently never fires.",
+            "alternative": "Set `fields.trail_percent: N` (fixed % below the high-water mark), and read the holdings per row: `items: { from: '{{ nodes.<account>.positions }}', extract: { symbol: '{{ row.symbol }}', exchange: '{{ row.exchange }}', close: '{{ row.current_price }}', quantity: '{{ row.quantity }}' } }`.",
         },
         {
             "pattern": "Using ConditionNode to combine two already-evaluated signals",
@@ -278,7 +279,6 @@ class ConditionNode(PluginNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         return {
-            # === PARAMETERS: 플러그인 선택 ===
             "plugin": FieldSchema(
                 name="plugin",
                 type=FieldType.STRING,
@@ -290,7 +290,6 @@ class ConditionNode(PluginNode):
                 example="RSI",
                 help_text="Plugin id from get_plugin_catalog (e.g. RSI, MACD, BollingerBands).",
             ),
-            # === DATA: items { from, extract } 방식 ===
             "items": FieldSchema(
                 name="items",
                 type=FieldType.OBJECT,
@@ -346,7 +345,6 @@ class ConditionNode(PluginNode):
                     },
                 },
             ),
-            # === PLUGIN-SPECIFIC: 익절/손절 플러그인에서만 표시 ===
             "positions": FieldSchema(
                 name="positions",
                 type=FieldType.STRING,
@@ -379,7 +377,6 @@ class LogicNode(BaseNode):
     category: NodeCategory = NodeCategory.CONDITION
     description: str = "i18n:nodes.LogicNode.description"
 
-    # LogicNode specific config
     operator: Literal["all", "any", "not", "xor", "at_least", "at_most", "exactly", "weighted"] = Field(
         default="all",
         description="Logical operator (all=AND, any=OR, not, xor, at_least, at_most, exactly, weighted)",
@@ -611,7 +608,6 @@ class LogicNode(BaseNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         return {
-            # === PARAMETERS: 모두 핵심 논리 연산 설정 ===
             "operator": FieldSchema(
                 name="operator",
                 type=FieldType.ENUM,
@@ -636,7 +632,7 @@ class LogicNode(BaseNode):
             ),
             "threshold": FieldSchema(
                 name="threshold",
-                type=FieldType.NUMBER,  # weighted는 소수점 필요 (0.6 등)
+                type=FieldType.NUMBER,
                 description="i18n:fields.LogicNode.threshold",
                 expression_mode=ExpressionMode.FIXED_ONLY,
                 category=FieldCategory.PARAMETERS,

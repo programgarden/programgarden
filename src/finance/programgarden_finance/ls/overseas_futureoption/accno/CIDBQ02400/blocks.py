@@ -1,23 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CIDBQ02400 (Overseas Futures Order Execution Detail).
-
-CIDBQ02400 returns detailed order and execution records for overseas futures/options over
-a date range, including execution breakdown, commission components, and order classification.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      Korean source label is appended in parentheses for AI chatbot Korean↔English mapping.
-    - The LS field table supplied by the user on 2026-09-09 provides field lengths,
-      numeric scales and selected enums; see docs/cidbq02400_contract.md in this package.
-      Currency units, fee additivity and missing enum meanings remain unspecified.
-      The official LS JSON guide checked on 2026-10-12 also lists input RecCnt.
-    - The published table and example disagree on the output status code and
-      same-day input dates. Preserve the conflict; do not constrain response enums
-      or infer undocumented values from the example.
-    - Commission fields (CsgnCmsn, FcmCmsn, ThcoCmsn, etc.) include positive and zero examples.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_CIDBQ02400.py``
-      where present, plus safe placeholder values ("12345678901" for account numbers).
-"""
 
 from typing import List, Literal, Optional
 
@@ -28,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDBQ02400RequestHeader(BlockRequestHeader):
-    """CIDBQ02400 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDBQ02400ResponseHeader(BlockResponseHeader):
-    """CIDBQ02400 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDBQ02400InBlock1(BaseModel):
-    """CIDBQ02400InBlock1 — input block for overseas futures order execution detail query."""
 
     RecCnt: int = Field(
         default=1,
@@ -65,10 +42,7 @@ class CIDBQ02400InBlock1(BaseModel):
         ...,
         title="Query start date (조회시작일자)",
         description=(
-            "Query start date in YYYYMMDD format for historical queries (ThdayTpCode='0'). "
-            "The published guide specifies an empty string for same-day queries (ThdayTpCode='1'). "
-            "An observed paper server instead required an explicit broker-observed current date; "
-            "see the CIDBQ02400 contract for this compatibility limitation. Published length: 8."
+            "Query start date in YYYYMMDD format for historical queries (ThdayTpCode='0'). The published guide specifies an empty string for same-day queries (ThdayTpCode='1'). Published length: 8."
         ),
         examples=["20230516", "20260101", ""],
     )
@@ -77,10 +51,7 @@ class CIDBQ02400InBlock1(BaseModel):
         ...,
         title="Query end date (조회종료일자)",
         description=(
-            "Query end date in YYYYMMDD format for historical queries (ThdayTpCode='0'). "
-            "The published guide specifies an empty string for same-day queries (ThdayTpCode='1'). "
-            "An observed paper server instead required an explicit broker-observed current date; "
-            "see the CIDBQ02400 contract for this compatibility limitation. Published length: 8."
+            "Query end date in YYYYMMDD format for historical queries (ThdayTpCode='0'). The published guide specifies an empty string for same-day queries (ThdayTpCode='1'). Published length: 8."
         ),
         examples=["20230609", "20260131", ""],
     )
@@ -129,7 +100,6 @@ class CIDBQ02400InBlock1(BaseModel):
 
 
 class CIDBQ02400Request(BaseModel):
-    """CIDBQ02400 full request envelope (header + body + setup options)."""
 
     header: CIDBQ02400RequestHeader = Field(
         CIDBQ02400RequestHeader(
@@ -161,11 +131,6 @@ class CIDBQ02400Request(BaseModel):
 
 
 class CIDBQ02400OutBlock1(BaseModel):
-    """CIDBQ02400OutBlock1 — input echo block with query summary.
-
-    LS echoes the request inputs back including the resolved account number.
-    The actual per-order/execution records are in OutBlock2.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -256,12 +221,6 @@ class CIDBQ02400OutBlock1(BaseModel):
 
 
 class CIDBQ02400OutBlock2(BaseModel):
-    """CIDBQ02400OutBlock2 — per-order/execution detail row (Occurs).
-
-    One record per order or execution event. Published lengths and numeric scales
-    are recorded in docs/cidbq02400_contract.md. Currency units and complete enum
-    semantics remain unspecified; consume raw values without invented mappings.
-    """
 
     OrdDt: str = Field(
         default="",
@@ -797,7 +756,6 @@ class CIDBQ02400OutBlock2(BaseModel):
 
 
 class CIDBQ02400Response(BaseModel):
-    """CIDBQ02400 full response envelope."""
 
     header: Optional[CIDBQ02400ResponseHeader] = Field(
         None,
@@ -838,7 +796,6 @@ class CIDBQ02400Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

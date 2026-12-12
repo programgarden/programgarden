@@ -1,36 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1310 (주식당일전일분틱조회 / Stock today/yesterday minute or tick query).
-
-t1310 returns today's or previous day's minute or tick rows for a Korean
-stock symbol — current price, previous-day direction code (LS-mapped
-**not** declared for t1310 — see policy below), magnitude of change and
-percent change, trade quantity, trade strength, cumulative volume,
-cumulative + per-row sell/buy trade volume and count, net trade volume
-and count, and the exchange name. Pagination uses the ``cts_time``
-cursor echoed back in ``T1310OutBlock``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` enum mapping is **NOT** declared by LS for t1310 (unlike
-      t1302 where 1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락 is published).
-      ``sign`` description carries a "not declared" disclaimer; consume
-      as returned by LS without glyph translation.
-    - Sign convention of ``change`` / ``revolume`` / ``rechecnt``
-      (signed) magnitudes, time-window semantics of ``chetime`` (bucket
-      start vs. bucket end, observed structure ``HHMMSS`` or ``HHMMSS``
-      plus embedded null bytes such as ``"100800\\u0000000"``), relation-
-      ship between ``volume`` (cumulative) and ``cvolume`` (per row),
-      time ordering of ``OutBlock1`` rows, currency unit and decimal
-      scale of price fields, and the precise structure of the
-      ``cts_time`` cursor (observed to carry embedded null bytes) are
-      NOT declared in the source available to this codebase; consume as
-      returned by LS.
-    - ``diff`` (LS scale 6.2) and ``chdegree`` (LS scale 8.2) are
-      serialized as JSON strings by LS in example responses
-      (e.g., ``"000.68"``, ``"00163.65"``); Pydantic coerces to float.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -41,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1310RequestHeader(BlockRequestHeader):
-    """t1310 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1310ResponseHeader(BlockResponseHeader):
-    """t1310 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1310InBlock(BaseModel):
-    """t1310InBlock — input block for the today/yesterday minute-or-tick query."""
 
     daygb: Literal["0", "1"] = Field(
         ...,
@@ -118,7 +82,6 @@ class T1310InBlock(BaseModel):
 
 
 class T1310Request(BaseModel):
-    """t1310 request envelope."""
 
     header: T1310RequestHeader = T1310RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -138,7 +101,6 @@ class T1310Request(BaseModel):
 
 
 class T1310OutBlock(BaseModel):
-    """t1310OutBlock — continuation block carrying the ``cts_time`` cursor."""
 
     cts_time: str = Field(
         default="",
@@ -154,11 +116,6 @@ class T1310OutBlock(BaseModel):
 
 
 class T1310OutBlock1(BaseModel):
-    """t1310OutBlock1 — one minute-or-tick row.
-
-    Time ordering of rows is NOT declared in the source available to
-    this codebase; consume as returned by LS.
-    """
 
     chetime: str = Field(
         default="",
@@ -302,7 +259,6 @@ class T1310OutBlock1(BaseModel):
 
 
 class T1310Response(BaseModel):
-    """t1310 response envelope."""
 
     header: Optional[T1310ResponseHeader]
     cont_block: Optional[T1310OutBlock] = Field(

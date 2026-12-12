@@ -1,29 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1302 (주식분별주가조회 / Stock per-minute price query).
-
-t1302 returns minute-bucket price aggregates for a Korean stock symbol —
-30-second, 1/3/5/10/30/60-minute buckets. Each row carries the close,
-previous-day direction code (LS-mapped enum), percent change, trade
-strength, buy/sell trade volume + count, time-window quantities, and the
-remaining ask/bid quantities. Pagination uses the ``cts_time`` cursor
-echoed back in ``T1302OutBlock``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` enum mapping IS declared by LS for t1302
-      (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락) and is documented inline.
-    - Time ordering of ``OutBlock1`` rows, sign convention of
-      ``change`` / ``revolume`` / ``rechecnt`` (signed) magnitudes,
-      relationship between ``volume`` and ``cvolume``, currency unit of
-      price fields, and the precise structure of the ``cts_time`` cursor
-      are NOT declared in the source available to this codebase; consume
-      as returned by LS.
-    - ``diff`` (LS scale 6.2) and ``chdegree`` (LS scale 8.2) are
-      serialized as JSON strings by LS in example responses
-      (e.g., ``"000.68"``, ``"163.65"``); Pydantic coerces to float.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -34,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1302RequestHeader(BlockRequestHeader):
-    """t1302 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1302ResponseHeader(BlockResponseHeader):
-    """t1302 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1302InBlock(BaseModel):
-    """t1302InBlock — input block for the per-minute stock price query."""
 
     shcode: str = Field(
         ...,
@@ -101,7 +72,6 @@ class T1302InBlock(BaseModel):
 
 
 class T1302Request(BaseModel):
-    """t1302 request envelope."""
 
     header: T1302RequestHeader = T1302RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -121,7 +91,6 @@ class T1302Request(BaseModel):
 
 
 class T1302OutBlock(BaseModel):
-    """t1302OutBlock — continuation block carrying the ``cts_time`` cursor."""
 
     cts_time: str = Field(
         default="",
@@ -136,11 +105,6 @@ class T1302OutBlock(BaseModel):
 
 
 class T1302OutBlock1(BaseModel):
-    """t1302OutBlock1 — one minute-bucket row.
-
-    Time ordering of rows is NOT declared in the source available to this
-    codebase; consume as returned by LS.
-    """
 
     chetime: str = Field(
         default="",
@@ -357,7 +321,6 @@ class T1302OutBlock1(BaseModel):
 
 
 class T1302Response(BaseModel):
-    """t1302 response envelope."""
 
     header: Optional[T1302ResponseHeader]
     cont_block: Optional[T1302OutBlock] = Field(

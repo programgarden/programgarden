@@ -1,16 +1,3 @@
-"""
-Seasonal Filter (계절성 필터) 플러그인
-
-Bouman & Jacobsen (2002) "The Halloween Indicator, Sell in May and Go Away".
-Halloween 효과: 11월~4월 보유, 5월~10월 회피.
-37개 시장 중 36개에서 통계적으로 유의미한 효과 확인.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {strategy, buy_months, sell_months, transition_mode, hemisphere}
-
-특이사항: 가격이 아닌 날짜 기반 판단.
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -81,13 +68,11 @@ SEASONAL_FILTER_SCHEMA = PluginSchema(
     },
 )
 
-# Halloween 기본 설정
 HALLOWEEN_BUY_MONTHS = {11, 12, 1, 2, 3, 4}
 HALLOWEEN_SELL_MONTHS = {5, 6, 7, 8, 9, 10}
 
 
 def _parse_months(months_str: str) -> set:
-    """쉼표로 구분된 월 문자열 파싱"""
     if not months_str:
         return set()
     result = set()
@@ -101,7 +86,6 @@ def _parse_months(months_str: str) -> set:
 
 
 def _parse_date(date_str: str) -> Optional[tuple]:
-    """날짜 파싱 → (year, month, day)"""
     if not date_str:
         return None
     date_str = str(date_str).strip()
@@ -118,12 +102,10 @@ def _parse_date(date_str: str) -> Optional[tuple]:
 
 
 def _shift_month_south(month: int) -> int:
-    """남반구 계절 시프트 (+6개월)"""
     return ((month - 1 + 6) % 12) + 1
 
 
 def _days_in_month(year: int, month: int) -> int:
-    """해당 월의 일수"""
     days = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
     if month == 2 and (year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)):
         return 29
@@ -131,7 +113,6 @@ def _days_in_month(year: int, month: int) -> int:
 
 
 def _days_to_transition(year: int, month: int, day: int, buy_months: set) -> int:
-    """다음 전환까지 남은 일수"""
     current_in_buy = month in buy_months
     remaining_in_month = _days_in_month(year, month) - day
 
@@ -157,7 +138,6 @@ async def seasonal_filter_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """계절성 필터 조건 평가"""
     mapping = field_mapping or {}
     date_field = mapping.get("date_field", "date")
     symbol_field = mapping.get("symbol_field", "symbol")
@@ -171,7 +151,6 @@ async def seasonal_filter_condition(
     strategy = fields.get("strategy", "halloween")
     hemisphere = fields.get("hemisphere", "northern")
 
-    # 매수/매도 월 결정
     if strategy == "halloween":
         buy_months = HALLOWEEN_BUY_MONTHS.copy()
         sell_months = HALLOWEEN_SELL_MONTHS.copy()
@@ -179,7 +158,6 @@ async def seasonal_filter_condition(
         buy_months = _parse_months(fields.get("buy_months", "11,12,1,2,3,4"))
         sell_months = _parse_months(fields.get("sell_months", "5,6,7,8,9,10"))
 
-    # 남반구 시프트
     if hemisphere == "southern":
         buy_months = {_shift_month_south(m) for m in buy_months}
         sell_months = {_shift_month_south(m) for m in sell_months}
@@ -192,7 +170,6 @@ async def seasonal_filter_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -238,7 +215,6 @@ async def seasonal_filter_condition(
 
         rows_sorted = sorted(rows, key=lambda x: x.get(date_field, ""))
 
-        # 최신 날짜 파싱
         latest_row = rows_sorted[-1]
         date_parsed = _parse_date(str(latest_row.get(date_field, "")))
 
@@ -254,7 +230,6 @@ async def seasonal_filter_condition(
 
         year, month, day = date_parsed
 
-        # 현재 월 신호 판단
         if month in buy_months:
             seasonal_signal = "buy_period"
         elif month in sell_months:
@@ -262,10 +237,8 @@ async def seasonal_filter_condition(
         else:
             seasonal_signal = "neutral"
 
-        # 다음 전환까지 일수
         days_to_next = _days_to_transition(year, month, day, buy_months)
 
-        # 시계열 생성
         time_series = []
         for row in rows_sorted:
             row_date = _parse_date(str(row.get(date_field, "")))
@@ -301,7 +274,6 @@ async def seasonal_filter_condition(
             "days_to_transition": days_to_next,
         })
 
-        # buy_period이면 통과
         passed_condition = seasonal_signal == "buy_period"
         (passed if passed_condition else failed).append(sym_dict)
 

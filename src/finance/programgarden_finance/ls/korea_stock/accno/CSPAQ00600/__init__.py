@@ -21,11 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrCSPAQ00600(TRAccnoAbstract):
-    """
-    LS증권 OpenAPI CSPAQ00600 계좌별신용한도조회 API용 클래스입니다.
-
-    계좌의 신용한도 및 주문가능금액/수량을 조회합니다.
-    """
 
     def __init__(
         self,

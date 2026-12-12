@@ -1,17 +1,3 @@
-"""Workflow topology rule engine for non-blocking improvement recommendations.
-
-Each rule is a pure function: same workflow + registry -> same recommendations
-(deterministic, no LLM calls). Rules are split into two channels:
-
-- **Static rules**: run as part of `WorkflowExecutor.validate()` (topology
-  only — no execution needed).
-- **Runtime rules**: run after `WorkflowExecutor.execute(dry_run=True)` and
-  inspect dry-run JobState (e.g. empty symbol lists at runtime).
-
-This module also exposes post-processing helpers (`apply_cascade_suppression`,
-`apply_limits`, `build_summary`) which turn a raw ValidationResult into the
-LLM-friendly output described in plan §5.6.
-"""
 from __future__ import annotations
 
 from collections import Counter
@@ -31,10 +17,6 @@ from programgarden_core import (
     suggest_close_match,
 )
 
-
-# ---------------------------------------------------------------------------
-# Node-type whitelists used by multiple rules
-# ---------------------------------------------------------------------------
 
 REALTIME_NODES: Set[str] = {
     "OverseasStockRealMarketDataNode",
@@ -86,11 +68,6 @@ SINGLE_VALUE_CONSUMER_NODES: Set[str] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Workflow helpers (operate on the dict-based shape produced by WorkflowDefinition)
-# ---------------------------------------------------------------------------
-
-
 def _nodes_by_id(workflow) -> Dict[str, Dict[str, Any]]:
     out: Dict[str, Dict[str, Any]] = {}
     for n in workflow.nodes:
@@ -114,13 +91,7 @@ def _resilience_retry_enabled(node: Dict[str, Any]) -> Optional[bool]:
     return None
 
 
-# ---------------------------------------------------------------------------
-# Static rules (8) — run during validate()
-# ---------------------------------------------------------------------------
-
-
 def check_realtime_throttle(workflow, registry) -> List[Recommendation]:
-    """REC_REALTIME_THROTTLE — realtime market data feeding directly into order nodes."""
     nodes = _nodes_by_id(workflow)
     out: List[Recommendation] = []
     for idx, edge in enumerate(workflow.edges):
@@ -160,7 +131,6 @@ def check_realtime_throttle(workflow, registry) -> List[Recommendation]:
 
 
 def check_external_api_resilience(workflow, registry) -> List[Recommendation]:
-    """REC_EXTERNAL_API_RESILIENCE — external API nodes without retry."""
     out: List[Recommendation] = []
     for node in workflow.nodes:
         if not isinstance(node, dict):
@@ -192,7 +162,6 @@ def check_external_api_resilience(workflow, registry) -> List[Recommendation]:
 
 
 def check_order_retry_risk(workflow, registry) -> List[Recommendation]:
-    """REC_ORDER_RETRY_RISK — order nodes with retry enabled (duplicate-order risk)."""
     out: List[Recommendation] = []
     for node in workflow.nodes:
         if not isinstance(node, dict):
@@ -224,13 +193,11 @@ def check_order_retry_risk(workflow, registry) -> List[Recommendation]:
 
 
 def check_position_sizing_missing(workflow, registry) -> List[Recommendation]:
-    """REC_POSITION_SIZING_MISSING — account -> order path without PositionSizingNode."""
     nodes = _nodes_by_id(workflow)
     has_position_sizing = any(_node_type(n) == "PositionSizingNode" for n in nodes.values())
     if has_position_sizing:
         return []
 
-    # Build forward adjacency for shallow reachability check (account -> order).
     adj: Dict[str, List[str]] = {nid: [] for nid in nodes}
     for edge in workflow.edges:
         if edge.from_node_id in adj:
@@ -274,7 +241,6 @@ def check_position_sizing_missing(workflow, registry) -> List[Recommendation]:
 
 
 def check_large_symbol_list_batch(workflow, registry) -> List[Recommendation]:
-    """REC_LARGE_SYMBOL_LIST_BATCH — symbol arrays > 50 without throttle/split."""
     out: List[Recommendation] = []
     has_throttle_or_split = any(
         _node_type(n) in {"ThrottleNode", "SplitNode"} for n in workflow.nodes if isinstance(n, dict)
@@ -308,19 +274,11 @@ def check_large_symbol_list_batch(workflow, registry) -> List[Recommendation]:
                         },
                     )
                 )
-                break  # one rec per node
+                break
     return out
 
 
 def check_auto_iterate_aggregate_missing(workflow, registry) -> List[Recommendation]:
-    """REC_AUTO_ITERATE_AGGREGATE_MISSING — array producer -> single-value consumer.
-
-    Confidence model: only emit when (a) the upstream node is a known array
-    producer (Account/Screener/Watchlist/MarketUniverse) AND (b) the
-    downstream node is in `SINGLE_VALUE_CONSUMER_NODES` AND (c) no
-    aggregator sits in between. Anything outside that envelope is skipped to
-    keep false positives low (Codex review 🟡).
-    """
     nodes = _nodes_by_id(workflow)
     array_producers = {
         "OverseasStockAccountNode",
@@ -377,12 +335,6 @@ def make_expression_port_typo_rec(
     candidates: Iterable[str],
     location: ErrorLocation,
 ) -> Recommendation:
-    """REC_EXPRESSION_PORT_TYPO — used inline on INVALID_EXPRESSION_REF.
-
-    Always emits ≥1 candidate via `suggest_close_match`; if difflib finds
-    nothing, falls back to the first few candidates so the consumer always
-    has something concrete to act on.
-    """
     matches = suggest_close_match(ref_id, candidates, n=3, cutoff=0.4) or sorted(set(candidates))[:3]
     return Recommendation(
         rule_id="REC_EXPRESSION_PORT_TYPO",
@@ -401,7 +353,6 @@ def make_broker_product_mismatch_rec(
     node_type: str,
     required_provider: str,
 ) -> Recommendation:
-    """REC_BROKER_PRODUCT_MISMATCH — used inline on INCOMPATIBLE_BROKER_PROVIDER."""
     return Recommendation(
         rule_id="REC_BROKER_PRODUCT_MISMATCH",
         category=RecommendationCategory.DATA_FLOW,
@@ -444,17 +395,11 @@ def run_static_recommendation_rules(
     return out
 
 
-# ---------------------------------------------------------------------------
-# Runtime rules (1) — run after dry_run
-# ---------------------------------------------------------------------------
-
-
-def check_empty_symbol_list_runtime(workflow, dry_run_state: Dict[str, Any], registry) -> List[Recommendation]:
-    """REC_EMPTY_SYMBOL_LIST — dry_run reported an empty symbol list output."""
+def check_empty_symbol_list_runtime(workflow, run_state: Dict[str, Any], registry) -> List[Recommendation]:
     out: List[Recommendation] = []
-    if not isinstance(dry_run_state, dict):
+    if not isinstance(run_state, dict):
         return out
-    node_outputs = dry_run_state.get("node_outputs") or {}
+    node_outputs = run_state.get("node_outputs") or {}
     symbol_ports = {"symbols", "symbol_list", "watchlist", "universe"}
 
     for node_id, ports in node_outputs.items():
@@ -468,7 +413,7 @@ def check_empty_symbol_list_runtime(workflow, dry_run_state: Dict[str, Any], reg
                         category=RecommendationCategory.DATA_FLOW,
                         title="Symbol list is empty at runtime",
                         rationale=(
-                            f"Node '{node_id}' produced an empty '{port_name}' at dry_run. "
+                            f"Node '{node_id}' produced an empty '{port_name}' at run time. "
                             "Downstream consumers will run zero iterations."
                         ),
                         location=ErrorLocation(node_id=node_id, field_path=port_name),
@@ -489,7 +434,7 @@ RUNTIME_RECOMMENDATION_RULES: List[Callable[[Any, Dict[str, Any], Any], List[Rec
 
 def run_runtime_recommendation_rules(
     workflow,
-    dry_run_state: Dict[str, Any],
+    run_state: Dict[str, Any],
     registry,
     *,
     suppress: Optional[Iterable[str]] = None,
@@ -497,20 +442,14 @@ def run_runtime_recommendation_rules(
     suppress_set = set(suppress or [])
     out: List[Recommendation] = []
     for rule in RUNTIME_RECOMMENDATION_RULES:
-        for rec in rule(workflow, dry_run_state, registry):
+        for rec in rule(workflow, run_state, registry):
             if rec.rule_id in suppress_set:
                 continue
             out.append(rec)
     return out
 
 
-# ---------------------------------------------------------------------------
-# Post-processing: cascade suppression + capping + summary
-# ---------------------------------------------------------------------------
-
-
 def _normalise_code(value: Any) -> Optional[ErrorCode]:
-    """ErrorInfo.code may be the raw enum or its string value (use_enum_values=True)."""
     if isinstance(value, ErrorCode):
         return value
     if isinstance(value, str):
@@ -541,7 +480,6 @@ def _find_cascade_children(root: ErrorInfo, survivors: List[ErrorInfo]) -> List[
             continue
 
         if root_code == ErrorCode.UNKNOWN_NODE_TYPE and root_node_id:
-            # Suppress ref errors that point at the unknown node id.
             if other.location.node_id == root_node_id:
                 cascaded.append(other)
             elif other.location.edge_from and other.location.edge_from.split(".")[0] == root_node_id:
@@ -578,10 +516,6 @@ def apply_cascade_suppression(
     *,
     expand_cascade: bool = False,
 ) -> List[str]:
-    """Mutate `result.errors` to fold cascades into their root cause's details.
-
-    Returns the list of root-cause node ids touched (for summary use).
-    """
     if expand_cascade:
         return []
 
@@ -611,11 +545,6 @@ def apply_cascade_suppression(
 
 
 def apply_limits(result: ValidationResult, limits: ValidationLimits) -> None:
-    """Cap each channel by `limits`, populating `result.truncated[...]` counters.
-
-    Also enforces `max_per_node` for the errors channel.
-    """
-    # Per-node cap on errors channel.
     if limits.max_per_node and result.errors:
         per_node: Counter = Counter()
         kept: List[ErrorInfo] = []
@@ -654,11 +583,6 @@ def build_summary(
     *,
     root_cause_node_ids: List[str],
 ) -> ResultSummary:
-    """Produce a ResultSummary suitable for fast LLM triage.
-
-    Critical codes are ordered by (cascade root first, then frequency).
-    `next_action_hint` follows the deterministic rule set in plan §5.6.3.
-    """
     code_counts: Counter = Counter()
     cascade_roots: List[ErrorInfo] = []
     for e in result.errors:
@@ -719,7 +643,6 @@ def finalize_result(
     limits: Optional[ValidationLimits] = None,
     expand_cascade: bool = False,
 ) -> ValidationResult:
-    """End-of-pipeline helper: cascade -> capping -> summary."""
     effective_limits = limits or ValidationLimits()
     root_ids = apply_cascade_suppression(result, expand_cascade=expand_cascade)
     apply_limits(result, effective_limits)

@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1637 (Per-Symbol Program-Trading Time Series).
-
-t1637 returns the program-trading flow for a single Korean stock as a
-time series. Two display modes are selected by ``gubun2``:
-
-    - gubun2 == "0": time-bucketed series within a trading day
-      (continuation cursor = ``time``).
-    - gubun2 == "1": daily series across multiple trading days
-      (continuation cursor = ``date``).
-
-Per-row payload includes price, change, percent change, volume, plus
-buy / sell / net-buy amount and quantity (LS field naming — see the
-``T1637OutBlock1`` docstring), and the exchange-specific short code.
-
-The TR supports tr_cont continuation paging via the date / time cursor
-defined in the LS spec (see the ``T1637InBlock.cts_idx`` field description
-for the spec wording on the chart-query marker).
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are placed first inside ``Field(title=...)`` so AI chatbots can
-map between Korean LS documentation and the English description.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -30,25 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1637RequestHeader(BlockRequestHeader):
-    """t1637 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1637ResponseHeader(BlockResponseHeader):
-    """t1637 response header. Carries continuation flags (``tr_cont`` / ``tr_cont_key``)."""
     pass
 
 
 class T1637InBlock(BaseModel):
-    """t1637InBlock — input block for per-symbol program-trading time series.
-
-    Continuation paging:
-        - First page: send ``date=""`` and ``time=""``.
-        - Subsequent pages: feed back the cursor from the previous response's
-          ``T1637OutBlock1`` last row — ``time`` for ``gubun2='0'`` (time mode)
-          or ``date`` for ``gubun2='1'`` (daily mode). Per LS spec ``cts_idx``
-          is NOT used for continuation paging.
-    """
 
     gubun1: Literal["0", "1"] = Field(
         ...,
@@ -127,7 +94,6 @@ class T1637InBlock(BaseModel):
 
 
 class T1637Request(BaseModel):
-    """t1637 full request envelope (header + body + setup options)."""
 
     header: T1637RequestHeader = T1637RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -144,19 +110,9 @@ class T1637Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t1637",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T1637OutBlock(BaseModel):
-    """t1637OutBlock — IDXCTS block.
-
-    LS returns an ``IDXCTS`` value here. The LS spec lists the field as
-    ``IDXCTS`` (Number, length 4) without further detail, and the LS official
-    example response returns ``cts_idx=0`` regardless of the request value
-    (i.e., not an echo). The LS spec defines the date / time cursors in
-    ``T1637OutBlock1`` as the continuation cursors — this field is not used
-    by this SDK for paging.
-    """
 
     cts_idx: int = Field(
         default=0,
@@ -174,18 +130,6 @@ class T1637OutBlock(BaseModel):
 
 
 class T1637OutBlock1(BaseModel):
-    """t1637OutBlock1 — per-symbol program-trading time-series row.
-
-    Note on LS field naming (counter-intuitive):
-        - ``svalue`` / ``svolume`` are the **net-buy** amount/quantity.
-        - ``stksvalue`` / ``stksvolume`` are the **buy** amount/quantity.
-        - ``offervalue`` / ``offervolume`` are the **sell** amount/quantity.
-
-    Row ordering (date / time DESC vs ASC) is not documented by LS. The LS
-    official example response shows DESC ordering (newest first), but do not
-    rely on this — the continuation cursor logic should treat the LAST row
-    of each page as the cursor seed per LS spec.
-    """
 
     date: str = Field(
         default="",
@@ -301,7 +245,6 @@ class T1637OutBlock1(BaseModel):
 
 
 class T1637Response(BaseModel):
-    """t1637 full API response envelope."""
 
     header: Optional[T1637ResponseHeader] = None
     cont_block: Optional[T1637OutBlock] = Field(

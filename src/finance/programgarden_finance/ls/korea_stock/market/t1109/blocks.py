@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1109 (시간외체결량 / Off-hours execution volume).
-
-t1109 returns off-hours per-trade rows for a Korean stock symbol — the
-single-price (시간외 단일가) and after-hours close (시간외 종가) tape.
-Each row carries the trade time, last price, previous-day direction code,
-percent change, trade strength, and quantity / cumulative volume.
-Pagination is via the ``dan_chetime`` + ``idx`` pair echoed back in
-``T1109OutBlock``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, sign convention, ``dan_sign`` enum
-      mapping, ``chdegree`` formula, and time ordering of ``OutBlock1``
-      rows are NOT declared in the source available to this codebase;
-      consume values as returned by LS.
-    - ``dan_chetime`` and ``idx`` together form an opaque LS-defined
-      continuation cursor; pass back verbatim on follow-up requests.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -29,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1109RequestHeader(BlockRequestHeader):
-    """t1109 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1109ResponseHeader(BlockResponseHeader):
-    """t1109 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1109InBlock(BaseModel):
-    """t1109InBlock — input block for the off-hours execution-volume query."""
 
     shcode: str = Field(
         ...,
@@ -70,7 +46,6 @@ class T1109InBlock(BaseModel):
 
 
 class T1109Request(BaseModel):
-    """t1109 request envelope."""
 
     header: T1109RequestHeader = T1109RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -90,7 +65,6 @@ class T1109Request(BaseModel):
 
 
 class T1109OutBlock(BaseModel):
-    """t1109OutBlock — continuation block (echoes ``dan_chetime`` + ``idx``)."""
 
     ctsshcode: str = Field(
         default="",
@@ -121,11 +95,6 @@ class T1109OutBlock(BaseModel):
 
 
 class T1109OutBlock1(BaseModel):
-    """t1109OutBlock1 — off-hours per-trade row.
-
-    Time ordering of rows is NOT declared in the source available to this
-    codebase; consume as returned by LS.
-    """
 
     dan_chetime: str = Field(
         default="",
@@ -207,7 +176,6 @@ class T1109OutBlock1(BaseModel):
 
 
 class T1109Response(BaseModel):
-    """t1109 response envelope."""
 
     header: Optional[T1109ResponseHeader]
     cont_block: Optional[T1109OutBlock] = Field(

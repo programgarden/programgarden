@@ -21,13 +21,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1104(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t1104 주식현재가시세메모 클래스입니다.
-
-    특정 종목에 대해 시세/최고저가/Pivot/이동평균선 메모를 항목별로 조회합니다.
-    요청 시 ``t1104InBlock1`` (Object Array) 로 조회 디렉티브를 함께 전달하며,
-    페이지네이션은 지원하지 않습니다.
-    """
 
     def __init__(self, request_data: T1104Request):
         super().__init__(

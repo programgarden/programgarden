@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAT00601 (Korea Stock Spot New Order).
-
-CSPAT00601 places a new buy or sell order for a Korean spot equity (KOSPI / KOSDAQ /
-ETF / ELW / ETN). InBlock1 carries the order parameters; OutBlock1 echoes them back;
-OutBlock2 returns the LS-assigned order number, order time, and order amount.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      The Korean source label is appended in parentheses inside ``title`` for
-      AI chatbot Korean<->English mapping.
-    - Enum codes (BnsTpCode, OrdprcPtnCode, MgntrnCode, OrdCndiTpCode) are
-      documented verbatim from the Korean docstring in the original source.
-    - OutBlock fields whose enum mapping is not declared in available source
-      use "consume as returned by LS."
-    - ``examples`` come from ``src/finance/example/korea_stock/run_CSPAT00601.py``
-      (Samsung 005930 1-share limit-buy at intentionally unfillable price)
-      plus the owner-supplied NXT example (2026-09-15) and placeholder values.
-      Example prices are historical illustrations, not executable trade choices.
-      Account number placeholder ``"12345678901"``
-      is always used -- never real accounts.
-
-SAFETY: This is a live order-placement TR. Examples are illustrative only and
-must NOT be used as-is to submit real orders.
-"""
 
 from typing import Literal, Optional
 
@@ -33,23 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAT00601RequestHeader(BlockRequestHeader):
-    """CSPAT00601 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAT00601ResponseHeader(BlockResponseHeader):
-    """CSPAT00601 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CSPAT00601InBlock1(BaseModel):
-    """CSPAT00601InBlock1 -- input block for a Korean spot new order.
-
-    ``BnsTpCode`` selects sell ('1') or buy ('2'). ``OrdprcPtnCode`` selects the
-    order-price strategy (limit / market / conditional / midpoint / pre-/post-market
-    variants). For market orders ('03') and other non-limit price types, ``OrdPrc``
-    is typically 0; LS accepts 0 in those modes.
-    """
 
     IsuNo: str = Field(
         ...,
@@ -132,10 +98,7 @@ class CSPAT00601InBlock1(BaseModel):
         default="",
         title="회원사번호 (Member firm code)",
         description=(
-            "Routing-venue code. 'KRX' = KRX, 'NXT' = NXT. Empty string and any "
-            "other value are treated as KRX. The LS example supplied on 2026-09-15 "
-            "uses NXT with OrdprcPtnCode='00', OrdCndiTpCode='0' and MgntrnCode='000'. "
-            "This does not establish every venue/session/order-type combination."
+            "Routing-venue code. 'KRX' = KRX, 'NXT' = NXT. Empty string and any other value are treated as KRX. This does not establish every venue/session/order-type combination."
         ),
         examples=["", "KRX", "NXT"],
         json_schema_extra={"ls_required": True, "ls_length": "3", "ls_source_date": "2026-09-15"},
@@ -143,7 +106,6 @@ class CSPAT00601InBlock1(BaseModel):
 
 
 class CSPAT00601Request(BaseModel):
-    """CSPAT00601 full request envelope (header + body + setup options)."""
 
     header: CSPAT00601RequestHeader = Field(
         CSPAT00601RequestHeader(
@@ -175,11 +137,6 @@ class CSPAT00601Request(BaseModel):
 
 
 class CSPAT00601OutBlock1(BaseModel):
-    """CSPAT00601OutBlock1 -- input echo block.
-
-    LS echoes the InBlock1 inputs back along with server-appended fields
-    (account number, password, communication medium, etc.).
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -373,12 +330,6 @@ class CSPAT00601OutBlock1(BaseModel):
 
 
 class CSPAT00601OutBlock2(BaseModel):
-    """CSPAT00601OutBlock2 -- order acknowledgment block.
-
-    Returned on a successful order submission. ``OrdNo`` is the LS-assigned
-    order number used by subsequent CSPAT00701 (modify) / CSPAT00801 (cancel)
-    calls.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -503,15 +454,6 @@ class CSPAT00601OutBlock2(BaseModel):
 
 
 class CSPAT00601Response(BaseModel):
-    """CSPAT00601 full response envelope.
-
-    ``rsp_cd`` source notes: '00040' = buy-order accepted (매수주문완료),
-    '00039' = sell-order accepted (매도주문완료). Other codes are not declared
-    in available source -- inspect ``rsp_msg`` for failure reasons.
-    Acceptance is not execution. Confirm fills separately through SC1 account
-    notifications or matching CSPAQ13700/t0425 account order rows. S3_/NS3 market
-    trade ticks do not confirm that this account's order filled.
-    """
 
     header: Optional[CSPAT00601ResponseHeader] = Field(
         None,
@@ -559,7 +501,6 @@ class CSPAT00601Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

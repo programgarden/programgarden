@@ -1,37 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1664 (investor trading aggregate chart / 투자자매매종합(차트)).
-
-t1664 returns a flattened chart-friendly per-bucket investor net-buy
-time series across a single market segment. Unlike t1601 / t1602 / t1617
-which group categories under separate response blocks, t1664 returns a
-single ``OutBlock1`` (no ``OutBlock``) with one row per bucket and
-``tjj01``…``tjj18`` columns for each investor category alongside
-program-trade decomposition (cha / bicha / totcha) and basis.
-
-Investor-category code mapping for ``tjjNN``:
-    01 = 증권 / 02 = 보험 / 03 = 투신 / 04 = 은행 / 05 = 종금 /
-    06 = 기금 / 07 = 기타 / 08 = 개인 / 17 = 외국인 / 18 = 기관계.
-(Same numeric coding as t1601 / t1602 family; see those modules for the
-full 12-category mapping. t1664 omits 11 = 국가 / 00 = 사모펀드.)
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - The unit of every per-investor column is determined by
-      ``InBlock.vagubun`` (1 = quantity / 2 = amount). Sign convention
-      on ``tjjNN`` net-buy columns NOT declared — [+, -, 0] examples
-      preserve symmetry.
-    - Program-trade decomposition (``cha`` 차익 / ``bicha`` 비차익 /
-      ``totcha`` 종합) and ``basis`` semantics not further declared in
-      the available source; consume as returned by LS.
-    - The ``dt`` field is documented as 일자시간 (datetime) per source —
-      time ordering of rows NOT declared.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1664.py``
-      (``mgubun='1'``, ``vagubun='1'``, ``bdgubun='1'`` → KOSPI quantity
-      time-bucket, 20 rows).
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -42,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1664RequestHeader(BlockRequestHeader):
-    """t1664 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1664ResponseHeader(BlockResponseHeader):
-    """t1664 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1664InBlock(BaseModel):
-    """t1664InBlock — input block for the investor trading-aggregate chart query."""
 
     mgubun: Literal["1", "2", "3", "4", "5"] = Field(
         ...,
@@ -91,7 +54,6 @@ class T1664InBlock(BaseModel):
 
 
 class T1664Request(BaseModel):
-    """t1664 request envelope."""
 
     header: T1664RequestHeader = T1664RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -111,12 +73,6 @@ class T1664Request(BaseModel):
 
 
 class T1664OutBlock1(BaseModel):
-    """t1664OutBlock1 — per-bucket flattened investor net-buy row.
-
-    Sign convention on ``tjjNN`` net-buy columns + ``cha`` / ``bicha`` /
-    ``totcha`` program-trade decomposition NOT declared in available
-    source — [+, -, 0] examples preserve symmetry.
-    """
 
     dt: str = Field(
         default="",
@@ -173,11 +129,6 @@ class T1664OutBlock1(BaseModel):
 
 
 class T1664Response(BaseModel):
-    """t1664 response envelope.
-
-    OutBlock is absent on this TR — only ``OutBlock1`` (``block``) is
-    returned (see source comment "OutBlock 없이 OutBlock1만 존재하는 TR").
-    """
 
     header: Optional[T1664ResponseHeader] = None
     block: List[T1664OutBlock1] = Field(

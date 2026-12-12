@@ -1,38 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1603 (intraday investor trading detail / 시간대별투자자매매추이상세).
-
-t1603 returns a per-time-bucket detail (buy / sell quantity + buy /
-sell value + net-buy quantity + net-buy value) time series for a
-single investor category within a single market segment. Unlike t1602,
-which collapses each time bucket into a single net-buy column per
-investor, t1603 expands one investor category into six detail columns
-per bucket. The response carries:
-
-    - ``OutBlock`` (``cont_block``) — continuation cursors
-      (``cts_time`` + ``cts_idx``) plus the exchange-specific sector
-      code echo.
-    - ``OutBlock1`` (``block``) — list of per-time-bucket detail rows.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1``
-      rows are NOT declared in the source available to this codebase;
-      consume as returned by LS.
-    - Sign convention on ``svolume`` (순매수수량) and ``svalue`` (순매수
-      금액) columns is NOT declared in the available source — [+, -, 0]
-      examples preserve symmetry.
-    - ``cts_time`` (initial: single space per source) and ``cts_idx``
-      (initial: 0) are LS continuation cursors; pass back verbatim on
-      follow-up requests.
-    - ``market`` enum on this TR is offset by one from t1602 (no KP200
-      slot here): '1' = 코스피, '2' = 코스닥, '3' = 선물, …
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1603.py``
-      (``market='1'``, ``gubun1='8'``, ``gubun2='0'`` — ``gubun1='8'``
-      maps to '종금' per source enum, not '외국인').
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -43,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1603RequestHeader(BlockRequestHeader):
-    """t1603 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1603ResponseHeader(BlockResponseHeader):
-    """t1603 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1603InBlock(BaseModel):
-    """t1603InBlock — input block for the intraday investor-trading detail query."""
 
     market: Literal["1", "2", "3", "4", "5", "6", "7"] = Field(
         ...,
@@ -122,7 +84,6 @@ class T1603InBlock(BaseModel):
 
 
 class T1603Request(BaseModel):
-    """t1603 request envelope."""
 
     header: T1603RequestHeader = T1603RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -142,7 +103,6 @@ class T1603Request(BaseModel):
 
 
 class T1603OutBlock(BaseModel):
-    """t1603OutBlock — continuation block for the intraday investor-trading detail response."""
 
     cts_idx: int = Field(
         default=0,
@@ -165,13 +125,6 @@ class T1603OutBlock(BaseModel):
 
 
 class T1603OutBlock1(BaseModel):
-    """t1603OutBlock1 — per-time-bucket investor-trading detail row.
-
-    The unit of quantity / value columns is determined by the LS
-    convention: ``msvolume`` / ``mdvolume`` / ``svolume`` are share
-    counts, ``msvalue`` / ``mdvalue`` / ``svalue`` are trade values
-    (currency unit not declared in available source).
-    """
 
     time: str = Field(
         default="",
@@ -224,7 +177,6 @@ class T1603OutBlock1(BaseModel):
 
 
 class T1603Response(BaseModel):
-    """t1603 response envelope."""
 
     header: Optional[T1603ResponseHeader] = None
     cont_block: Optional[T1603OutBlock] = Field(

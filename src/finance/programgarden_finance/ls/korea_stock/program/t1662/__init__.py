@@ -19,17 +19,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1662(TRRequestAbstract):
-    """LS Securities OpenAPI t1662 — time-chart program-trading query.
-
-    Returns an Object Array of time-bucketed KP200 / BASIS / sign / change /
-    program-trading flow rows for KOSPI (``gubun='0'``) or KOSDAQ
-    (``gubun='1'``).
-
-    Despite the LS REST header declaring ``tr_cont`` / ``tr_cont_key``, the
-    LS body has no cursor field — a single response covers the entire chart.
-    Inherits ``TRRequestAbstract`` only (no ``OccursReqAbstract``); ``occurs_req``
-    is intentionally not provided.
-    """
 
     def __init__(self, request_data: T1662Request):
         super().__init__(

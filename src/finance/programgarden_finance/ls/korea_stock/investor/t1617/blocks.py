@@ -1,35 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1617 (investor trading aggregate v2 / 투자자매매종합2).
-
-t1617 returns either an intraday or per-day investor net-buy time series
-across a single market segment, narrowed to four primary investor
-categories (개인 / 외국인 / 기관계 / 증권). The response carries:
-
-    - ``OutBlock`` (``cont_block``) — continuation cursors plus running
-      buy / sell / net-buy totals for each of the four categories.
-    - ``OutBlock1`` (``block``) — list of per-bucket rows: date + time +
-      one ``sv_NN`` net-buy column per category.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - The unit of every numeric column is determined by ``InBlock.gubun2``
-      (1 = quantity / 2 = amount).
-    - Sign convention on ``sv_*`` net-buy columns is NOT declared in the
-      available source — [+, -, 0] examples preserve symmetry.
-    - ``gubun1`` enum is preserved verbatim including its non-monotonic
-      ordering ('0' = M풋옵션 at the end). Source labels:
-      '1' = 코스피, '2' = 코스닥, '3' = 선물, '4' = 콜옵션, '5' = 풋옵션,
-      '6' = 주식선물, '7' = 변동성, '8' = M선물, '9' = M콜옵션,
-      '0' = M풋옵션.
-    - ``cts_date`` / ``cts_time`` are LS continuation cursors; pass back
-      verbatim on follow-up requests.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1617.py``
-      (``gubun1='1'``, ``gubun2='1'``, ``gubun3='1'`` → KOSPI quantity
-      time-bucket).
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -40,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1617RequestHeader(BlockRequestHeader):
-    """t1617 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1617ResponseHeader(BlockResponseHeader):
-    """t1617 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1617InBlock(BaseModel):
-    """t1617InBlock — input block for the investor trading-aggregate v2 query."""
 
     gubun1: Literal["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"] = Field(
         ...,
@@ -98,7 +63,6 @@ class T1617InBlock(BaseModel):
 
 
 class T1617Request(BaseModel):
-    """t1617 request envelope."""
 
     header: T1617RequestHeader = T1617RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -118,10 +82,6 @@ class T1617Request(BaseModel):
 
 
 class T1617OutBlock(BaseModel):
-    """t1617OutBlock — continuation + running-total block for the four primary investor categories.
-
-    Categories: 08 = 개인, 17 = 외국인, 18 = 기관계, 01 = 증권.
-    """
 
     cts_date: str = Field(
         default="",
@@ -150,13 +110,6 @@ class T1617OutBlock(BaseModel):
 
 
 class T1617OutBlock1(BaseModel):
-    """t1617OutBlock1 — per-bucket investor net-buy row.
-
-    For ``gubun3='1'`` (time-bucket), ``date`` may be empty and ``time``
-    carries the bucket. For ``gubun3='2'`` (per-day), ``date`` carries
-    the bucket and ``time`` may be empty. Sign convention on ``sv_*``
-    NOT declared.
-    """
 
     date: str = Field(
         default="",
@@ -177,7 +130,6 @@ class T1617OutBlock1(BaseModel):
 
 
 class T1617Response(BaseModel):
-    """t1617 response envelope."""
 
     header: Optional[T1617ResponseHeader] = None
     cont_block: Optional[T1617OutBlock] = Field(

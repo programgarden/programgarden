@@ -69,11 +69,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class Accno:
-    """
-    국내 주식 계좌 정보를 조회하는 Accno 클래스입니다.
-
-    API 엔드포인트: /stock/accno
-    """
 
     def __init__(self, token_manager: TokenManager):
         if not token_manager:
@@ -87,17 +82,6 @@ class Accno:
         header: Optional[CSPAQ22200RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAQ22200:
-        """
-        현물계좌 예수금, 주문가능금액, 증거금, 담보, 정산금 등 종합 자산현황을 조회합니다.
-
-        Args:
-            body (CSPAQ22200InBlock1): BalCreTp(잔고생성구분, 기본 "0":주식잔고) 입력
-            header (Optional[CSPAQ22200RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAQ22200: 예수금/주문가능금액 조회 인스턴스 (.req() 호출로 실행)
-        """
         if body is None:
             body = CSPAQ22200InBlock1()
 
@@ -125,17 +109,6 @@ class Accno:
         header: Optional[CSPAQ12300RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAQ12300:
-        """
-        현물계좌 종목별 잔고내역 및 BEP 단가를 조회합니다.
-
-        Args:
-            body (CSPAQ12300InBlock1): 잔고생성구분, 수수료적용구분, 단가구분 등 입력
-            header (Optional[CSPAQ12300RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAQ12300: 잔고내역 조회 인스턴스 (.req() 호출로 실행)
-        """
         if body is None:
             body = CSPAQ12300InBlock1()
 
@@ -163,17 +136,6 @@ class Accno:
         header: Optional[CSPAQ13700RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAQ13700:
-        """
-        현물계좌 주문체결내역을 조회합니다.
-
-        Args:
-            body (CSPAQ13700InBlock1): 주문시장코드, 매매구분, 종목번호, 주문일자 등 입력
-            header (Optional[CSPAQ13700RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAQ13700: 주문체결내역 조회 인스턴스 (.req() 단건, .occurs_req() 전체 페이지)
-        """
         if body is None:
             body = CSPAQ13700InBlock1()
 
@@ -201,17 +163,6 @@ class Accno:
         header: Optional[CDPCQ04700RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCDPCQ04700:
-        """
-        계좌의 기간별 거래내역을 조회합니다.
-
-        Args:
-            body (CDPCQ04700InBlock1): 계좌번호, 비밀번호, 조회시작일, 조회종료일 등 입력
-            header (Optional[CDPCQ04700RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCDPCQ04700: 거래내역 조회 인스턴스 (.req() 호출로 실행)
-        """
         if body is None:
             body = CDPCQ04700InBlock1()
 
@@ -239,17 +190,6 @@ class Accno:
         header: Optional[FOCCQ33600RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrFOCCQ33600:
-        """
-        주식 계좌의 기간별(일별/주별/월별) 수익률 상세를 조회합니다.
-
-        Args:
-            body (FOCCQ33600InBlock1): 조회시작일, 조회종료일, 기간구분(1:일별/2:주별/3:월별) 입력
-            header (Optional[FOCCQ33600RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrFOCCQ33600: 기간별 수익률 조회 인스턴스 (.req() 호출로 실행)
-        """
         if body is None:
             body = FOCCQ33600InBlock1()
 
@@ -277,17 +217,6 @@ class Accno:
         header: Optional[CSPAQ12200RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAQ12200:
-        """
-        현물계좌 예수금, 주문가능금액, 증거금, 담보, 정산금 등 종합 자산현황을 조회합니다. (API용)
-
-        Args:
-            body (CSPAQ12200InBlock1): BalCreTp(잔고생성구분, 기본 "0":주식잔고) 입력
-            header (Optional[CSPAQ12200RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAQ12200: 예수금/주문가능금액 조회 인스턴스 (.req() 호출로 실행)
-        """
         if body is None:
             body = CSPAQ12200InBlock1()
 
@@ -315,17 +244,6 @@ class Accno:
         header: Optional[CSPAQ00600RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPAQ00600:
-        """
-        계좌별 신용한도 및 주문가능금액/수량을 조회합니다.
-
-        Args:
-            body (CSPAQ00600InBlock1): LoanDtlClssCode(대출상세분류코드), IsuNo(종목번호), OrdPrc(주문가) 입력
-            header (Optional[CSPAQ00600RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPAQ00600: 계좌별신용한도 조회 인스턴스 (.req() 호출로 실행)
-        """
 
         request_data = CSPAQ00600Request(
             body={
@@ -351,17 +269,6 @@ class Accno:
         header: Optional[CSPBQ00200RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCSPBQ00200:
-        """
-        현물계좌 증거금률별 주문가능수량 및 주문가능금액을 조회합니다.
-
-        Args:
-            body (CSPBQ00200InBlock1): BnsTpCode(매매구분), IsuNo(종목번호), OrdPrc(주문가격) 입력
-            header (Optional[CSPBQ00200RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrCSPBQ00200: 증거금률별 주문가능수량 조회 인스턴스 (.req() 호출로 실행)
-        """
 
         request_data = CSPBQ00200Request(
             body={
@@ -387,19 +294,6 @@ class Accno:
         header: Optional[T0424RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT0424:
-        """
-        계좌 내 보유 종목별 잔고수량, 평가금액, 손익 등을 조회합니다.
-
-        cts_expcode 기반 연속조회를 지원합니다.
-
-        Args:
-            body (T0424InBlock): prcgb(단가구분), chegb(체결구분), dangb(단일가구분), charge(제비용포함) 입력
-            header (Optional[T0424RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT0424: 주식잔고2 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
         if body is None:
             body = T0424InBlock()
 
@@ -427,19 +321,6 @@ class Accno:
         header: Optional[T0425RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT0425:
-        """
-        당일 주문별 체결수량, 미체결잔량, 주문상태를 조회합니다.
-
-        cts_ordno 기반 연속조회를 지원합니다.
-
-        Args:
-            body (T0425InBlock): expcode(종목번호), chegb(체결구분), medosu(매매구분), sortgb(정렬순서) 입력
-            header (Optional[T0425RequestHeader]): 요청 헤더 정보입니다.
-            options (Optional[SetupOptions]): 추가 설정 옵션입니다.
-
-        Returns:
-            TrT0425: 주식체결/미체결 조회 인스턴스 (.req() 단건, .occurs_req() 전체)
-        """
         if body is None:
             body = T0425InBlock()
 
@@ -465,32 +346,8 @@ class Accno:
         real_client,
         refresh_interval: int = 60,
         commission_rate=None,
+        tick_subscriptions: bool = True,
     ):
-        """
-        계좌 추적기 생성 (보유종목, 예수금, 미체결 실시간 추적)
-
-        Args:
-            real_client: 실시간 클라이언트 (korea_stock().real()) - 필수
-            refresh_interval: API 갱신 주기 (초, 기본 60초)
-            commission_rate: 수수료율 (None이면 0.015%)
-
-        Returns:
-            KrStockAccountTracker: 계좌 추적기 인스턴스
-
-        Example:
-            ```python
-            real = korea_stock().real()
-            await real.connect()
-
-            tracker = accno.account_tracker(real_client=real)
-            await tracker.start()
-
-            tracker.on_position_change(lambda positions: print(positions))
-            tracker.on_balance_change(lambda balance: print(balance))
-
-            await tracker.stop()
-            ```
-        """
         from ..extension import KrStockAccountTracker
 
         return KrStockAccountTracker(
@@ -498,6 +355,7 @@ class Accno:
             real_client=real_client,
             refresh_interval=refresh_interval,
             commission_rate=commission_rate,
+            tick_subscriptions=tick_subscriptions,
         )
 
     계좌추적기 = account_tracker

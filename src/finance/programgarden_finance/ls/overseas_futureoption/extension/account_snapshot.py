@@ -1,4 +1,3 @@
-"""Retain dated broker equity and daily cash flows without inventing a return."""
 
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -38,16 +37,6 @@ def _amount(value):
 
 
 def futures_account_snapshot(response, request, observed_at):
-    """Whitelist complete currency rows from the existing CIDBQ03000 query.
-
-    Daily net flow is a snapshot, not an increment to sum on every poll. An
-    empty broker date stays unknown, including around overnight sessions.
-    Currency targets such as TOT(USD) are retained separately from native rows.
-    No account identifiers, return percentage or inferred gain/loss split leaves
-    this boundary. Missing optional amounts remain None; malformed ones reject
-    the snapshot. A failed or partial response cannot replace missing values
-    with Pydantic defaults or an older observation.
-    """
     if not isinstance(response, CIDBQ03000Response) or not isinstance(request, CIDBQ03000InBlock1):
         return None
     if (response.status_code != 200 or response.error_msg

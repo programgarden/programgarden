@@ -1,4 +1,3 @@
-"""Runtime contract metadata for an exact listed overseas futures symbol."""
 from typing import ClassVar, Dict, List, Literal, Optional
 
 from pydantic import Field
@@ -42,6 +41,7 @@ CONTRACT_INFO_FIELDS = [
 
 
 class OverseasFuturesContractInfoNode(BaseNode):
+    """해외선물 종목상세(만기·증거금·호가단위) 조회 노드"""
     type: Literal["OverseasFuturesContractInfoNode"] = "OverseasFuturesContractInfoNode"
     category: NodeCategory = NodeCategory.MARKET
     description: str = "i18n:nodes.OverseasFuturesContractInfoNode.description"
@@ -68,7 +68,7 @@ class OverseasFuturesContractInfoNode(BaseNode):
         "One read-only o3105 request; no model call, positive quote requirement or order submission.",
         "Always reads one explicit symbol object; upstream arrays do not repeat the request. Use SplitNode and bind nodes.split.item for an explicit batch.",
         "Missing dates/numbers remain null; source dates are never guessed from the contract month.",
-        "Deep validation uses synthetic data; replay uses recorded SDK responses through the same parser.",
+        
     ]
     _node_guide: ClassVar[dict] = {
         "input_handling": "Bind one {symbol, exchange} object, with an ordering edge from its producer and an upstream futures broker. Use the actual held contract for rollover, which may differ from today's front month.",

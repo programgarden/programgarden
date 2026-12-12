@@ -1,23 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1452 (거래량상위 / volume ranking).
-
-t1452 returns Korean stock issues ranked by cumulative trading volume,
-filtered by market division (KOSPI / KOSDAQ), today vs. previous-day mode,
-price-change range, target-exclusion bitmask, and volume thresholds.
-Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``jc_num`` (target-exclusion bitmask) bit-position semantics are NOT
-      declared in available source; consume as returned by LS.
-    - Decimal scale of ``price`` / ``change`` is NOT declared in available
-      source; consume as returned by LS.
-    - ``vol`` (회전율) and ``bef_diff`` (전일비) baseline definitions are
-      NOT declared in the available source; consume as returned by LS.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -28,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1452RequestHeader(BlockRequestHeader):
-    """t1452 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1452ResponseHeader(BlockResponseHeader):
-    """t1452 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1452InBlock(BaseModel):
-    """t1452InBlock — input block for the volume ranking screen."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -97,7 +74,6 @@ class T1452InBlock(BaseModel):
 
 
 class T1452Request(BaseModel):
-    """t1452 request envelope."""
 
     header: T1452RequestHeader = T1452RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -117,7 +93,6 @@ class T1452Request(BaseModel):
 
 
 class T1452OutBlock(BaseModel):
-    """t1452OutBlock — continuation block (paging cursor)."""
 
     idx: int = Field(
         ...,
@@ -128,7 +103,6 @@ class T1452OutBlock(BaseModel):
 
 
 class T1452OutBlock1(BaseModel):
-    """t1452OutBlock1 — per-issue volume ranking row."""
 
     hname: str = Field(
         ...,
@@ -193,7 +167,6 @@ class T1452OutBlock1(BaseModel):
 
 
 class T1452Response(BaseModel):
-    """t1452 response envelope."""
 
     header: Optional[T1452ResponseHeader]
     cont_block: Optional[T1452OutBlock] = Field(

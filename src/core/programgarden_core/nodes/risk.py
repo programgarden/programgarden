@@ -1,9 +1,3 @@
-"""
-ProgramGarden Core - Risk Nodes
-
-Risk management nodes:
-- PositionSizingNode: Position size calculation
-"""
 
 from typing import Optional, List, Literal, Dict, Any, TYPE_CHECKING, ClassVar
 from pydantic import Field
@@ -36,8 +30,6 @@ class PositionSizingNode(BaseNode):
     category: NodeCategory = NodeCategory.ORDER
     description: str = "i18n:nodes.PositionSizingNode.description"
 
-    # === 바인딩 필드 ===
-    # D-1: `symbols` (plural) is canonical; `symbol` (singular) is a deprecated alias.
     symbols: Any = Field(
         default=None,
         description="종목 리스트 [{exchange, symbol}, ...] (ConditionNode.passed_symbols 등 바인딩). 사이징 정본 입력.",
@@ -55,14 +47,6 @@ class PositionSizingNode(BaseNode):
         description="해당 종목 시세 데이터 (MarketDataNode.value 바인딩)",
     )
 
-    # PositionSizingNode specific config
-    # ⑰ method has NO usable default — the old default "fixed_percent" was the
-    # source of a silent fallback: an AI emitting a hallucinated key (e.g.
-    # size_type:"fixed") produced no method, and the executor quietly confirmed
-    # fixed_percent. A sentinel None keeps model construction working
-    # (PositionSizingNode(id=...) is used in tests / catalog placeholders) while
-    # the executor raises an explicit error when method is unset. The
-    # get_field_schema below still marks it required=True.
     method: Optional[Literal["fixed_percent", "fixed_amount", "fixed_quantity", "kelly", "atr_based"]] = Field(
         default=None,
         description="Position sizing method (required — no default; executor errors if unset)",
@@ -73,7 +57,23 @@ class PositionSizingNode(BaseNode):
     )
     fixed_amount: Optional[float] = Field(
         default=None,
-        description="Fixed amount (for fixed_amount method)",
+        description="Fixed amount per symbol (for fixed_amount method), in the symbols' trading currency unless fixed_amount_currency says otherwise",
+    )
+    fixed_amount_currency: Optional[str] = Field(
+        default=None,
+        description="ISO currency of fixed_amount (e.g. KRW). Omitted = the symbols' trading currency. A different currency needs fixed_amount_fx_rate; sizing never converts on its own",
+    )
+    fixed_amount_fx_rate: Optional[float] = Field(
+        default=None,
+        description="Units of the symbols' currency per 1 unit of fixed_amount_currency (e.g. KRW->USD 0.00072). Required when fixed_amount_currency differs from the symbols' currency",
+    )
+    fixed_amount_fx_rate_from: Optional[Literal["fixed", "broker"]] = Field(
+        default="fixed",
+        description="Where the rate for a fixed_amount in another currency comes from: fixed = fixed_amount_fx_rate; broker = the bound overseas stock account's own exchange rate at run time (KRW<->USD only; refuses when the account reports none). With broker, fixed_amount_fx_rate is ignored",
+    )
+    fixed_amount_fx_rate_source: Optional[str] = Field(
+        default=None,
+        description="Optional note on where fixed_amount_fx_rate came from; informational, the engine never reads it",
     )
     fixed_quantity: Optional[int] = Field(
         default=1,
@@ -114,10 +114,6 @@ class PositionSizingNode(BaseNode):
         ),
     ]
     _outputs: List[OutputPort] = [
-        # D-1: `orders` (plural) is the canonical output — sizing runs over a
-        # symbol set, so the truth is a list of orders (auto-iterate into
-        # NewOrderNode). `order` (singular) is kept as a deprecated alias
-        # (= orders[0]) so existing single-symbol bindings still resolve.
         OutputPort(
             name="orders",
             type="array",
@@ -300,8 +296,6 @@ class PositionSizingNode(BaseNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         return {
-            # === INPUTS: 종목 바인딩 ===
-            # D-1: `symbols` (plural) is canonical; `symbol` is a deprecated alias.
             "symbols": FieldSchema(
                 name="symbols",
                 type=FieldType.ARRAY,
@@ -367,9 +361,6 @@ class PositionSizingNode(BaseNode):
                 expected_type="{symbol: str, exchange: str, price: float, ...}",
                 help_text="i18n:fields.PositionSizingNode.market_data.help_text",
             ),
-            # === PARAMETERS: 핵심 포지션 사이징 설정 ===
-            # ⑰ required with NO default — a default re-introduced the "may be
-            # omitted" signal that produced the silent fixed_percent fallback.
             "method": FieldSchema(
                 name="method",
                 type=FieldType.ENUM,
@@ -386,8 +377,6 @@ class PositionSizingNode(BaseNode):
                 expression_mode=ExpressionMode.FIXED_ONLY,
                 category=FieldCategory.PARAMETERS,
             ),
-            # fixed_percent에서는 투자 비율, kelly/atr_based에서는 상한선
-            # fixed_amount에서는 불필요 (금액 고정이므로 비율 제한 없음)
             "max_percent": FieldSchema(
                 name="max_percent",
                 type=FieldType.NUMBER,
@@ -399,7 +388,6 @@ class PositionSizingNode(BaseNode):
                 category=FieldCategory.PARAMETERS,
                 visible_when={"method": ["fixed_percent", "kelly", "atr_based"]},
             ),
-            # fixed_amount 방식에서만 사용
             "fixed_amount": FieldSchema(
                 name="fixed_amount",
                 type=FieldType.NUMBER,
@@ -409,7 +397,39 @@ class PositionSizingNode(BaseNode):
                 category=FieldCategory.PARAMETERS,
                 visible_when={"method": "fixed_amount"},
             ),
-            # fixed_quantity 방식에서만 사용
+            "fixed_amount_currency": FieldSchema(
+                name="fixed_amount_currency",
+                type=FieldType.STRING,
+                description="i18n:fields.PositionSizingNode.fixed_amount_currency",
+                required=False,
+                expression_mode=ExpressionMode.BOTH,
+                category=FieldCategory.PARAMETERS,
+                visible_when={"method": "fixed_amount"},
+            ),
+            "fixed_amount_fx_rate": FieldSchema(
+                name="fixed_amount_fx_rate",
+                type=FieldType.NUMBER,
+                description="i18n:fields.PositionSizingNode.fixed_amount_fx_rate",
+                required=False,
+                expression_mode=ExpressionMode.BOTH,
+                category=FieldCategory.PARAMETERS,
+                visible_when={"method": "fixed_amount"},
+            ),
+            "fixed_amount_fx_rate_from": FieldSchema(
+                name="fixed_amount_fx_rate_from",
+                type=FieldType.ENUM,
+                description="i18n:fields.PositionSizingNode.fixed_amount_fx_rate_from",
+                enum_values=["fixed", "broker"],
+                enum_labels={
+                    "fixed": "i18n:enum.PositionSizingNode.fixed_amount_fx_rate_from.fixed",
+                    "broker": "i18n:enum.PositionSizingNode.fixed_amount_fx_rate_from.broker",
+                },
+                default="fixed",
+                required=False,
+                expression_mode=ExpressionMode.FIXED_ONLY,
+                category=FieldCategory.PARAMETERS,
+                visible_when={"method": "fixed_amount"},
+            ),
             "fixed_quantity": FieldSchema(
                 name="fixed_quantity",
                 type=FieldType.INTEGER,
@@ -421,8 +441,6 @@ class PositionSizingNode(BaseNode):
                 category=FieldCategory.PARAMETERS,
                 visible_when={"method": "fixed_quantity"},
             ),
-            # === SETTINGS: 부가 설정 ===
-            # kelly 방식에서만 사용
             "kelly_fraction": FieldSchema(
                 name="kelly_fraction",
                 type=FieldType.NUMBER,
@@ -434,7 +452,6 @@ class PositionSizingNode(BaseNode):
                 category=FieldCategory.SETTINGS,
                 visible_when={"method": "kelly"},
             ),
-            # atr_based 방식에서만 사용
             "atr_risk_percent": FieldSchema(
                 name="atr_risk_percent",
                 type=FieldType.NUMBER,

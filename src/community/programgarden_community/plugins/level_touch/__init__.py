@@ -1,16 +1,3 @@
-"""
-Level Touch (레벨 터치/돌파) 플러그인
-
-S/R 레벨에 대한 터치/돌파/역할전환을 판별하고, 이력을 risk_tracker state로 추적합니다.
-
-- SupportResistanceLevels와 연계: 자동 감지된 레벨을 입력으로 받거나 수동 설정 가능
-- 3가지 모드: first_touch (첫 터치), role_reversal (역할 전환), cluster_bounce (클러스터 반등)
-- risk_tracker state로 레벨별 터치/돌파/전환 이력 누적 관리
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {levels, touch_tolerance, breakout_threshold, confirm_bars, mode}
-"""
 
 import json
 from typing import List, Dict, Any, Optional, Set
@@ -18,7 +5,6 @@ from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
 
 
-# risk_features 선언 (레벨 터치/돌파 이력 추적)
 risk_features: Set[str] = {"state"}
 
 LEVEL_TOUCH_SCHEMA = PluginSchema(
@@ -92,18 +78,9 @@ LEVEL_TOUCH_SCHEMA = PluginSchema(
 
 
 def _parse_levels(levels_input: Any) -> List[Dict[str, Any]]:
-    """
-    levels 입력을 파싱하여 표준 형식으로 변환
-
-    지원 형식:
-    - JSON 문자열: '[{"price": 150, "type": "support"}, ...]'
-    - dict 리스트: [{"price": 150, "type": "support"}, ...]
-    - SupportResistanceLevels symbol_results 연결: [{"clusters": [...], ...}]
-    """
     if not levels_input:
         return []
 
-    # 문자열이면 JSON 파싱
     if isinstance(levels_input, str):
         try:
             levels_input = json.loads(levels_input)
@@ -118,7 +95,6 @@ def _parse_levels(levels_input: Any) -> List[Dict[str, Any]]:
         if not isinstance(item, dict):
             continue
 
-        # SupportResistanceLevels symbol_results 형식: clusters 배열 포함
         if "clusters" in item and isinstance(item["clusters"], list):
             for cluster in item["clusters"]:
                 if isinstance(cluster, dict) and "price" in cluster:
@@ -127,7 +103,6 @@ def _parse_levels(levels_input: Any) -> List[Dict[str, Any]]:
                         "type": cluster.get("type", "support"),
                         "touch_count": cluster.get("touch_count", 1),
                     })
-        # 직접 레벨 형식: {price, type}
         elif "price" in item:
             try:
                 parsed.append({
@@ -146,7 +121,6 @@ def _load_level_state(
     symbol: str,
     level_price: float,
 ) -> Dict[str, Any]:
-    """risk_tracker에서 레벨 상태 로드"""
     default_state = {
         "touch_count": 0,
         "broken": False,
@@ -176,7 +150,6 @@ def _save_level_state(
     level_price: float,
     state: Dict[str, Any],
 ) -> None:
-    """risk_tracker에 레벨 상태 저장"""
     has_tracker = context and hasattr(context, "risk_tracker") and context.risk_tracker
     if not has_tracker:
         return
@@ -193,7 +166,6 @@ def detect_touch(
     level_price: float,
     tolerance: float = 0.01,
 ) -> bool:
-    """현재가가 레벨 tolerance 내에 있는지 판별"""
     if level_price <= 0:
         return False
     distance = abs(current_price - level_price) / level_price
@@ -207,25 +179,17 @@ def detect_breakout(
     threshold: float = 0.015,
     confirm_bars: int = 2,
 ) -> bool:
-    """
-    돌파 판별: 종가가 레벨을 관통 + confirm_bars 봉 유지
-
-    - support 돌파: 종가가 레벨 아래로 threshold 이상 돌파
-    - resistance 돌파: 종가가 레벨 위로 threshold 이상 돌파
-    """
     if len(closes) < confirm_bars or level_price <= 0:
         return False
 
     recent = closes[-confirm_bars:]
 
     if level_type == "support":
-        # 지지선 하향 돌파: 모든 확인 봉이 레벨 아래 threshold 이상
         return all(
             (level_price - c) / level_price >= threshold
             for c in recent
         )
     elif level_type == "resistance":
-        # 저항선 상향 돌파: 모든 확인 봉이 레벨 위 threshold 이상
         return all(
             (c - level_price) / level_price >= threshold
             for c in recent
@@ -240,12 +204,6 @@ def detect_role_reversal(
     original_type: str,
     tolerance: float = 0.01,
 ) -> bool:
-    """
-    역할 전환 판별: 돌파된 레벨이 반대 역할로 작동
-
-    - 저항선 상향 돌파 후 → 가격이 레벨 위에서 레벨로 되돌림 (지지로 전환)
-    - 지지선 하향 돌파 후 → 가격이 레벨 아래에서 레벨로 되돌림 (저항으로 전환)
-    """
     if level_price <= 0:
         return False
 
@@ -254,10 +212,8 @@ def detect_role_reversal(
         return False
 
     if original_type == "resistance":
-        # 저항 돌파 후 지지로 전환: 가격이 레벨 위(또는 근접)
         return current_price >= level_price * (1 - tolerance)
     elif original_type == "support":
-        # 지지 돌파 후 저항으로 전환: 가격이 레벨 아래(또는 근접)
         return current_price <= level_price * (1 + tolerance)
 
     return False
@@ -271,9 +227,6 @@ async def level_touch_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """
-    Level Touch 조건 평가
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -290,7 +243,6 @@ async def level_touch_condition(
     confirm_bars = fields.get("confirm_bars", 2)
     mode = fields.get("mode", "first_touch")
 
-    # 레벨 파싱
     parsed_levels = _parse_levels(levels_raw)
 
     if not data or not isinstance(data, list):
@@ -313,7 +265,6 @@ async def level_touch_condition(
             "analysis": {"error": "No valid levels provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -330,7 +281,6 @@ async def level_touch_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -373,7 +323,6 @@ async def level_touch_condition(
 
         rows_sorted = sorted(rows, key=lambda x: x.get(date_field, ""))
 
-        # 종가 리스트 추출
         closes = []
         for row in rows_sorted:
             try:
@@ -396,7 +345,6 @@ async def level_touch_condition(
         current_price = closes[-1]
         current_date = rows_sorted[-1].get(date_field, "")
 
-        # 각 레벨별 이벤트 평가
         level_events = []
         sym_signal = None
 
@@ -408,20 +356,16 @@ async def level_touch_condition(
             if level_price <= 0:
                 continue
 
-            # state 로드
             state = _load_level_state(context, symbol, level_price)
             if state["original_type"] is None:
                 state["original_type"] = level_type
 
-            # 터치 판별
             is_touching = detect_touch(current_price, level_price, touch_tolerance)
 
-            # 돌파 판별
             is_broken = detect_breakout(
                 closes, level_price, level_type, breakout_threshold, confirm_bars
             )
 
-            # 상태 업데이트
             event = {
                 "level_price": level_price,
                 "level_type": level_type,
@@ -440,7 +384,6 @@ async def level_touch_condition(
             if is_broken and not state["broken"]:
                 state["broken"] = True
 
-            # 역할 전환 감지
             if state["broken"] and is_touching:
                 is_reversed = detect_role_reversal(
                     current_price, level_price, state["original_type"], touch_tolerance
@@ -449,9 +392,7 @@ async def level_touch_condition(
                     state["reversed"] = True
                     event["reversed"] = True
 
-            # 모드별 신호 생성
             if mode == "first_touch":
-                # 첫 재접촉: 터치 횟수가 1일 때 (state 업데이트 후)
                 if is_touching and state["touch_count"] == 1:
                     if level_type == "support":
                         event["signal"] = "buy"
@@ -459,17 +400,13 @@ async def level_touch_condition(
                         event["signal"] = "sell"
 
             elif mode == "role_reversal":
-                # 돌파 후 역할 전환 확인
                 if state["broken"] and state["reversed"] and is_touching:
                     if state["original_type"] == "resistance":
-                        # 저항 돌파 후 지지로 전환 → 매수
                         event["signal"] = "buy"
                     elif state["original_type"] == "support":
-                        # 지지 돌파 후 저항으로 전환 → 매도
                         event["signal"] = "sell"
 
             elif mode == "cluster_bounce":
-                # 클러스터(강한 레벨)에서의 반등
                 if is_touching and cluster_strength >= 2:
                     if level_type == "support":
                         event["signal"] = "buy"
@@ -478,16 +415,13 @@ async def level_touch_condition(
 
             event["touch_count"] = state["touch_count"]
 
-            # state 저장
             _save_level_state(context, symbol, level_price, state)
 
             level_events.append(event)
 
-            # 가장 강한 신호 선택 (첫 번째 유효 신호)
             if event["signal"] and not sym_signal:
                 sym_signal = event["signal"]
 
-        # symbol_results 구성
         symbol_results.append({
             "symbol": symbol,
             "exchange": exchange,
@@ -497,7 +431,6 @@ async def level_touch_condition(
             "signal": sym_signal,
         })
 
-        # time_series 생성
         time_series = []
         for i, row in enumerate(rows_sorted):
             entry = {
@@ -510,7 +443,6 @@ async def level_touch_condition(
                 "signal": None,
                 "side": "long",
             }
-            # 마지막 봉에 신호 표시
             if i == len(rows_sorted) - 1 and sym_signal:
                 entry["signal"] = sym_signal
             time_series.append(entry)
@@ -521,7 +453,6 @@ async def level_touch_condition(
             "time_series": time_series,
         })
 
-        # 조건 평가
         if sym_signal:
             passed.append(sym_dict)
         else:

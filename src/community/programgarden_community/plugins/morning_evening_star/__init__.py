@@ -1,14 +1,3 @@
-"""
-MorningEveningStar (샛별/석별형) 플러그인
-
-3봉 반전 패턴. 샛별(하락→소형봉→상승), 석별(상승→소형봉→하락).
-- morning_star: 하락 후 반전 상승 (매수)
-- evening_star: 상승 후 반전 하락 (매도)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, open, high, low, close, ...}, ...]
-- fields: {pattern, star_body_max, confirmation_ratio}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -73,27 +62,22 @@ def detect_morning_star(
     star_body_max: float = 0.3,
     confirmation_ratio: float = 0.5,
 ) -> Dict[str, Any]:
-    """샛별: 대음봉 + 소형봉 + 대양봉"""
     if len(candles) < 3:
         return {"detected": False, "confidence": 0, "details": "Insufficient candles"}
 
     c1, c2, c3 = candles[-3], candles[-2], candles[-1]
 
-    # 1번째: 음봉
     if c1["close"] >= c1["open"]:
         return {"detected": False, "confidence": 0, "details": "1st candle not bearish"}
 
-    # 3번째: 양봉
     if c3["close"] <= c3["open"]:
         return {"detected": False, "confidence": 0, "details": "3rd candle not bullish"}
 
-    # 2번째: 소형봉
     c2_range = c2["high"] - c2["low"]
     c2_body = abs(c2["close"] - c2["open"])
     if c2_range > 0 and c2_body / c2_range > star_body_max:
         return {"detected": False, "confidence": 0, "details": f"Star body ratio {c2_body/c2_range:.2f} > {star_body_max}"}
 
-    # 3번째가 1번째 몸통의 confirmation_ratio 이상 회복
     c1_body = abs(c1["close"] - c1["open"])
     c3_recovery = c3["close"] - c3["open"]
     if c1_body > 0 and c3_recovery / c1_body < confirmation_ratio:
@@ -117,7 +101,6 @@ def detect_evening_star(
     star_body_max: float = 0.3,
     confirmation_ratio: float = 0.5,
 ) -> Dict[str, Any]:
-    """석별: 대양봉 + 소형봉 + 대음봉"""
     if len(candles) < 3:
         return {"detected": False, "confidence": 0, "details": "Insufficient candles"}
 
@@ -157,7 +140,6 @@ async def morning_evening_star_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """MorningEveningStar 조건 평가"""
     mapping = field_mapping or {}
     open_field = mapping.get("open_field", "open")
     high_field = mapping.get("high_field", "high")

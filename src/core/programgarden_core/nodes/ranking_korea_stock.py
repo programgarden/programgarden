@@ -1,9 +1,3 @@
-"""
-ProgramGarden Core - Korea Stock Ranking Node
-
-국내주식 순위 조회:
-- KoreaStockRankingNode: 등락률·거래량·거래대금·시가총액 상위 종목 (LS t1441 / t1452 / t1463 / t1444)
-"""
 
 from typing import Any, ClassVar, Dict, List, Literal, Optional, TYPE_CHECKING
 
@@ -29,15 +23,10 @@ KOREA_RANKING_MARKETS = ["all", "KOSPI", "KOSDAQ"]
 RANKING_LIMIT_MIN = 1
 RANKING_LIMIT_MAX = 100
 
-# The programgarden engine runs both ranking nodes with its own executor from this
-# version. An older engine paired with this core falls back to its generic executor,
-# which calls the node's ``execute``; without the method below it would report the
-# node as executed with no rankings and no error.
 RANKING_MIN_ENGINE = "2.6.6"
 
 
 def ranking_engine_required(node_type: str) -> RuntimeError:
-    """Error raised when an engine without the ranking executor runs a ranking node."""
     return RuntimeError(
         f"{node_type} requires the programgarden engine {RANKING_MIN_ENGINE} or later; "
         "this engine has no ranking executor, so no ranking was read. "
@@ -108,7 +97,7 @@ class KoreaStockRankingNode(BaseNode):
         "Change and change percent are signed from the LS sign code; units are named (trading_value_unit, market_cap_unit) and never converted",
         "Pages with the LS cursor up to `limit` rows, at most 5 requests per run, at the SDK rate limit of each TR",
         "Read-only and real-account only — KoreaStock has no paper trading; no order is ever placed",
-        "Deep validation and dry runs return 3 synthetic rows with the same shape and make no broker call",
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -188,12 +177,7 @@ class KoreaStockRankingNode(BaseNode):
             "A connected KoreaStockBrokerNode supplies the real-account connection automatically."
         ),
         "output_consumption": (
-            "`rankings` rows: rank, symbol (6 digits), exchange (KRX), market (KOSPI/KOSDAQ or null for all), name, price, "
-            "open/high/low (t1441 only, else null), sign (raw code), change and change_pct (signed), volume, "
-            "trading_value + trading_value_unit, market_cap + market_cap_unit, product (korea_stock), source_tr. "
-            "`symbols` items: {exchange, market, symbol, name, product} — the KoreaStock symbol-list shape. "
-            "`count`: number of rows. An empty successful result is valid (rankings=[], count=0). "
-            "Deep validation and dry runs emit 3 synthetic rows (005930, 000660, 035420) with this exact shape and no broker call."
+            "`rankings` rows: rank, symbol (6 digits), exchange (KRX), market (KOSPI/KOSDAQ or null for all), name, price, open/high/low (t1441 only, else null), sign (raw code), change and change_pct (signed), volume, trading_value + trading_value_unit, market_cap + market_cap_unit, product (korea_stock), source_tr. `symbols` items: {exchange, market, symbol, name, product} — the KoreaStock symbol-list shape; with market=all the items have no market key (LS does not say which market each row is on), so bind `symbols` straight to a data node's symbols. `count`: number of rows. An empty successful result is valid (rankings=[], count=0)."
         ),
         "common_combinations": [
             "KoreaStockRankingNode.rankings → CodeNode (decision) → KoreaStockNewOrderNode",
@@ -269,9 +253,4 @@ class KoreaStockRankingNode(BaseNode):
         }
 
     async def execute(self, context: Any) -> Dict[str, Any]:
-        """Fail closed on an engine without the ranking executor.
-
-        programgarden 2.6.6+ executes this node with its ranking
-        executor and never calls this method (see ``RANKING_MIN_ENGINE``).
-        """
         raise ranking_engine_required(self.type)

@@ -62,7 +62,6 @@ latter runtime shape.
 price_type accepts limit, market, LOO, LOC, MOO and MOC. A numeric quote or
 `{{ item.price }}` belongs in `order.price`, never in price_type. Use the
 selected product's registered schema for its order modes and actual tick rules.
-Do not infer broker acceptance or fills from a simulated result.
 
 ## Closing held positions
 
@@ -107,9 +106,8 @@ extract uses item.symbol/item.exchange and row.date/row.close. A wrapper itself
 has no date or close. MovingAverageCross's passed_symbols reflects the current
 short/long-average state; a crossing event is a different strategy.
 
-Static validation rejects invalid fixed price/order types. A dry_run is a
-simulation, not full payload validation.
+Static validation rejects invalid fixed price/order types.
 
 These checks cannot prove a broker will accept or fill an order. Keep the
-customer's graph unchanged during diagnosis unless they authorize a strategy
+workflow unchanged during diagnosis unless they authorize a strategy
 edit. Use `count()` for node-output proxy counts; bare `.count` is a method.

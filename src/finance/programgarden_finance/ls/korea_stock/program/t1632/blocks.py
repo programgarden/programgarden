@@ -1,33 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1632 (Korea Stock Program Trading Time-Bucketed Trend).
-
-t1632 returns time-bucketed KP200 index, BASIS, and program-trading flow
-(total / arbitrage / non-arbitrage buy, sell, and net-buy) for the
-KOSPI exchange (``gubun='0'``) or KOSDAQ market (``gubun='1'``).
-
-Key design notes:
-
-- ``T1632Response.cont_block`` — continuation marker only (date + time + idx
-  + ex_gubun). Carries no market data of its own. Use ``cont_block.date``
-  and ``cont_block.time`` in the next request's ``date`` / ``time`` fields
-  when ``tr_cont='Y'``.
-- ``T1632Response.block`` — Object Array of time-bucketed rows. The LS
-  public spec documents only the per-row field schema. The meaning of an
-  individual row, the ordering of the array, and any server-side arithmetic
-  identity between fields (e.g., between ``tot1`` / ``tot2`` / ``tot3``)
-  are not documented by LS — consume the array as reported.
-- ``gubun`` encoding: ``'0'`` = KOSPI exchange (거래소), ``'1'`` = KOSDAQ.
-  **This differs from t1631** which uses ``'1'`` for 거래소 and ``'2'`` for
-  KOSDAQ. Do not copy-paste t1631 inputs verbatim into this TR.
-- ``gubun2`` / ``gubun3``: The LS spec documents only a single valid value
-  (``'1'``) for each. They are modelled as ``Literal["1"]`` with
-  ``default='1'`` to reject invalid inputs early.
-- Inferred formulas, units, or row ordering that are not in the LS public
-  spec are intentionally omitted — consume every value as reported by LS.
-
-Field descriptions follow LS official spec wording verbatim. Korean field
-labels (한글명) are appended in parentheses so AI chatbots can map between
-English descriptions and Korean LS documentation.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -38,28 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1632RequestHeader(BlockRequestHeader):
-    """t1632 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1632ResponseHeader(BlockResponseHeader):
-    """t1632 response header. Carries continuation flags (``tr_cont`` / ``tr_cont_key``)."""
     pass
 
 
 class T1632InBlock(BaseModel):
-    """t1632InBlock — input block for time-bucketed program-trading trend query.
-
-    Selects the market (``gubun``: 거래소 vs KOSDAQ), the amount/quantity
-    mode (``gubun1``), fixed classification fields (``gubun2`` / ``gubun3``),
-    the continuation date/time cursor (``date`` / ``time``), and the exchange
-    filter (``exchgubun``).
-
-    WARNING: ``gubun`` encoding is **inverted relative to t1631**.
-    t1632 uses ``'0'`` for KOSPI (거래소) and ``'1'`` for KOSDAQ.
-    t1631 uses ``'1'`` for 거래소 and ``'2'`` for KOSDAQ.
-    Do not copy-paste t1631 InBlock inputs into this TR.
-    """
 
     gubun: Literal["0", "1"] = Field(
         ...,
@@ -136,7 +92,6 @@ class T1632InBlock(BaseModel):
 
 
 class T1632Request(BaseModel):
-    """t1632 full request envelope (header + body + setup options)."""
 
     header: T1632RequestHeader = T1632RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -153,21 +108,9 @@ class T1632Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t1632",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T1632OutBlock(BaseModel):
-    """t1632OutBlock — continuation marker for tr_cont paging.
-
-    Unlike ``T1631OutBlock`` (which carries market-wide order aggregates),
-    this block is a **pagination cursor only**. Pass ``date`` and ``time``
-    into the next request's ``T1632InBlock.date`` / ``T1632InBlock.time``
-    fields when ``tr_cont='Y'``.
-
-    ``ex_gubun`` is declared Required in the LS spec but absent from the
-    LS official example response payload — modelled with ``default=""`` so
-    that the example payload validates without error.
-    """
 
     date: str = Field(
         default="",
@@ -211,15 +154,6 @@ class T1632OutBlock(BaseModel):
 
 
 class T1632OutBlock1(BaseModel):
-    """t1632OutBlock1 — time-bucketed program-trading trend rows.
-
-    Object Array. The LS public spec documents only the per-row field
-    schema. The meaning of an individual row, the ordering of the array,
-    and any server-side arithmetic identity between fields (e.g., between
-    ``tot1`` / ``tot2`` / ``tot3``, or between ``cha1`` / ``cha2`` /
-    ``cha3``, or between ``bcha1`` / ``bcha2`` / ``bcha3``) are not
-    documented by LS — consume the array as reported.
-    """
 
     time: str = Field(
         default="",
@@ -340,7 +274,6 @@ class T1632OutBlock1(BaseModel):
 
 
 class T1632Response(BaseModel):
-    """t1632 full API response envelope."""
 
     header: Optional[T1632ResponseHeader] = None
     cont_block: Optional[T1632OutBlock] = Field(

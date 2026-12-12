@@ -1,4 +1,3 @@
-"""Distinguish complete futures reads from defaults, errors and partial pages."""
 
 import math
 
@@ -11,17 +10,6 @@ _NO_DATA_TRS = {"CIDBQ01500", "CIDBQ02400"}
 
 
 def require_complete_rows(response, request, tr, *, paper_trading=False):
-    """Validate the observed terminal envelope and return its detail rows.
-
-    00707 is accepted only for an explicitly empty, matching terminal response
-    for the two position/pending TRs observed on the paper server. It is not a
-    generic success code. Continuation pages remain unavailable in this reader.
-
-    For a paper client only, 02679 with one of the exact paper empty-result
-    messages (the startup gate's set for these two TRs) and explicitly empty
-    rows is the same complete empty result on those two TRs. Live clients and
-    other TRs still reject it.
-    """
     if response.status_code != 200 or response.error_msg:
         raise ValueError(f"{tr} did not return a complete terminal response")
     code = response.rsp_cd

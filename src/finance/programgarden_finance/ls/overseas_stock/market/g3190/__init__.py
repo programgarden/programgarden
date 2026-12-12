@@ -1,13 +1,3 @@
-"""
-LS증권 OpenAPI의 g3190 TR을 통한 해외주식 종목 정보 조회 모듈
-
-이 모듈은 LS증권의 OpenAPI를 사용하여 해외주식의 종목 정보를 조회하는 기능을 제공합니다.
-
-주요 기능:
-- 해외주식 상장 종목들의 정보 조회
-- 지정된 조건의 종목 데이터 조회
-- 실시간 종목 정보 등의 데이터 제공
-"""
 
 from typing import Callable, Optional, Dict, Any
 

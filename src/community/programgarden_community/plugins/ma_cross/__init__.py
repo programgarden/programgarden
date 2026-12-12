@@ -1,16 +1,15 @@
-"""
-MovingAverageCross (이동평균선 크로스) 플러그인
 
-입력 형식 (ConditionNode와 통일):
-- data: 평탄화된 배열 [{date, close, symbol, exchange, ...}, ...]
-- fields: {short_period, long_period, cross_type}
-- field_mapping: {close_field, date_field, symbol_field, exchange_field}
-- symbols: [{exchange, symbol}, ...]
-"""
-
+import math
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, ema, trigger_field_schema, trigger_locale_ko
+
+
+MA_TYPE_SMA = "sma"
+MA_TYPE_EMA = "ema"
+MA_TYPE_WMA = "wma"
+MA_TYPES = (MA_TYPE_SMA, MA_TYPE_EMA, MA_TYPE_WMA)
 
 
 MA_CROSS_SCHEMA = PluginSchema(
@@ -18,15 +17,31 @@ MA_CROSS_SCHEMA = PluginSchema(
     name="Moving Average Cross",
     category=PluginCategory.TECHNICAL,
     version="3.0.0",
-    description="Golden Cross (bullish) when short MA crosses above long MA, Dead Cross (bearish) when crossing below.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    description=(
+        "Golden Cross (bullish) when short MA crosses above long MA, Dead Cross (bearish) when crossing below. "
+        "ma_type picks the moving average used for both lines: sma (default), ema or wma."
+    ),
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "short_period": {"type": "int", "default": 5, "title": "Short MA Period"},
         "long_period": {"type": "int", "default": 20, "title": "Long MA Period"},
+        "ma_type": {
+            "type": "string",
+            "default": MA_TYPE_SMA,
+            "enum": list(MA_TYPES),
+            "title": "Moving Average Type",
+            "description": (
+                "Moving average used for BOTH the short and the long line. "
+                "sma: simple average (default, unchanged behaviour). "
+                "ema: exponential average, starting from the SMA of the first period closes, "
+                "then smoothed with k = 2/(period+1). "
+                "wma: linearly weighted average (newest close weight = period, oldest = 1)."
+            ),
+        },
         "cross_type": {"type": "string", "default": "golden", "enum": ["golden", "dead"], "title": "Cross Type"},
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
-    # items { from, extract } 필수 필드 (v3.0.0+)
     required_fields=["symbol", "exchange", "date", "close"],
     optional_fields=[],
     tags=["trend", "moving_average", "crossover"],
@@ -41,7 +56,12 @@ MA_CROSS_SCHEMA = PluginSchema(
             "description": "단기 이동평균이 장기 이동평균을 위로 돌파하면 골든크로스(상승 신호), 아래로 돌파하면 데드크로스(하락 신호)로 해석합니다.",
             "fields.short_period": "단기 MA 기간",
             "fields.long_period": "장기 MA 기간",
+            "fields.ma_type": (
+                "이동평균 종류 — 단기·장기 선에 같은 종류를 씁니다. sma: 단순 이동평균(기본값). "
+                "ema: 지수 이동평균(최근 종가에 더 큰 비중). wma: 가중 이동평균(최근 종가일수록 큰 가중치)."
+            ),
             "fields.cross_type": "크로스 유형",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -57,6 +77,38 @@ def calculate_sma_series(prices: List[float], period: int) -> List[float]:
     if len(prices) < period:
         return []
     return [sum(prices[i - period + 1:i + 1]) / period for i in range(period - 1, len(prices))]
+
+
+def calculate_ema_series(prices: List[float], period: int) -> List[float]:
+    if len(prices) < period:
+        return []
+    seed = sum(prices[:period]) / period
+    return ema([seed] + list(prices[period:]), period)
+
+
+def calculate_wma_series(prices: List[float], period: int) -> List[float]:
+    if len(prices) < period:
+        return []
+    denom = period * (period + 1) / 2
+    weights = range(1, period + 1)
+    return [
+        sum(w * p for w, p in zip(weights, prices[i - period + 1:i + 1])) / denom
+        for i in range(period - 1, len(prices))
+    ]
+
+
+_MA_SERIES_FUNCS = {
+    MA_TYPE_SMA: calculate_sma_series,
+    MA_TYPE_EMA: calculate_ema_series,
+    MA_TYPE_WMA: calculate_wma_series,
+}
+
+
+def _normalize_ma_type(value: Any) -> str:
+    if value is None:
+        return MA_TYPE_SMA
+    text = str(value).strip().lower()
+    return text or MA_TYPE_SMA
 
 
 def detect_crossover(short_ma: List[float], long_ma: List[float], cross_type: str = "golden") -> List[int]:
@@ -91,6 +143,9 @@ async def ma_cross_condition(
     short_period = fields.get("short_period", 5)
     long_period = fields.get("long_period", 20)
     cross_type = fields.get("cross_type", "golden")
+    trigger = fields.get("trigger", "state")
+    ma_type = _normalize_ma_type(fields.get("ma_type"))
+    ma_series = _MA_SERIES_FUNCS.get(ma_type)
     
     if not data:
         return {"passed_symbols": [], "failed_symbols": symbols or [], "symbol_results": [], "values": [], "result": False}
@@ -118,47 +173,57 @@ async def ma_cross_condition(
         symbol_data = sorted(grouped_data.get(symbol, []), key=lambda x: x.get(date_field, ""))
         prices = [float(row.get(close_field, 0)) for row in symbol_data if row.get(close_field)]
         
+        if ma_series is None:
+            failed.append(sym_dict)
+            symbol_results.append({"symbol": symbol, "exchange": exchange, "error": "invalid_ma_type"})
+            continue
+
+        if ma_type != MA_TYPE_SMA and not all(math.isfinite(p) for p in prices):
+            failed.append(sym_dict)
+            symbol_results.append({"symbol": symbol, "exchange": exchange, "error": "non_finite_close"})
+            continue
+
         if len(prices) < long_period + 1:
             failed.append(sym_dict)
             symbol_results.append({"symbol": symbol, "exchange": exchange, "error": "insufficient_data"})
             continue
         
-        short_ma_series = calculate_sma_series(prices, short_period)
-        long_ma_series = calculate_sma_series(prices, long_period)
+        short_ma_series = ma_series(prices, short_period)
+        long_ma_series = ma_series(prices, long_period)
         current_short_ma = short_ma_series[-1] if short_ma_series else 0
         current_long_ma = long_ma_series[-1] if long_ma_series else 0
         
         is_bullish = current_short_ma > current_long_ma
+        bull_prev = None
+        if len(short_ma_series) >= 2 and len(long_ma_series) >= 2:
+            bull_prev = short_ma_series[-2] > long_ma_series[-2]
         symbol_results.append({
             "symbol": symbol, "exchange": exchange,
             "short_ma": round(current_short_ma, 4), "long_ma": round(current_long_ma, 4),
             "status": "bullish" if is_bullish else "bearish",
         })
         
-        # time_series 생성 (signal, side 포함)
+        price_rows = [row for row in symbol_data if row.get(close_field)]
+        n_prices = len(prices)
+        short_off = n_prices - len(short_ma_series)
+        long_off = n_prices - len(long_ma_series)
         time_series = []
-        ma_start_idx = long_period - 1
-        for i in range(ma_start_idx, len(symbol_data)):
-            row = symbol_data[i]
-            short_idx = i - (long_period - short_period)
-            short_ma = short_ma_series[short_idx] if 0 <= short_idx < len(short_ma_series) else 0
-            long_ma = long_ma_series[i - ma_start_idx] if i - ma_start_idx < len(long_ma_series) else 0
-            
-            # signal, side 결정 (크로스 감지)
+        prev_pair = None
+        for i in range(max(short_off, long_off, 0), n_prices):
+            row = price_rows[i]
+            short_ma = short_ma_series[i - short_off]
+            long_ma = long_ma_series[i - long_off]
+
             signal = None
             side = "long"
-            if i > ma_start_idx:
-                prev_short = short_ma_series[short_idx - 1] if 0 <= short_idx - 1 < len(short_ma_series) else 0
-                prev_long = long_ma_series[i - ma_start_idx - 1] if i - ma_start_idx - 1 < len(long_ma_series) else 0
-                # 골든 크로스: 단기가 장기를 상향 돌파
+            if prev_pair is not None:
+                prev_short, prev_long = prev_pair
                 if prev_short <= prev_long and short_ma > long_ma:
                     signal = "buy"
-                    side = "long"
-                # 데드 크로스: 단기가 장기를 하향 돌파
                 elif prev_short >= prev_long and short_ma < long_ma:
                     signal = "sell"
-                    side = "long"
-            
+            prev_pair = (short_ma, long_ma)
+
             time_series.append({
                 "date": row.get(date_field, ""),
                 "close": row.get(close_field),
@@ -170,17 +235,40 @@ async def ma_cross_condition(
         
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
         
-        if (cross_type == "golden" and is_bullish) or (cross_type == "dead" and not is_bullish):
+        if cross_type == "golden":
+            state_now = is_bullish
+            state_prev = bull_prev
+        elif cross_type == "dead":
+            state_now = not is_bullish
+            state_prev = (not bull_prev) if bull_prev is not None else None
+        else:
+            state_now = False
+            state_prev = False
+
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)
     
+    analysis = {"indicator": "MovingAverageCross", "short_period": short_period, "long_period": long_period, "cross_type": cross_type}
+    if ma_type != MA_TYPE_SMA:
+        analysis["ma_type"] = ma_type
+
     return {
         "passed_symbols": passed, "failed_symbols": failed,
         "symbol_results": symbol_results, "values": values,
         "result": len(passed) > 0,
-        "analysis": {"indicator": "MovingAverageCross", "short_period": short_period, "long_period": long_period, "cross_type": cross_type},
+        "analysis": analysis,
     }
 
 
-__all__ = ["ma_cross_condition", "calculate_sma", "calculate_sma_series", "detect_crossover", "MA_CROSS_SCHEMA"]
+__all__ = [
+    "ma_cross_condition",
+    "calculate_sma",
+    "calculate_sma_series",
+    "calculate_ema_series",
+    "calculate_wma_series",
+    "detect_crossover",
+    "MA_TYPES",
+    "MA_CROSS_SCHEMA",
+]

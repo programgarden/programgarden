@@ -1,13 +1,3 @@
-"""
-ProgramGarden Core - Futures Historical Data Node
-
-해외선물 과거 데이터 조회:
-- OverseasFuturesHistoricalDataNode: 해외선물 과거 OHLCV 데이터 조회 (CME, EUREX, SGX, HKEX)
-
-Item-based execution:
-- Input: 단일 symbol (SplitNode에서 분리된 아이템)
-- Output: 단일 value (해당 종목의 과거 OHLCV 데이터)
-"""
 
 from typing import Any, Optional, List, Literal, Dict, ClassVar, TYPE_CHECKING
 from pydantic import Field, field_validator
@@ -46,13 +36,10 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.FUTURES
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 단일 종목 (Item-based execution)
     symbol: Optional[Dict[str, str]] = Field(
         default=None,
         description="Single symbol entry with exchange and symbol code",
     )
-    # symbols (복수) — executor 폴백 입력(config.get("symbols"), 단수 symbol/입력 부재 시).
-    # 선언 누락 + executor 미소비로 리터럴 목록 예제가 빈 ohlcv 로 조용히 죽던 이원화 정리.
     symbols: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="Symbol list [{exchange, symbol}] — manual literal list; symbol (single) and upstream input take precedence",
@@ -65,9 +52,21 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
         default="{{ date.today(format='yyyymmdd') }}",
         description="Requested end date (YYYYMMDD or expression); not sent for minute periods.",
     )
-    interval: Literal["30s", "1m", "5m", "15m", "30m", "1d", "1w", "1M"] = Field(
+    bar_unit: Optional[str] = Field(
+        default=None,
+        description="Bar kind: second (30-second only), minute, day, week, month. Takes precedence over the legacy `interval`.",
+    )
+    bar_size: Optional[int] = Field(
+        default=None,
+        description="Units per bar. second: 30 only. minute: 1..720 (LS o3103 makes the N-minute bar directly). day/week/month: 1.",
+    )
+    interval: Optional[str] = Field(
         default="1d",
-        description="Implemented chart periods: 30s, 1m, 5m, 15m, 30m, 1d, 1w, 1M; hourly and unknown periods are rejected.",
+        description="Deprecated legacy bar string (30s/1m/5m/15m/30m/1d/1w/1M); accepted for saved workflows and normalized to bar_unit/bar_size. Set bar_unit/bar_size in new workflows.",
+    )
+    max_pages: int = Field(
+        default=10,
+        description="Max LS continuation pages per symbol (TR TPS 1). o3103 minute history has no date input, so paging walks back until start_date or this cap; output coverage marks a bar truncated when the cap is hit. At most 20 (validation refuses more).",
     )
     adjust: Literal[False] = Field(
         default=False,
@@ -103,19 +102,21 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
     }
     _features: ClassVar[List[str]] = [
         "Returns time_series list of OHLCV candles: [{date, open, high, low, close, volume}, ...] ordered oldest-first",
-        "Supports implemented periods: 30s, 1m, 5m, 15m, 30m, 1d, 1w, 1M; legacy minute aliases are accepted; 1h and unknown periods are rejected",
-        "start_date / end_date accept YYYYMMDD strings or `{{ date.ago(N, format='yyyymmdd') }}` expressions",
+        "Set the bar with two fields: bar_unit (second / minute / day / week / month) and bar_size. second reads a 30-second bar (bar_size 30); minute reads LS o3103; day/week/month read LS o3108 with bar_size 1. Overseas futures have no year bar",
+        "bar_unit=minute accepts any bar_size 1..720: LS makes the N-minute bar directly (e.g. 2, 3, 45, 90, 240) with no client-side merging. Above ~720 LS collapses to one bar per session, so it is rejected",
+        "A minute bar's time is the exchange's local time (Chicago for CME) as LS labels it; sessions realign each trading day and the last bar of a session is shorter when the session length is not a whole multiple of bar_size. The time LS puts on a minute bar is the bar's END (a 60-minute bar stamped 10:00 covers 09:00-10:00), so the newest bar can still be forming — drop it before treating bars as closed",
+        "start_date / end_date accept YYYYMMDD strings or `{{ date.ago(N, format='yyyymmdd') }}` expressions. o3103 (minute) takes no dates, so continuation paging walks back until start_date or max_pages; o3108 (day/week/month) uses the date range",
         "adjust must remain false: exact-contract prices only, without rollover adjustment or month stitching",
-        "Minute history returns the available initial o3103 page (200 rows requested), not a complete requested range or a guaranteed latest-N set",
-        "Minute start/end dates are not sent to o3103; period echoes requested dates, not actual coverage. Bar finality, time zone, retention and sufficient lookback require separate evidence",
+        "The coverage port reports requested_start/served_first/served_last/pages/truncated/reason per symbol; truncated=true means max_pages was hit before start_date (raise max_pages, at most 20, to go further back)",
+        "The legacy single `interval` field (30s/1m/5m/15m/30m/1d/1w/1M) is still accepted on saved workflows and normalized to bar_unit/bar_size",
         "is_tool_enabled=True — AI Agent can fetch futures history for technical analysis autonomously",
         "Item-based execution: pair with SplitNode to fetch OHLCV for multiple contracts",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
+        
+        
+        
+        
         "The value port is one row object whose time_series lists bars of exactly {date, open, high, low, close, volume}; the values port is the array of such rows",
-        "This ohlcv_data is not the realtime shape: a *RealMarketDataNode records ohlcv_data as a symbol-keyed object of bar lists, although both are typed ohlcv_data",
+        "This ohlcv_data is not the realtime shape: a *RealMarketDataNode emits ohlcv_data as a symbol-keyed object of bar lists, although both are typed ohlcv_data",
         "A previous close is the close of the corresponding bar in time_series; a change cannot be computed from a single bar",
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
@@ -141,7 +142,7 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
                     {"id": "start", "type": "StartNode"},
                     {"id": "broker", "type": "OverseasFuturesBrokerNode", "credential_id": "broker_cred", "paper_trading": False},
                     {'id': 'split', 'type': 'SplitNode', 'array': [{'symbol': 'ESH26', 'exchange': 'CME'}]},
-                    {"id": "historical", "type": "OverseasFuturesHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(60, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "interval": "1d", "adjust": False},
+                    {"id": "historical", "type": "OverseasFuturesHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(60, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "bar_unit": "day", "bar_size": 1, "adjust": False},
                     {"id": "condition", "type": "ConditionNode", "plugin": "BollingerBands", "items": {"from": "{{ item.time_series }}", "extract": {"symbol": "{{ item.symbol }}", "exchange": "{{ item.exchange }}", "date": "{{ row.date }}", "close": "{{ row.close }}"}}, "fields": {"period": 20, "std": 2.0, "direction": "below_lower"}},
                 {'id': 'split_results', 'type': 'AggregateNode', 'mode': 'collect'}],
                 "edges": [
@@ -166,7 +167,7 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
         },
         {
             "title": "HKEX mini-futures intraday scan",
-            "description": "Request the available initial 30-minute page for HKEX mini-futures; verify completed bars and lookback before MACD.",
+            "description": "Fetch 30-minute bars for HKEX mini-futures (bar_unit=minute, bar_size=30 → LS o3103, continuation paging back to the requested start) and feed MACD.",
             "workflow_snippet": {
                 "id": "overseas_futures_historical_hkex_macd",
                 "name": "HKEX Intraday MACD",
@@ -174,7 +175,7 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
                     {"id": "start", "type": "StartNode"},
                     {"id": "broker", "type": "OverseasFuturesBrokerNode", "credential_id": "broker_cred", "paper_trading": False},
                     {'id': 'split', 'type': 'SplitNode', 'array': [{'symbol': 'MHIH26', 'exchange': 'HKEX'}]},
-                    {"id": "historical", "type": "OverseasFuturesHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(10, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "interval": "30m", "adjust": False},
+                    {"id": "historical", "type": "OverseasFuturesHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(10, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "bar_unit": "minute", "bar_size": 30, "adjust": False},
                     {"id": "condition", "type": "ConditionNode", "plugin": "MACD", "items": {"from": "{{ item.time_series }}", "extract": {"symbol": "{{ item.symbol }}", "exchange": "{{ item.exchange }}", "date": "{{ row.date }}", "close": "{{ row.close }}"}}, "fields": {"fast": 12, "slow": 26, "signal": 9, "direction": "bullish_cross"}},
                 {'id': 'split_results', 'type': 'AggregateNode', 'mode': 'collect'}],
                 "edges": [
@@ -195,7 +196,7 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
                     }
                 ],
             },
-            "expected_output": "Available 30-minute observations only; complete range, finality and sufficient lookback are not certified.",
+            "expected_output": "value.time_series of 30-minute bars paged back toward start_date; coverage reports truncated=true if max_pages was hit first. The newest bar may still be forming.",
         },
     ]
     _node_guide: ClassVar[Dict[str, Any]] = {
@@ -203,7 +204,8 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
             "The `symbol` field takes a single {exchange, symbol} dict — bind to `{{ nodes.split.item }}` for multi-contract iteration. "
             "Exchange values: CME, EUREX, SGX, HKEX. Symbol includes contract month code (e.g., ESH26). "
             "start_date / end_date: use `{{ date.ago(N, format='yyyymmdd') }}` for rolling lookback. "
-            "interval options: 30s, 1m, 5m, 15m, 30m, 1d, 1w, 1M. Minute queries return one available page, not a complete requested date range."
+            "Set bar_unit (second / minute / day / week / month) and bar_size: second=30, minute 1..720 (o3103), day/week/month with bar_size 1 (o3108). "
+            "o3103 minute history takes no dates — continuation paging walks back to start_date (capped by max_pages)."
         ),
         "output_consumption": (
             "The `value` port emits {symbol, exchange, time_series: [{date, open, high, low, close, volume}, ...]}. "
@@ -215,6 +217,8 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
             "OverseasFuturesHistoricalDataNode.value → LineChartNode (price history display)",
         ],
         "pitfalls": [
+            "Per-symbol loop (`symbol: {{ item }}` over an upstream list): after the loop `value` is a LIST, one entry per symbol — a later `nodes.<id>.value.time_series` reads nothing. In a step that runs per symbol read `{{ item.time_series }}`; for every symbol at once read `{{ nodes.<id>.value.flatten('time_series') }}` with `{{ row.symbol }}`",
+            "Several symbols in ONE run (a `symbols` list, no per-symbol loop upstream — e.g. `{{ nodes.account.held_symbols }}`): `value` holds one symbol only and is EMPTY with 2+ symbols. Bind `{{ nodes.<id>.values.flatten('time_series') }}` and read symbol/exchange per bar as `{{ row.symbol }}` / `{{ row.exchange }}` (works for 1..N symbols)",
             "`symbol: {{ item }}` / `{{ nodes.<split>.item }}` resolves only inside a per-symbol loop (auto-iterate over an upstream array, or a SplitNode branch). If the upstream array is empty for this run the node logs `No symbols to fetch` and returns an empty series — normal no-signal, not a defect. A `No symbols provided` WARNING means the symbol source is missing or the binding did not resolve",
             "Bind `.time_series` not `.value` to ConditionNode data — the value port wraps the list in a dict",
             "Use OverseasFuturesBrokerNode (not OverseasStockBrokerNode) upstream",
@@ -227,15 +231,22 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
     ]
     _outputs: List[OutputPort] = [
         OutputPort(name="value", type="ohlcv_data", description="i18n:ports.ohlcv_value", fields=HISTORICAL_VALUE_FIELDS),
+        OutputPort(name="values", type="array", description="Every fetched series [{symbol, exchange, time_series: [...]}, ...] — use it when one run fetches several symbols (value holds one symbol only): {{ nodes.<id>.values.flatten('time_series') }} with row.symbol / row.exchange"),
+        OutputPort(name="bar_unit", type="string", description="Resolved bar kind (second / minute / day / week / month)"),
+        OutputPort(name="bar_size", type="integer", description="Resolved number of units per bar"),
+        OutputPort(name="coverage", type="array", description="Per-symbol coverage [{symbol, exchange, requested_start, requested_end, served_first, served_last, pages, truncated, reason}] — honest continuation result when a requested range is only partly filled — truncated means we stopped early (max_pages / error / repeated cursor); no_earlier_data means LS simply has nothing before served_first (not an error)."),
     ]
 
-    _version: ClassVar[str] = "1.1.0"
-    _updated_at: ClassVar[str] = "2026-10-14"
-    _change_note: ClassVar[Optional[str]] = "Align minute aliases with one-page chart routing; reject unsupported periods and rollover adjustment."
+    _version: ClassVar[str] = "2.0.0"
+    _updated_at: ClassVar[str] = "2026-11-06"
+    _change_note: ClassVar[Optional[str]] = (
+        "Declares values (every series): with several symbols in one run, bind values.flatten('time_series') + row.symbol."
+    )
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
+        from programgarden_core.nodes import history_bars
         return {
             "symbol": FieldSchema(
                 name="symbol",
@@ -297,28 +308,46 @@ class OverseasFuturesHistoricalDataNode(BaseNode):
                 ui_component=UIComponent.CUSTOM_DATE_PICKER,
                 help_text="i18n:fields.OverseasFuturesHistoricalDataNode.end_date.help_text",
             ),
-            "interval": FieldSchema(
-                name="interval",
+            "bar_unit": FieldSchema(
+                name="bar_unit",
                 type=FieldType.ENUM,
-                display_name="i18n:fieldNames.OverseasFuturesHistoricalDataNode.interval",
-                description="i18n:fields.OverseasFuturesHistoricalDataNode.interval",
-                default="1d",
+                display_name="i18n:fieldNames.OverseasFuturesHistoricalDataNode.bar_unit",
+                description="i18n:fields.OverseasFuturesHistoricalDataNode.bar_unit",
+                default=history_bars.UNIT_DAY,
                 required=True,
-                enum_values=["30s", "1m", "5m", "15m", "30m", "1d", "1w", "1M"],
-                enum_labels={
-                    "30s": "i18n:enums.interval.30s",
-                    "1m": "i18n:enums.interval.1m",
-                    "5m": "i18n:enums.interval.5m",
-                    "15m": "i18n:enums.interval.15m",
-                    "30m": "i18n:enums.interval.30m",
-                    "1d": "i18n:enums.interval.1d",
-                    "1w": "i18n:enums.interval.1w",
-                    "1M": "i18n:enums.interval.1M"
-                },
+                enum_values=history_bars.unit_enum_values(history_bars.PRODUCT_FUTURES),
+                enum_labels=history_bars.unit_enum_labels(history_bars.PRODUCT_FUTURES),
                 category=FieldCategory.PARAMETERS,
                 expression_mode=ExpressionMode.FIXED_ONLY,
-                example="1d",
+                example=history_bars.UNIT_DAY,
                 expected_type="str",
+            ),
+            "bar_size": FieldSchema(
+                name="bar_size",
+                type=FieldType.INTEGER,
+                display_name="i18n:fieldNames.OverseasFuturesHistoricalDataNode.bar_size",
+                description="i18n:fields.OverseasFuturesHistoricalDataNode.bar_size",
+                default=1,
+                required=True,
+                min_value=1,
+                max_value=history_bars.MINUTE_SIZE_MAX[history_bars.PRODUCT_FUTURES],
+                category=FieldCategory.PARAMETERS,
+                expression_mode=ExpressionMode.FIXED_ONLY,
+                example=1,
+                expected_type="int",
+            ),
+            "max_pages": FieldSchema(
+                name="max_pages",
+                type=FieldType.INTEGER,
+                display_name="i18n:fieldNames.OverseasFuturesHistoricalDataNode.max_pages",
+                description="i18n:fields.OverseasFuturesHistoricalDataNode.max_pages",
+                default=10,
+                min_value=1,
+                max_value=20,
+                category=FieldCategory.SETTINGS,
+                expression_mode=ExpressionMode.FIXED_ONLY,
+                example=10,
+                expected_type="int",
             ),
             "adjust": FieldSchema(
                 name="adjust",

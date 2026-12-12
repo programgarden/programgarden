@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1475 (체결강도추이 / trade strength history).
-
-t1475 returns a per-time history of trade strength (체결강도) along with
-moving averages over 5 / 20 / 60 days, paired with current price, sign,
-change, and volume. ``vptype`` toggles between intraday and daily granularity;
-``gubun`` between general and chart-mode queries.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Trade strength (VP) formula and value range are NOT declared in the
-      available source; consume as returned by LS.
-    - Moving-average windows (5/20/60) are LS-source-declared; computation
-      method (simple vs. weighted vs. exponential) is NOT.
-    - ``date`` / ``time`` continuation tokens are opaque LS-defined.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -26,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1475RequestHeader(BlockRequestHeader):
-    """t1475 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1475ResponseHeader(BlockResponseHeader):
-    """t1475 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1475InBlock(BaseModel):
-    """t1475InBlock — input block for the trade strength history query."""
 
     shcode: str = Field(
         ...,
@@ -83,7 +62,6 @@ class T1475InBlock(BaseModel):
 
 
 class T1475Request(BaseModel):
-    """t1475 request envelope."""
 
     header: T1475RequestHeader = T1475RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -103,7 +81,6 @@ class T1475Request(BaseModel):
 
 
 class T1475OutBlock(BaseModel):
-    """t1475OutBlock — continuation block (paging cursors)."""
 
     date: int = Field(
         ...,
@@ -126,11 +103,6 @@ class T1475OutBlock(BaseModel):
 
 
 class T1475OutBlock1(BaseModel):
-    """t1475OutBlock1 — per-time / per-day trade strength row.
-
-    VP (체결강도) formula and value range are NOT declared in the source
-    available to this codebase; consume as returned by LS.
-    """
 
     datetime: str = Field(
         ...,
@@ -195,7 +167,6 @@ class T1475OutBlock1(BaseModel):
 
 
 class T1475Response(BaseModel):
-    """t1475 response envelope."""
 
     header: Optional[T1475ResponseHeader]
     cont_block: Optional[T1475OutBlock] = Field(

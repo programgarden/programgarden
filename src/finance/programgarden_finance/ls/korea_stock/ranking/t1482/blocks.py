@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1482 (시간외거래량상위 / after-hours volume ranking).
-
-t1482 returns Korean stock issues ranked by after-hours single-price session
-cumulative volume (or trading value, if requested), filtered by market
-division (KOSPI / KOSDAQ) and issue inclusion mode (preferreds / managed-issue
-exclusion). Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sort_gbn`` numeric Literal (0 / 1) preserves the LS-source-declared
-      enum verbatim — note this is integer-typed unlike other ranking
-      enums in this category.
-    - ``vol`` (회전율) baseline definition (vs. listed shares, etc.) is
-      NOT declared in available source; consume as returned by LS.
-    - Decimal scale of ``price`` / ``change`` / ``value`` is NOT declared
-      in available source.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Literal, Optional
 
@@ -29,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1482RequestHeader(BlockRequestHeader):
-    """t1482 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1482ResponseHeader(BlockResponseHeader):
-    """t1482 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1482InBlock(BaseModel):
-    """t1482InBlock — input block for the after-hours volume ranking screen."""
 
     sort_gbn: Literal[0, 1] = Field(
         default=0,
@@ -68,7 +44,6 @@ class T1482InBlock(BaseModel):
 
 
 class T1482OutBlock(BaseModel):
-    """t1482OutBlock — continuation block (paging cursor)."""
 
     idx: int = Field(
         default=0,
@@ -79,7 +54,6 @@ class T1482OutBlock(BaseModel):
 
 
 class T1482OutBlock1(BaseModel):
-    """t1482OutBlock1 — per-issue after-hours volume ranking row."""
 
     hname: str = Field(
         default="",
@@ -138,7 +112,6 @@ class T1482OutBlock1(BaseModel):
 
 
 class T1482Request(BaseModel):
-    """t1482 request envelope."""
     header: T1482RequestHeader = T1482RequestHeader(
         content_type="application/json; charset=utf-8",
         authorization="",
@@ -158,7 +131,6 @@ class T1482Request(BaseModel):
 
 
 class T1482Response(BaseModel):
-    """t1482 response envelope."""
     header: Optional[T1482ResponseHeader] = None
     cont_block: Optional[T1482OutBlock] = None
     block: list[T1482OutBlock1] = []

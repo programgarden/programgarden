@@ -1,33 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI OVH (Overseas Futures Real-time Orderbook).
-
-OVH is a Real-time WebSocket TR that pushes the 5-level bid / ask
-orderbook for an overseas-futures contract. The ``OVHRealRequestBody``
-carries the WebSocket subscription envelope (``tr_cd`` + ``tr_key`` —
-short symbol such as ``"ESZ25"`` padded to 8 characters); the
-``OVHRealResponseBody`` carries the per-update push payload (5 ask + 5
-bid levels with prices, remaining quantities, and order counts; plus
-totals).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Decimal scale, currency unit, contract multiplier, and tick value are
-      NOT declared in the source available to this codebase — examples are
-      illustrative shapes (LS WS sample payload style) and must not be
-      treated as authoritative scale references.
-    - All numeric fields are typed ``str`` in the source — preserved
-      verbatim. Stringified-numeric semantics (leading zeros, sign, scale)
-      are not declared and must be consumed as returned by LS.
-    - The 5 orderbook levels are documented as standard 1..5 best-bid /
-      best-ask depth. No source-level constraint marker (e.g. "levels 2..5
-      always 0" as seen on some equity TRs) is declared for OVH.
-    - ``examples`` for ``tr_key`` come from
-      ``src/finance/example/overseas_futureoption/real_OVH.py`` ("ESZ25"
-      padded to 8 characters); response examples mirror typical LS WS
-      futures-orderbook payload shapes.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -37,22 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class OVHRealRequestHeader(BlockRealRequestHeader):
-    """OVH real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class OVHRealResponseHeader(BlockRealResponseHeader):
-    """OVH real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class OVHRealRequestBody(BaseModel):
-    """OVHRealRequestBody — WebSocket subscription envelope for futures orderbook push.
-
-    ``tr_key`` is the short overseas-futures contract symbol (e.g. ``"ESZ25"``);
-    the ``ensure_trailing_8_spaces`` validator right-pads to 8 characters
-    for the LS WSS framing requirement.
-    """
 
     tr_cd: str = Field(
         default="OVH",
@@ -84,9 +46,6 @@ class OVHRealRequestBody(BaseModel):
 
 
 class OVHRealRequest(BaseModel):
-    """
-    해외선물 호가 실시간 요청 (Overseas Futures Real-time Orderbook — request envelope).
-    """
     header: OVHRealRequestHeader = Field(
         OVHRealRequestHeader(
             token="",
@@ -103,12 +62,6 @@ class OVHRealRequest(BaseModel):
 
 
 class OVHRealResponseBody(BaseModel):
-    """OVHRealResponseBody — per-update orderbook push payload for an overseas-futures contract.
-
-    Contains symbol identification, an LS-side timestamp, and 5 ask / 5
-    bid levels (price + remaining quantity + order count per level), plus
-    totals across all levels.
-    """
 
     symbol: str = Field(
         ...,
@@ -347,7 +300,6 @@ class OVHRealResponse(BaseModel):
     rsp_msg: str = Field(..., title="응답 메시지 (Response message)")
     error_msg: Optional[str] = Field(None, title="오류 메시지 (Error message)")
     _raw_data: Optional[Response] = PrivateAttr(default=None)
-    """private으로 BaseModel의 직렬화에 포함시키지 않는다"""
 
     @property
     def raw_data(self) -> Optional[Response]:

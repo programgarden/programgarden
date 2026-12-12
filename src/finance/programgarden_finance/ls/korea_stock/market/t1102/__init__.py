@@ -20,15 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1102(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1102 주식현재가(시세)조회 API용 클래스입니다.
-
-    종목의 종합 시세 정보를 조회합니다:
-    현재가/등락률, 거래량, 시고저가, 52주 고저가, PER/PBR,
-    시가총액, 증권사별 매매동향(Top5), 외국계 매매동향, 재무 실적 등.
-
-    ※ 호가(매도/매수 10단계)를 조회하려면 TrT1101을 사용하세요.
-    """
 
     def __init__(
         self,

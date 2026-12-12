@@ -1,19 +1,6 @@
-"""
-ProgramGarden Core - Symbol Nodes
-
-Symbol source/filter nodes:
-- WatchlistNode: User-defined watchlist
-- MarketUniverseNode: Market universe (NASDAQ100, S&P500, etc.)
-- ScreenerNode: Conditional symbol screening
-- SymbolFilterNode: Symbol list filter/intersection/difference
-
-SymbolQueryNode는 상품별 분리됨:
-- symbol_stock.py → OverseasStockSymbolQueryNode
-- symbol_futures.py → OverseasFuturesSymbolQueryNode
-"""
 
 from typing import Optional, List, Literal, Dict, Any, ClassVar, Union, TYPE_CHECKING
-from pydantic import Field
+from pydantic import Field, field_validator
 
 if TYPE_CHECKING:
     from programgarden_core.models.field_binding import FieldSchema
@@ -45,7 +32,6 @@ class WatchlistNode(BaseNode):
     category: NodeCategory = NodeCategory.MARKET
     description: str = "i18n:nodes.WatchlistNode.description"
 
-    # Symbol entries: [{exchange: "NASDAQ", symbol: "AAPL"}, ...]
     symbols: List[Dict[str, str]] = Field(
         default_factory=list,
         description="List of symbol entries with exchange and symbol code",
@@ -195,7 +181,6 @@ class WatchlistNode(BaseNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         return {
-            # === PARAMETERS: 핵심 설정 ===
             "symbols": FieldSchema(
                 name="symbols",
                 type=FieldType.ARRAY,
@@ -245,7 +230,6 @@ class MarketUniverseNode(BaseNode):
     category: NodeCategory = NodeCategory.MARKET
     description: str = "i18n:nodes.MarketUniverseNode.description"
 
-    # 인덱스 선택
     universe: str = Field(
         default="NASDAQ100",
         description="대표 지수 선택 (NASDAQ100, SP500, DOW30 등). 해외주식 전용.",
@@ -391,13 +375,11 @@ class ScreenerNode(BaseNode):
     category: NodeCategory = NodeCategory.MARKET
     description: str = "i18n:nodes.ScreenerNode.description"
 
-    # 입력 종목 리스트 (선택사항) - 바인딩 또는 직접 입력
     symbols: Optional[Union[List[Dict[str, Any]], str]] = Field(
         default=None,
         description="필터링할 종목 리스트. 없으면 전체 시장에서 검색",
     )
     
-    # 시장 선택 (upstream broker 기반 자동 결정 + 명시적 선택 지원)
     market: Literal["auto", "overseas_stock", "overseas_futures", "korea_stock"] = Field(
         default="auto",
         description=(
@@ -407,7 +389,6 @@ class ScreenerNode(BaseNode):
         ),
     )
 
-    # 스크리닝 조건
     market_cap_min: Optional[float] = Field(
         default=None,
         description="최소 시가총액 [해외주식/국내주식 전용. 선물에서는 무시됨]. 통화: 해외=USD, 국내=KRW. 예: 10000000000 = 100억 (USD 또는 KRW)",
@@ -612,7 +593,6 @@ class ScreenerNode(BaseNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         return {
-            # === PARAMETERS: 입력 종목 리스트 (선택사항) ===
             "symbols": FieldSchema(
                 name="symbols",
                 type=FieldType.ARRAY,
@@ -638,7 +618,6 @@ class ScreenerNode(BaseNode):
                 bindable_sources=["WatchlistNode.symbols", "MarketUniverseNode.symbols", "SymbolQueryNode.symbols"],
                 expected_type="list[dict]",
             ),
-            # === PARAMETERS: 시장 선택 ===
             "market": FieldSchema(
                 name="market",
                 type=FieldType.ENUM,
@@ -656,7 +635,6 @@ class ScreenerNode(BaseNode):
                 example="auto",
                 expected_type="str",
             ),
-            # === PARAMETERS: 시가총액 필터 ===
             "market_cap_min": FieldSchema(
                 name="market_cap_min",
                 type=FieldType.NUMBER,
@@ -680,7 +658,6 @@ class ScreenerNode(BaseNode):
                 expected_type="float",
                 visible_when={"market": ["auto", "overseas_stock", "korea_stock"]},
             ),
-            # === PARAMETERS: 거래량 필터 ===
             "volume_min": FieldSchema(
                 name="volume_min",
                 type=FieldType.INTEGER,
@@ -692,7 +669,6 @@ class ScreenerNode(BaseNode):
                 placeholder="예: 1000000 (100만)",
                 expected_type="int",
             ),
-            # === PARAMETERS: 가격 필터 ===
             "price_min": FieldSchema(
                 name="price_min",
                 type=FieldType.NUMBER,
@@ -715,7 +691,6 @@ class ScreenerNode(BaseNode):
                 placeholder="예: 5.0 ($5 이하)",
                 expected_type="float",
             ),
-            # === PARAMETERS: 섹터/거래소 필터 ===
             "sector": FieldSchema(
                 name="sector",
                 type=FieldType.ENUM,
@@ -759,7 +734,6 @@ class ScreenerNode(BaseNode):
                 example="NASDAQ",
                 expected_type="str",
             ),
-            # === PARAMETERS: 자료 가져올 곳 ===
             "data_source": FieldSchema(
                 name="data_source",
                 type=FieldType.ENUM,
@@ -776,7 +750,6 @@ class ScreenerNode(BaseNode):
                 example="auto",
                 expected_type="str",
             ),
-            # === SETTINGS: 결과 제한 ===
             "max_results": FieldSchema(
                 name="max_results",
                 type=FieldType.INTEGER,
@@ -809,25 +782,21 @@ class ExclusionListNode(BaseNode):
     category: NodeCategory = NodeCategory.MARKET
     description: str = "i18n:nodes.ExclusionListNode.description"
 
-    # 1. 수동 입력: 사용자가 직접 종목을 지정
     symbols: List[Dict[str, str]] = Field(
         default_factory=list,
         description="제외할 종목 목록 [{exchange, symbol, reason?}, ...]",
     )
 
-    # 2. 동적 입력: 다른 노드 출력을 바인딩하여 동적으로 제외 종목 추가
     dynamic_symbols: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="동적으로 추가할 제외 종목 (다른 노드 출력 바인딩)",
     )
 
-    # 3. 필터 대상: 제외를 적용할 원본 종목 리스트 (선택)
     input_symbols: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="필터링할 원본 종목 리스트 (연결 시 제외 적용된 결과 출력)",
     )
 
-    # 4. 기본 제외 사유 (수동 입력 종목에 개별 reason이 없을 때 사용)
     default_reason: str = Field(
         default="",
         description="기본 제외 사유 (개별 종목에 reason이 없을 때 적용)",
@@ -1056,21 +1025,31 @@ class SymbolFilterNode(BaseNode):
     category: NodeCategory = NodeCategory.MARKET
     description: str = "i18n:nodes.SymbolFilterNode.description"
 
-    # 집합 연산 종류
     operation: Literal["difference", "intersection", "union"] = Field(
         default="difference",
         description="집합 연산 종류",
     )
     
-    # input_a, input_b는 바인딩으로 받음
-    input_a: Optional[List[Dict[str, str]]] = Field(
+    input_a: Optional[List[Dict[str, Any]]] = Field(
         default=None,
         description="첫 번째 종목 리스트 (필수)",
     )
-    input_b: Optional[List[Dict[str, str]]] = Field(
+    input_b: Optional[List[Dict[str, Any]]] = Field(
         default=None,
         description="두 번째 종목 리스트 (선택)",
     )
+
+    @field_validator("input_a", "input_b")
+    @classmethod
+    def _rows_have_a_symbol(cls, rows: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
+        for index, row in enumerate(rows or []):
+            symbol = row.get("symbol")
+            if not isinstance(symbol, str) or not symbol.strip():
+                raise ValueError(
+                    f"row {index} has no text symbol (got {symbol!r}); every row needs a symbol — "
+                    "a row without one is dropped by the filter"
+                )
+        return rows
 
     _inputs: List[InputPort] = [
         InputPort(
@@ -1110,7 +1089,8 @@ class SymbolFilterNode(BaseNode):
     }
     _features: ClassVar[List[str]] = [
         "Supports three set operations — difference (A minus B), intersection (A AND B), and union (A OR B) — on any two symbol_list inputs",
-        "Matching is done by (symbol, exchange) pair, so the same ticker on different exchanges is treated as distinct",
+        "Matching is done by `symbol` only (exchange is not compared): the same ticker on two exchanges counts as one symbol, and only the first row per symbol is kept",
+        "Rows may carry any extra fields (account positions, open orders, exit picks with quantity and prices); the output returns each kept row unchanged — intersection and difference return input_a's rows, union returns input_a's row for a symbol in both lists",
         "Outputs a symbol_list and a count for use in downstream conditional logic",
         "No broker connection required — pure list computation",
     ]
@@ -1124,6 +1104,11 @@ class SymbolFilterNode(BaseNode):
             "pattern": "Connecting input_b from a node that may output an empty list without handling the empty case",
             "reason": "For difference with an empty input_b, all of input_a passes through. For intersection with empty input_b, no symbols pass through — this may silently halt order generation.",
             "alternative": "Add an IfNode checking count > 0 before passing the result to order nodes.",
+        },
+        {
+            "pattern": "Selling the result of an intersection/union of account positions with an exit's picks (StopLoss, ProfitTarget, PartialTakeProfit, DrawdownProtection, VaRCVaRMonitor, ... passed_symbols)",
+            "reason": "intersection/union keep input_a's row, so with positions in input_a the order sells the whole held quantity, not what the exit picked: PartialTakeProfit's partial `quantity`, or the `sell_quantity` of a DrawdownProtection reduce_half / VaRCVaRMonitor reduce_position half reduction. A union also carries every held position the picks did not name (with no pick, every holding).",
+            "alternative": "Build the sell orders in ONE CodeNode that matches passed_symbols against the positions: quantity = the pick's `quantity`, else its numeric `sell_quantity` ('all' = the held quantity), else the held quantity, never more than sellable_qty. For membership only (skip held symbols), use account.held_symbols with difference.",
         },
     ]
     _examples: ClassVar[List[Dict[str, Any]]] = [
@@ -1203,7 +1188,7 @@ class SymbolFilterNode(BaseNode):
         },
     ]
     _node_guide: ClassVar[Dict[str, Any]] = {
-        "input_handling": "input_a is required; input_b is optional (union/intersection with empty input_b returns input_a unchanged for union, empty for intersection). Both must be list[dict] with symbol and exchange keys.",
+        "input_handling": "input_a is required; input_b is optional (union/intersection with empty input_b returns input_a unchanged for union, empty for intersection). Both are list[dict] rows with symbol and exchange keys; other fields (quantity, prices) are kept as they are. A row without exchange comes out as a bare {symbol, exchange} entry and loses its other fields.",
         "output_consumption": "Connect symbols to SplitNode.items for per-symbol order/data-fetch iteration. Use count with IfNode to guard against empty results before ordering.",
         "common_combinations": [
             "WatchlistNode + AccountNode.held_symbols → SymbolFilterNode (difference) → SplitNode → NewOrderNode",
@@ -1211,7 +1196,8 @@ class SymbolFilterNode(BaseNode):
             "MarketUniverseNode + WatchlistNode → SymbolFilterNode (union) → ScreenerNode",
         ],
         "pitfalls": [
-            "Matching is by (symbol, exchange) pair — AAPL:NASDAQ and AAPL:NYSE are treated as different symbols.",
+            "Matching is by symbol only — AAPL:NASDAQ and AAPL:NYSE count as the same symbol, and only the first row per symbol is kept.",
+            "The output order is not the input order and can differ between runs — when only the first N rows may act (one buy per run), rank or sort them in a step of their own first.",
             "An intersection with an empty input_b produces zero results and will silently skip all downstream order nodes.",
             "SymbolFilterNode does not track reasons for removal — use ExclusionListNode if audit trail is needed.",
         ],

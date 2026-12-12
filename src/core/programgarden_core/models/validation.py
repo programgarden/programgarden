@@ -1,11 +1,3 @@
-"""Structured validation errors for AI-chatbot-friendly workflow validation.
-
-ErrorInfo objects let downstream consumers (AI chatbots, IDEs, dashboards)
-make deterministic self-correction decisions based on error codes and
-structured location metadata instead of parsing free-form strings.
-
-All user-facing strings in this module (and all consumers) must be English.
-"""
 from __future__ import annotations
 
 from difflib import get_close_matches
@@ -21,7 +13,6 @@ class ErrorSeverity(str, Enum):
 
 
 class ErrorCode(str, Enum):
-    # Definition / structure
     DEFINITION_PARSE_ERROR = "DEFINITION_PARSE_ERROR"
     DUPLICATE_NODE_ID = "DUPLICATE_NODE_ID"
     RESERVED_NODE_ID = "RESERVED_NODE_ID"
@@ -29,69 +20,46 @@ class ErrorCode(str, Enum):
     MULTIPLE_START_NODES = "MULTIPLE_START_NODES"
     CYCLE_DETECTED = "CYCLE_DETECTED"
 
-    # Node / plugin registry
     UNKNOWN_NODE_TYPE = "UNKNOWN_NODE_TYPE"
-    UNKNOWN_NODE_FIELD = "UNKNOWN_NODE_FIELD"  # config key absent from the node's schema (hallucinated / typo'd field, silently ignored at runtime)
+    UNKNOWN_NODE_FIELD = "UNKNOWN_NODE_FIELD"
     MISSING_PLUGIN = "MISSING_PLUGIN"
     UNKNOWN_PLUGIN = "UNKNOWN_PLUGIN"
 
-    # CodeNode (custom Python code node)
-    CODE_NODE_SYNTAX_ERROR = "CODE_NODE_SYNTAX_ERROR"        # ast.parse / compile failed (line/offset)
-    CODE_NODE_FORBIDDEN = "CODE_NODE_FORBIDDEN"              # AST denylist violation (blocked import/builtin/dunder)
-    CODE_NODE_NO_EXECUTE = "CODE_NODE_NO_EXECUTE"           # code does not define execute()
-    CODE_NODE_EXEC_ERROR = "CODE_NODE_EXEC_ERROR"          # runtime exception / worker crash / timeout / bad serialization
-    CODE_NODE_DISABLED = "CODE_NODE_DISABLED"              # allow_code_node=False environment
+    CODE_NODE_SYNTAX_ERROR = "CODE_NODE_SYNTAX_ERROR"
+    CODE_NODE_FORBIDDEN = "CODE_NODE_FORBIDDEN"
+    CODE_NODE_NO_EXECUTE = "CODE_NODE_NO_EXECUTE"
+    CODE_NODE_EXEC_ERROR = "CODE_NODE_EXEC_ERROR"
+    CODE_NODE_DISABLED = "CODE_NODE_DISABLED"
 
-    # Edges
     INVALID_EDGE_REF = "INVALID_EDGE_REF"
     INVALID_EDGE_PORT = "INVALID_EDGE_PORT"
     INVALID_AI_MODEL_EDGE = "INVALID_AI_MODEL_EDGE"
     INVALID_TOOL_EDGE = "INVALID_TOOL_EDGE"
 
-    # Expressions / fields
     INVALID_EXPRESSION_REF = "INVALID_EXPRESSION_REF"
     INVALID_EXPRESSION_SYNTAX = "INVALID_EXPRESSION_SYNTAX"
     MISSING_REQUIRED_FIELD = "MISSING_REQUIRED_FIELD"
     INVALID_FIELD_TYPE = "INVALID_FIELD_TYPE"
     INVALID_FIELD_ENUM = "INVALID_FIELD_ENUM"
+    FIELD_VALUE_OUT_OF_RANGE = "FIELD_VALUE_OUT_OF_RANGE"
+    PLUGIN_PRODUCT_UNSUPPORTED = "PLUGIN_PRODUCT_UNSUPPORTED"
 
-    # Credentials
     UNKNOWN_CREDENTIAL = "UNKNOWN_CREDENTIAL"
 
-    # Broker / connection rules
     DUPLICATE_BROKER_NODE = "DUPLICATE_BROKER_NODE"
     MISSING_REQUIRED_BROKER = "MISSING_REQUIRED_BROKER"
     INCOMPATIBLE_BROKER_PROVIDER = "INCOMPATIBLE_BROKER_PROVIDER"
     CONNECTION_RULE_VIOLATION = "CONNECTION_RULE_VIOLATION"
 
-    # Runtime (dry_run)
     DRY_RUN_RUNTIME_ERROR = "DRY_RUN_RUNTIME_ERROR"
-    DRY_RUN_CREDENTIAL_MISSING = "DRY_RUN_CREDENTIAL_MISSING"
-    DRY_RUN_DEPENDENCY_FAILURE = "DRY_RUN_DEPENDENCY_FAILURE"
 
-    # Deep validation (virtual full-execution / deep_validate)
-    DEEP_VALIDATION_NODE_ERROR = "DEEP_VALIDATION_NODE_ERROR"
-    DEEP_VALIDATION_FLOW_BROKEN = "DEEP_VALIDATION_FLOW_BROKEN"
-    DEEP_VALIDATION_BINDING_UNRESOLVED = "DEEP_VALIDATION_BINDING_UNRESOLVED"
 
-    # Semantic / safety layer (deep_validate configurable rules — R1~R4).
-    # These are intent/safety checks that structure + dry_run + type validation
-    # cannot express; they are OFF by default and opted into per-rule severity by
-    # the caller (e.g. the chatbot save chokepoint). See programgarden.semantic_rules.
-    SEMANTIC_ORDER_QTY_FROM_AI = "SEMANTIC_ORDER_QTY_FROM_AI"                    # R1
-    SEMANTIC_STRUCTURED_OUTPUT_NO_SCHEMA = "SEMANTIC_STRUCTURED_OUTPUT_NO_SCHEMA"  # R2
-    SEMANTIC_HARDCODED_ORDER_QTY = "SEMANTIC_HARDCODED_ORDER_QTY"                # R3
-    SEMANTIC_ORDER_IGNORED_FIELD = "SEMANTIC_ORDER_IGNORED_FIELD"               # R4
+    CONDITION_WHOLE_LIST_PER_ITEM = "CONDITION_WHOLE_LIST_PER_ITEM"
 
 
 _DEFAULT_SEVERITY: Dict[ErrorCode, ErrorSeverity] = {
     ErrorCode.UNKNOWN_PLUGIN: ErrorSeverity.WARNING,
-    # Semantic layer default severities (when a rule is enabled without an
-    # explicit severity). R1/R2 are blocking anti-patterns; R3/R4 are advisory.
-    ErrorCode.SEMANTIC_ORDER_QTY_FROM_AI: ErrorSeverity.ERROR,
-    ErrorCode.SEMANTIC_STRUCTURED_OUTPUT_NO_SCHEMA: ErrorSeverity.ERROR,
-    ErrorCode.SEMANTIC_HARDCODED_ORDER_QTY: ErrorSeverity.WARNING,
-    ErrorCode.SEMANTIC_ORDER_IGNORED_FIELD: ErrorSeverity.WARNING,
+    ErrorCode.CONDITION_WHOLE_LIST_PER_ITEM: ErrorSeverity.WARNING,
 }
 
 
@@ -100,7 +68,6 @@ def default_severity_for(code: ErrorCode) -> ErrorSeverity:
 
 
 class ErrorLocation(BaseModel):
-    """Where in the workflow definition the error occurred. All fields optional."""
 
     node_id: Optional[str] = Field(default=None, description="Node id from definition.nodes[].id")
     node_type: Optional[str] = Field(default=None, description="Node type (e.g. 'OverseasStockNewOrderNode')")
@@ -125,16 +92,6 @@ class RecommendationCategory(str, Enum):
 
 
 class Recommendation(BaseModel):
-    """Non-blocking quality-improvement hint for AI chatbots and users.
-
-    Recommendations are deterministic, rule-based suggestions — never prescribe
-    a single fixed value. Always present options with rationale so the
-    consumer (chatbot or human) can pick the right one for their context.
-
-    `example_snippet` is a partial workflow fragment (one or two
-    nodes/edges) showing one applied option — not a full workflow JSON. The
-    chatbot is expected to merge it into the user's existing workflow.
-    """
     title: str = Field(description="Short one-line hint (English). Use 'Consider X' tone.")
     rationale: str = Field(description="Why this may improve the workflow — 1~2 sentences.")
     category: RecommendationCategory
@@ -184,7 +141,6 @@ class ErrorInfo(BaseModel):
 
 
 class ValidationLimits(BaseModel):
-    """Output volume limits to prevent overwhelming LLM context."""
 
     max_errors: int = Field(default=20, ge=1)
     max_warnings: int = Field(default=10, ge=1)
@@ -195,7 +151,6 @@ class ValidationLimits(BaseModel):
 
 
 class ResultSummary(BaseModel):
-    """Top-level summary for fast LLM triage of a ValidationResult."""
 
     is_valid: bool
     error_count: int = 0
@@ -223,14 +178,6 @@ class ResultSummary(BaseModel):
 
 
 class ValidationResult(BaseModel):
-    """Structured validation outcome for a workflow definition.
-
-    Two recommendation channels exist:
-    - `static_recommendations`: filled by `executor.validate()` (topology
-      analysis only)
-    - `runtime_recommendations`: filled by `executor.execute(dry_run=True)`
-      based on actual node mock outputs (e.g. REC_EMPTY_SYMBOL_LIST)
-    """
 
     errors: List[ErrorInfo] = Field(default_factory=list)
     warnings: List[ErrorInfo] = Field(default_factory=list)
@@ -252,7 +199,6 @@ class ValidationResult(BaseModel):
         return not self.errors
 
     def add(self, info: ErrorInfo) -> None:
-        """Append an ErrorInfo into errors/warnings by severity."""
         if info.severity == ErrorSeverity.WARNING or info.severity == ErrorSeverity.WARNING.value:
             self.warnings.append(info)
         else:
@@ -265,11 +211,9 @@ class ValidationResult(BaseModel):
         self.runtime_recommendations.append(rec)
 
     def all_recommendations(self) -> List[Recommendation]:
-        """Merge static + runtime channels (read-only helper for consumers that don't distinguish stages)."""
         return [*self.static_recommendations, *self.runtime_recommendations]
 
     def as_strings(self) -> List[str]:
-        """Human-readable one-line per entry. Not a legacy compat shim — English-only."""
         lines: List[str] = []
         lines.extend(e.short() for e in self.errors)
         lines.extend(w.short() for w in self.warnings)
@@ -283,11 +227,6 @@ def suggest_close_match(
     cutoff: float = 0.6,
     n: int = 3,
 ) -> Optional[List[str]]:
-    """Return up to `n` closest matches above `cutoff`, or None if there are no matches.
-
-    Thin wrapper over `difflib.get_close_matches` with standardised defaults
-    for ErrorInfo.available_values.
-    """
     matches = get_close_matches(value, list(candidates), n=n, cutoff=cutoff)
     return matches or None
 
@@ -303,7 +242,6 @@ def build_error(
     severity: Optional[ErrorSeverity] = None,
     recommendations: Optional[List[Recommendation]] = None,
 ) -> ErrorInfo:
-    """DRY helper for resolver.py and dry_run capture sites."""
     return ErrorInfo(
         code=code,
         severity=severity or default_severity_for(code),
@@ -316,8 +254,6 @@ def build_error(
     )
 
 
-# Cascade suppression rule data — actual application lives in Phase 4 post-processing.
-# Each entry documents which subordinate error codes a given root cause hides.
 CASCADE_SUPPRESSION_RULES: Dict[ErrorCode, str] = {
     ErrorCode.UNKNOWN_NODE_TYPE: (
         "Suppresses INVALID_EXPRESSION_REF / INVALID_EDGE_REF / INVALID_EDGE_PORT "

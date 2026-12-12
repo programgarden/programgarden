@@ -1,9 +1,3 @@
-"""
-ProgramGarden Core - Portfolio Node
-
-포트폴리오 관리 노드:
-- PortfolioNode: 멀티 전략 자본 관리, 리밸런싱 (백테스트 + 실거래 공용)
-"""
 
 from typing import Optional, List, Literal, Dict, Any, Set, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -50,17 +44,11 @@ class PortfolioNode(BaseNode):
     _risk_features: ClassVar[Set[str]] = {"hwm", "window"}
     description: str = "i18n:nodes.PortfolioNode.description"
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # 기본 설정
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     total_capital: float = Field(
         default=100000.0,
         description="총 포트폴리오 자본금 (상위 포트폴리오에서 상속 시 자동 계산됨)",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # 자본 배분 설정
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     allocation_method: Literal["equal", "custom", "risk_parity", "momentum"] = Field(
         default="equal",
         description="자본 배분 방법 (equal: 균등, custom: 사용자 지정, risk_parity: 리스크 패리티, momentum: 모멘텀 기반)",
@@ -70,9 +58,6 @@ class PortfolioNode(BaseNode):
         description="커스텀 배분 비율 (strategy_id: 비율, 합계=1.0). allocation_method='custom'일 때 사용",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # 리밸런싱 설정
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     rebalance_rule: Literal["none", "periodic", "drift", "both"] = Field(
         default="none",
         description="리밸런싱 규칙 (none: 없음, periodic: 주기적, drift: 드리프트 기반, both: 둘 다)",
@@ -86,9 +71,6 @@ class PortfolioNode(BaseNode):
         description="드리프트 임계값 (%, rebalance_rule이 drift 또는 both일 때). 예: 5.0 → 목표 비중에서 ±5% 이탈 시 리밸런싱",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # 자본 공유 설정
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     capital_sharing: bool = Field(
         default=True,
         description="전략간 자본 공유 여부 (True: 유휴 자본 재배분 가능, False: 각 전략 자본 고정)",
@@ -98,11 +80,7 @@ class PortfolioNode(BaseNode):
         description="현금 예비금 비율 (%). 예: 5.0 → 총 자본의 5%는 현금으로 유지",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # 입출력 포트
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     _inputs: List[InputPort] = [
-        # 백테스트용: 전략별 결과 (BacktestEngineNode 또는 PortfolioNode 출력)
         InputPort(
             name="strategy_results",
             type="portfolio_result",
@@ -110,7 +88,6 @@ class PortfolioNode(BaseNode):
             multiple=True,
             min_connections=1,
         ),
-        # 실거래용: 계좌 상태
         InputPort(
             name="account_state",
             type="account_data",
@@ -119,7 +96,6 @@ class PortfolioNode(BaseNode):
         ),
     ]
     _outputs: List[OutputPort] = [
-        # 공통 출력
         OutputPort(
             name="combined_equity",
             type="portfolio_result",
@@ -138,7 +114,6 @@ class PortfolioNode(BaseNode):
             description="i18n:ports.allocation_weights",
             fields=ALLOCATED_CAPITAL_FIELDS,
         ),
-        # 실거래용 출력
         OutputPort(
             name="rebalance_orders",
             type="order_list",
@@ -150,14 +125,12 @@ class PortfolioNode(BaseNode):
             type="bool",
             description="i18n:ports.rebalance_signal",
         ),
-        # 하위 전략/포트폴리오에 전달할 자본 배분
         OutputPort(
             name="allocated_capital",
             type="dict",
             description="i18n:ports.allocated_capital",
             fields=ALLOCATED_CAPITAL_FIELDS,
         ),
-        # 위험 감시 단축
         OutputPort(
             name="drawdown_percent",
             type="number",
@@ -307,7 +280,7 @@ class PortfolioNode(BaseNode):
             "`custom_allocations` must sum to 1.0 when method='custom'",
             "`drift_threshold` is required for rebalance_rule in {drift, both}",
             "Child PortfolioNodes should leave `total_capital` unset to inherit from parent",
-            "_risk_features={'hwm','window'} activates the risk tracker automatically — expect DB writes when not in dry_run",
+            "_risk_features={'hwm','window'} activates the risk tracker automatically — expect DB writes",
         ],
     }
 
@@ -315,14 +288,10 @@ class PortfolioNode(BaseNode):
     _updated_at: ClassVar[str] = "2026-05-19"
     _change_note: ClassVar[Optional[str]] = None
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # 필드 스키마 (클라이언트 UI용)
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
         return {
-            # === PARAMETERS: 핵심 자본 배분 설정 ===
             "total_capital": FieldSchema(
                 name="total_capital",
                 type=FieldType.NUMBER,
@@ -370,7 +339,6 @@ class PortfolioNode(BaseNode):
                 example={"momentum_strategy": 0.4, "mean_reversion": 0.3, "trend_following": 0.3},
                 expected_type="dict[str, float]",
             ),
-            # === SETTINGS: 리밸런싱 및 자본 관리 부가 설정 ===
             "rebalance_rule": FieldSchema(
                 name="rebalance_rule",
                 type=FieldType.ENUM,

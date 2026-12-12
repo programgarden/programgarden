@@ -1,13 +1,3 @@
-"""
-ProgramGarden Core - Futures Market Data Node
-
-해외선물 시세 조회:
-- OverseasFuturesMarketDataNode: 해외선물 REST API 시세 조회 (CME, EUREX, SGX, HKEX)
-
-Item-based execution:
-- Input: 단일 symbol (SplitNode에서 분리된 아이템)
-- Output: 단일 value (해당 종목의 시세)
-"""
 
 from typing import Any, List, Literal, Dict, ClassVar, Optional, TYPE_CHECKING
 from pydantic import Field
@@ -50,13 +40,10 @@ class OverseasFuturesMarketDataNode(BaseNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.FUTURES
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 단일 종목 (Item-based execution)
     symbol: Optional[Dict[str, str]] = Field(
         default=None,
         description="Single symbol entry with exchange and symbol code",
     )
-    # symbols (복수) — executor 폴백 입력(config.get("symbols")). 선언 누락으로
-    # R5(unknown_node_field)가 정상 워크플로우를 오탐하던 이원화 정리 (⑭ count 동형).
     symbols: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="Symbol list [{exchange, symbol}] — manual list or list binding; upstream array input takes precedence",
@@ -90,11 +77,11 @@ class OverseasFuturesMarketDataNode(BaseNode):
         "is_tool_enabled=True — AI Agent can call this node to look up live futures prices autonomously",
         "Supported exchanges: CME, EUREX, SGX, HKEX — symbol format includes contract month code (e.g., ESH26)",
         "Broker connection is auto-injected via DAG traversal from OverseasFuturesBrokerNode",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "In replay the one-shot quote records its `values` port as a flat row list at nodes.<id>.output.values; this is not the realtime symbol-keyed ohlcv_data shape",
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {

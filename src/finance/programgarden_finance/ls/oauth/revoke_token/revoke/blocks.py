@@ -1,16 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI access-token revocation (접근토큰 폐기).
-
-Revokes a previously-issued access token. Inherits the OAuth header chain
-from ``oauth.generate_token.token``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan, Phase 5 OAuth caveat):
-    - ``token_type_hint`` 2-way ('access_token' / 'refresh_token') is
-      LS-source-declared verbatim. Whether refresh tokens are actually
-      supported is not asserted here — preserved as the source declares.
-    - ``code`` / ``message`` semantics in the response block are LS-defined
-      and not declared in detail in the available source.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -23,17 +10,14 @@ from requests import Response
 
 
 class RevokeRequestHeader(TokenRequestHeader):
-    """Revoke request header. Inherits the LS OAuth header schema."""
     pass
 
 
 class RevokeResponseHeader(TokenResponseHeader):
-    """Revoke response header. Inherits the LS OAuth header schema."""
     pass
 
 
 class RevokeInBlock(BaseModel):
-    """revokeInBlock — input block for the access-token revocation request."""
 
     appkey: str = Field(
         ...,
@@ -62,14 +46,12 @@ class RevokeInBlock(BaseModel):
 
 
 class RevokeRequest(BaseModel):
-    """Revoke request envelope."""
 
     header: RevokeRequestHeader
     body: Dict[Literal["revokeInBlock"], RevokeInBlock]
 
 
 class RevokeOutBlock(BaseModel):
-    """revokeOutBlock — access-token revocation response block."""
 
     code: int = Field(
         ...,
@@ -86,7 +68,6 @@ class RevokeOutBlock(BaseModel):
 
 
 class RevokeResponse(BaseModel):
-    """Revoke response envelope."""
 
     header: Optional[RevokeResponseHeader]
     block: Optional[RevokeOutBlock]

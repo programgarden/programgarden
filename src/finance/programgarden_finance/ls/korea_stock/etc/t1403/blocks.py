@@ -1,30 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1403 (Domestic Stock newly-listed issues query).
-
-t1403 returns the list of issues newly listed within a requested month
-range (YYYYMM..YYYYMM) for KOSPI / KOSDAQ / both, plus pricing metrics for
-each issue: current price, change vs. prev. close, IPO offering price
-(공모가), listing-date base price (등록일기준가) and listing-day close,
-and the corresponding return ratios. Used for IPO post-listing analysis
-and new-listing monitoring.
-
-Response carries:
-    - ``OutBlock`` (``cont_block``) — single ``idx`` continuation key for
-      paged queries.
-    - ``OutBlock1`` (``block``) — list of newly-listed issue rows.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale of price fields and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase; consume
-      as returned by LS.
-    - ``idx`` is the LS continuation cursor; pass back verbatim on
-      follow-up requests.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1403.py``.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -35,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1403RequestHeader(BlockRequestHeader):
-    """t1403 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1403ResponseHeader(BlockResponseHeader):
-    """t1403 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1403InBlock(BaseModel):
-    """t1403InBlock — input block for the newly-listed issues query."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -78,7 +48,6 @@ class T1403InBlock(BaseModel):
 
 
 class T1403Request(BaseModel):
-    """t1403 request envelope."""
 
     header: T1403RequestHeader = T1403RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -90,7 +59,7 @@ class T1403Request(BaseModel):
     )
     body: Dict[Literal["t1403InBlock"], T1403InBlock]
     options: SetupOptions = SetupOptions(
-        rate_limit_count=2,
+        rate_limit_count=1,
         rate_limit_seconds=1,
         on_rate_limit="wait",
         rate_limit_key="t1403"
@@ -98,7 +67,6 @@ class T1403Request(BaseModel):
 
 
 class T1403OutBlock(BaseModel):
-    """t1403OutBlock — continuation block carrying the ``idx`` cursor."""
 
     idx: int = Field(
         ...,
@@ -113,13 +81,6 @@ class T1403OutBlock(BaseModel):
 
 
 class T1403OutBlock1(BaseModel):
-    """t1403OutBlock1 — newly-listed issue row.
-
-    Decimal scale of price fields, currency unit, and time ordering of rows
-    are NOT declared in the source available to this codebase; consume as
-    returned by LS. Returns (등락률) include positive, negative, and zero
-    examples since post-IPO performance can take any sign.
-    """
 
     hname: str = Field(
         ...,
@@ -206,7 +167,6 @@ class T1403OutBlock1(BaseModel):
 
 
 class T1403Response(BaseModel):
-    """t1403 response envelope."""
 
     header: Optional[T1403ResponseHeader]
     cont_block: Optional[T1403OutBlock] = Field(

@@ -1,9 +1,3 @@
-"""
-ProgramGarden Core - Stock Symbol Query Node
-
-해외주식 전체종목조회:
-- OverseasStockSymbolQueryNode: 해외주식 전체 거래 가능 종목 조회 (g3190 API)
-"""
 
 from typing import Any, Optional, List, Literal, Dict, ClassVar, TYPE_CHECKING
 from pydantic import Field

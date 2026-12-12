@@ -1,19 +1,9 @@
-"""
-Z-Score 플러그인
-
-가격의 Z-Score를 계산하여 통계적 과매도/과매수를 판단합니다.
-Z = (price - mean) / std
-MeanReversion과 차이: MA% 대신 표준편차 정규화로 종목 간 비교 가능.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {lookback, entry_threshold, exit_threshold, direction}
-"""
 
 import math
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 Z_SCORE_SCHEMA = PluginSchema(
@@ -22,7 +12,7 @@ Z_SCORE_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Statistical Z-Score of price relative to its rolling mean and standard deviation. Z-Score normalizes deviation in standard deviation units, enabling cross-symbol comparison. Entry when |Z| exceeds entry_threshold, exit when |Z| falls below exit_threshold.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "lookback": {
             "type": "int",
@@ -55,6 +45,7 @@ Z_SCORE_SCHEMA = PluginSchema(
             "description": "below: buy when Z < -entry (oversold), above: sell when Z > +entry (overbought)",
             "enum": ["below", "above"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close"],
@@ -74,22 +65,13 @@ Z_SCORE_SCHEMA = PluginSchema(
             "fields.entry_threshold": "진입 임계값 (시그마)",
             "fields.exit_threshold": "청산 임계값 (시그마)",
             "fields.direction": "방향 (below: Z < -entry 시 매수, above: Z > +entry 시 매도)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_z_score(prices: List[float], lookback: int = 20) -> Optional[float]:
-    """
-    최신 가격의 Z-Score 계산
-
-    Args:
-        prices: 종가 리스트 (오래된→최신)
-        lookback: 롤링 윈도우
-
-    Returns:
-        Z-Score 값 또는 None (데이터 부족)
-    """
     if len(prices) < lookback:
         return None
 
@@ -105,12 +87,6 @@ def calculate_z_score(prices: List[float], lookback: int = 20) -> Optional[float
 
 
 def calculate_z_score_series(prices: List[float], lookback: int = 20) -> List[Dict[str, float]]:
-    """
-    Z-Score 시계열 계산
-
-    Returns:
-        [{"z_score": float, "mean": float, "std": float}, ...]
-    """
     if len(prices) < lookback:
         return []
 
@@ -138,18 +114,6 @@ async def z_score_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Z-Score 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {lookback, entry_threshold, exit_threshold, direction}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        표준 플러그인 결과 (passed_symbols, failed_symbols, symbol_results, values, result)
-    """
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -164,6 +128,7 @@ async def z_score_condition(
     entry_threshold = fields.get("entry_threshold", 2.0)
     exit_threshold = fields.get("exit_threshold", 0.5)
     direction = fields.get("direction", "below")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -173,7 +138,6 @@ async def z_score_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -238,12 +202,10 @@ async def z_score_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # Z-Score 시계열 계산
         z_series = calculate_z_score_series(closes, lookback)
         current_z = z_series[-1]["z_score"] if z_series else None
         current_price = closes[-1]
 
-        # time_series 생성
         start_idx = lookback - 1
         time_series = []
         for i, z_entry in enumerate(z_series):
@@ -259,7 +221,7 @@ async def z_score_condition(
                         signal = "buy"
                     elif z_val > -exit_threshold and z_val < 0:
                         signal = "exit"
-                else:  # above
+                else:
                     if z_val > entry_threshold:
                         signal = "sell"
                     elif z_val < exit_threshold and z_val > 0:
@@ -289,14 +251,16 @@ async def z_score_condition(
             "current_price": current_price,
         })
 
-        # 조건 평가
         if current_z is not None:
+            prev_z = z_series[-2]["z_score"] if len(z_series) >= 2 else None
             if direction == "below":
-                passed_condition = current_z < -entry_threshold
+                state_now = current_z < -entry_threshold
+                state_prev = (prev_z < -entry_threshold) if prev_z is not None else None
             else:
-                passed_condition = current_z > entry_threshold
+                state_now = current_z > entry_threshold
+                state_prev = (prev_z > entry_threshold) if prev_z is not None else None
 
-            (passed if passed_condition else failed).append(sym_dict)
+            (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
         else:
             failed.append(sym_dict)
 

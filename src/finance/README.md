@@ -18,7 +18,6 @@ Programgarden Finance는 AI 시대에 맞춰 파이썬을 모르는 투자자도
 - **비동기 처리**: 모든 API 요청은 비동기와 동기로 분리하여 처리해서 높은 성능과 동시성 제공
 - **토큰 자동 관리**: OAuth 토큰 발급 및 갱신을 자동으로 처리하여 인증 관리 부담 최소화
 - **타입 안전성**: Pydantic 기반의 타입 검증으로 IDE 친화적이고 안전한 코드 작성 지원
-- **풍부한 예제**: `example/` 폴더에 국내 주식, 해외 주식, 선물옵션 각 기능별 실행 가능한 예제 제공
 
 ## 설치
 
@@ -283,7 +282,7 @@ if (resp.error_msg is None
     track_order(str(resp.block2.OrdNo))
 ```
 
-성공 시 `resp.block2.OrdNo` 를 SC1 (`주식주문체결`) 실시간 이벤트로 추적합니다. 예제: `example/korea_stock/run_CSPAT00601_with_SC1.py`.
+성공 시 `resp.block2.OrdNo` 를 SC1 (`주식주문체결`) 실시간 이벤트로 추적합니다.
 
 ### 호출 한도 응답 (`IGW00201`)
 
@@ -297,61 +296,6 @@ if (resp.error_msg is None
 | `block1` | data | `[]` | `[]` |
 
 → "빈 데이터" 와 "한도 초과" 는 `status_code` / `error_msg` 로 구분합니다. 모든 Korea Stock TR 은 라이브러리 내부 `on_rate_limit="wait"` + 공유 `rate_limit_key` 로 자동 throttle 되므로, 사용자가 직접 LS 한도를 초과하는 매우 드문 경우에만 `IGW00201` 이 노출됩니다.
-
-## 예제 코드
-
-`example/` 폴더에 다양한 실행 가능한 예제가 포함되어 있습니다.
-
-### 예제 폴더 구조
-
-```
-example/
-├── token/                      # OAuth 토큰 발급 예제
-│   └── run_token.py
-├── korea_stock/                # 국내 주식 예제
-│   ├── run_t1102.py           # 현재가 조회
-│   ├── run_CSPAT00601.py      # 현물 주문
-│   ├── run_CSPAQ12200.py      # 잔고 조회
-│   ├── real_S3_.py            # 실시간 체결 (KOSPI)
-│   ├── real_SC1.py            # 실시간 주문 체결
-│   ├── run_account_tracker.py # 계좌 추적 통합
-│   └── ...                    # 총 74개 예제
-├── overseas_stock/             # 해외 주식 예제
-│   ├── run_g3101.py           # 현재가 조회
-│   ├── run_g3102.py           # 해외지수 조회
-│   ├── run_COSAT00301.py      # 신규주문 (매수/매도)
-│   ├── run_COSAT00301_cancel.py  # 취소주문 (OrdPtnCode 08)
-│   ├── run_COSAT00311.py      # 정정주문
-│   ├── real_GSC.py            # 실시간 체결 구독
-│   ├── real_GSH.py            # 실시간 호가 구독
-│   └── ...
-└── overseas_futureoption/      # 해외 선물옵션 예제
-    ├── run_o3101.py           # 선물마스터 조회
-    ├── run_CIDBT00100.py      # 신규주문
-    ├── real_OVC.py            # 실시간 체결 구독
-    ├── real_OVH.py            # 실시간 호가 구독
-    └── ...
-```
-
-### 예제 실행 방법
-
-1. LS증권에서 API 키(App Key, App Secret)를 발급받습니다.
-2. 각 예제 파일의 `appkey`, `appsecretkey` 부분에 발급받은 키를 입력합니다.
-3. 예제를 실행합니다:
-
-```bash
-# 국내 주식 현재가 조회
-python example/korea_stock/run_t1102.py
-
-# 해외 주식 현재가 조회
-python example/overseas_stock/run_g3101.py
-
-# 해외 선물 마스터 조회
-python example/overseas_futureoption/run_o3101.py
-
-# 실시간 시세 구독
-python example/overseas_stock/real_GSC.py
-```
 
 ## API 참조
 
@@ -417,14 +361,10 @@ from programgarden_finance import (
 
 ## NXT trade ticks
 
-`ls.korea_stock().real().NS3()` exposes NXT quotes on the shared socket. See the
-[read-only example](example/korea_stock/real_NS3.py). This is quote support.
+`ls.korea_stock().real().NS3()` exposes NXT quotes on the shared socket. This is quote support.
 
 The existing `CSPAT00601InBlock1.MbrNo="NXT"` routes a direct SDK order to NXT.
-The [NXT limit-order preview](example/korea_stock/run_CSPAT00601_nxt.py) copies
-the supplied LS request and performs no login or submission when run.
 Workflow-node integration and live fills remain pending.
 
-`python example/korea_stock/run_t9945.py --nxt-only` performs read-only master
-queries and displays observed NXT eligibility. Missing flags remain unknown;
+NXT eligibility flags come from the t9945 master query. Missing flags remain unknown;
 current session, halt state and executable prices require separate checks.

@@ -1,14 +1,3 @@
-"""
-ProgramGarden Core - Backtest Nodes
-
-Backtest execution and result analysis nodes:
-- BacktestEngineNode: Unified backtest engine (execution + result)
-- BenchmarkCompareNode: Benchmark comparison
-
-HistoricalDataNode는 상품별 분리됨:
-- backtest_stock.py → OverseasStockHistoricalDataNode
-- backtest_futures.py → OverseasFuturesHistoricalDataNode
-"""
 
 from typing import Optional, List, Literal, Dict, Any, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -39,17 +28,11 @@ class BacktestEngineNode(BaseNode):
     category: NodeCategory = NodeCategory.ANALYSIS
     description: str = "i18n:nodes.BacktestEngineNode.description"
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # Input data binding: items { from, extract }
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     items: Optional[Dict[str, Any]] = Field(
         default=None,
         description="Data input configuration with from (source array) and extract (field mapping)",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # Basic backtest config
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     initial_capital: float = Field(
         default=10000,
         description="i18n:fields.BacktestEngineNode.initial_capital",
@@ -63,14 +46,10 @@ class BacktestEngineNode(BaseNode):
         description="i18n:fields.BacktestEngineNode.slippage",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # Position sizing config
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     position_sizing: Literal["equal_weight", "kelly", "fixed_percent", "fixed_amount", "atr_based"] = Field(
         default="equal_weight",
         description="i18n:fields.BacktestEngineNode.position_sizing",
     )
-    # Position sizing 개별 필드 (position_sizing 값에 따라 UI에서 동적 표시)
     kelly_fraction: Optional[float] = Field(
         default=0.25,
         description="i18n:fields.BacktestEngineNode.kelly_fraction",
@@ -96,9 +75,6 @@ class BacktestEngineNode(BaseNode):
         description="i18n:fields.BacktestEngineNode.atr_period",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # Exit rules config (개별 필드)
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     stop_loss_percent: Optional[float] = Field(
         default=None,
         description="i18n:fields.BacktestEngineNode.stop_loss_percent",
@@ -120,18 +96,11 @@ class BacktestEngineNode(BaseNode):
         description="i18n:fields.BacktestEngineNode.time_stop_days",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # Result analysis config
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # benchmark 필드 제거됨 - BenchmarkCompareNode 사용
     risk_free_rate: float = Field(
         default=0.02,
         description="i18n:fields.BacktestEngineNode.risk_free_rate",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # Trading rules config
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     allow_short: bool = Field(
         default=False,
         description="i18n:fields.BacktestEngineNode.allow_short",
@@ -141,9 +110,6 @@ class BacktestEngineNode(BaseNode):
         description="i18n:fields.BacktestEngineNode.allow_fractional",
     )
 
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # Display config (for UI/reporting)
-    # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     strategy_name: Optional[str] = Field(
         default=None,
         description="i18n:fields.BacktestEngineNode.strategy_name",
@@ -336,7 +302,6 @@ class BacktestEngineNode(BaseNode):
             type="signal_list",
             description="i18n:ports.signals",
         ),
-        # PortfolioNode에서 자본 배분 받을 때 사용
         InputPort(
             name="allocated_capital",
             type="float",
@@ -381,7 +346,6 @@ class BacktestEngineNode(BaseNode):
             FieldSchema, FieldType, FieldCategory, ExpressionMode, UIComponent
         )
         return {
-            # === DATA: items { from, extract } 방식 ===
             "items": FieldSchema(
                 name="items",
                 type=FieldType.OBJECT,
@@ -446,7 +410,6 @@ class BacktestEngineNode(BaseNode):
                     },
                 },
             ),
-            # === PARAMETERS: 핵심 백테스트 설정 ===
             "initial_capital": FieldSchema(
                 name="initial_capital",
                 type=FieldType.NUMBER,
@@ -479,7 +442,6 @@ class BacktestEngineNode(BaseNode):
                 example="equal_weight",
                 expected_type="str",
             ),
-            # === Position Sizing 개별 필드 (depends_on으로 동적 표시) ===
             "kelly_fraction": FieldSchema(
                 name="kelly_fraction",
                 type=FieldType.NUMBER,
@@ -557,7 +519,6 @@ class BacktestEngineNode(BaseNode):
                 example=14,
                 expected_type="int",
             ),
-            # === Exit Rules 개별 필드 (항상 표시, 선택 입력) ===
             "stop_loss_percent": FieldSchema(
                 name="stop_loss_percent",
                 type=FieldType.NUMBER,
@@ -618,8 +579,6 @@ class BacktestEngineNode(BaseNode):
                 example=10,
                 expected_type="int",
             ),
-            # benchmark 필드 제거됨 - BenchmarkCompareNode 사용
-            # === SETTINGS: 부가 설정 ===
             "commission_rate": FieldSchema(
                 name="commission_rate",
                 type=FieldType.NUMBER,
@@ -858,13 +817,11 @@ class BenchmarkCompareNode(BaseNode):
         ],
     }
 
-    # Dynamic input: multiple equity_curve bindings
     strategies: List[Any] = Field(
         default_factory=list,
         description="List of equity_curve data from BacktestEngineNode or strategy results",
     )
 
-    # Field mapping (for custom data sources)
     date_field: str = Field(
         default="date",
         description="Field name for date/time",
@@ -878,7 +835,6 @@ class BenchmarkCompareNode(BaseNode):
         description="Field name for strategy name",
     )
 
-    # Comparison settings
     ranking_metric: Literal["sharpe", "return", "mdd", "calmar"] = Field(
         default="sharpe",
         description="i18n:fields.BenchmarkCompareNode.ranking_metric",
@@ -947,7 +903,6 @@ class BenchmarkCompareNode(BaseNode):
                 ],
                 expected_type="list[dict | equity_curve]",
             ),
-            # === FIELD MAPPING: 필드명 매핑 (기본값 사용 가능) ===
             "date_field": FieldSchema(
                 name="date_field",
                 type=FieldType.STRING,
@@ -984,7 +939,6 @@ class BenchmarkCompareNode(BaseNode):
                 group="field_mapping",
                 collapsed=True,
             ),
-            # === PARAMETERS: 비교 설정 ===
             "ranking_metric": FieldSchema(
                 name="ranking_metric",
                 type=FieldType.ENUM,

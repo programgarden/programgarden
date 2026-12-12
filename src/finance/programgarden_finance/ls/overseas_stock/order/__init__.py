@@ -32,9 +32,6 @@ from programgarden_core.korea_alias import EnforceKoreanAliasMeta, require_korea
 
 
 class Order(BaseOrder):
-    """
-    LS증권 OpenAPI 주문 정보 클래스
-    """
 
     def __init__(self, token_manager: TokenManager):
         if not token_manager:
@@ -48,17 +45,6 @@ class Order(BaseOrder):
         header: Optional[COSAT00301RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCOSAT00301:
-        """
-        LS openAPI의 COSAT00301 미국 시장 주문을 요청합니다.
-
-        Args:
-            body (COSAT00301InBlock1): 미국 시장 주문 요청을 위한 입력 데이터입니다.
-            header (Optional[COSAT00301RequestHeader]): 요청 헤더 데이터 블록
-            options (Optional[SetupOptions]): 설정 옵션
-
-        Returns:
-            TrCOSAT00301: 미국 시장 주문을 요청하기 위한 TrCOSAT00301 인스턴스
-        """
         request_data = COSAT00301Request(
             body={
                 "COSAT00301InBlock1": body
@@ -85,17 +71,6 @@ class Order(BaseOrder):
         header: Optional[COSAT00311RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCOSAT00311:
-        """
-        LS openAPI의 COSAT00311 미국 시장 정정 주문을 요청합니다.
-
-        Args:
-            body (COSAT00311InBlock1): 미국 시장 정정 주문 요청을 위한 입력 데이터입니다.
-            header (Optional[COSAT00311RequestHeader]): 요청 헤더 데이터 블록
-            options (Optional[SetupOptions]): 설정 옵션
-
-        Returns:
-            TrCOSAT00311: 미국 시장 정정 주문을 요청하기 위한 TrCOSAT00311 인스턴스
-        """
         request_data = COSAT00311Request(
             body={
                 "COSAT00311InBlock1": body
@@ -120,17 +95,6 @@ class Order(BaseOrder):
         header: Optional[COSMT00300RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCOSMT00300:
-        """
-        LS openAPI의 COSMT00300 미국 시장 주문을 요청합니다.
-
-        Args:
-            body (COSMT00300InBlock1): 미국 시장 주문 요청을 위한 입력 데이터입니다.
-            header (Optional[COSMT00300RequestHeader]): 요청 헤더 데이터 블록
-            options (Optional[SetupOptions]): 설정 옵션
-
-        Returns:
-            TrCOSMT00300: 미국 시장 주문을 요청하기 위한 TrCOSMT00300 인스턴스
-        """
         request_data = COSMT00300Request(
             body={
                 "COSMT00300InBlock1": body
@@ -154,17 +118,6 @@ class Order(BaseOrder):
         header: Optional[COSAT00400RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCOSAT00400:
-        """
-        LS openAPI의 COSAT00400 해외주식 예약주문 등록 및 취소를 요청합니다.
-
-        Args:
-            body (COSAT00400InBlock1): 해외주식 예약주문 등록 및 취소 요청을 위한 입력 데이터입니다.
-            header (Optional[COSAT00400RequestHeader]): 요청 헤더 데이터 블록
-            options (Optional[SetupOptions]): 설정 옵션
-
-        Returns:
-            TrCOSAT00400: 해외주식 예약주문 등록 및 취소를 요청하기 위한 TrCOSAT00400 인스턴스
-        """
         request_data = COSAT00400Request(
             body={
                 "COSAT00400InBlock1": body

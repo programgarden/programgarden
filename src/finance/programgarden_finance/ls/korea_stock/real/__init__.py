@@ -1,14 +1,8 @@
-"""Domestic realtime quotes and account events on one shared socket.
-
-Supports fourteen TR clients: nine market feeds (S3_, K3_, H1_, HA_, NH1,
-NS3, IJ_, DVI, NVI) and five account order feeds (SC0 through SC4).
-"""
 
 from programgarden_core.bases import BaseReal
 from programgarden_finance.ls.real_base import RealRequestAbstract, DEFAULT_MAX_SUBSCRIBE_SYMBOLS
 from programgarden_finance.ls.token_manager import TokenManager
 
-# ─── 시세 TR imports ───
 from .S3_ import RealS3_
 from .S3_.blocks import (
     S3_RealRequest, S3_RealRequestHeader, S3_RealRequestBody,
@@ -55,7 +49,6 @@ from .NVI.blocks import (
     NVIRealResponseHeader, NVIRealResponseBody, NVIRealResponse,
 )
 
-# ─── 주문 TR imports ───
 from .SC0 import RealSC0
 from .SC0.blocks import (
     SC0RealRequest, SC0RealRequestHeader, SC0RealRequestBody,
@@ -86,10 +79,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class Real(RealRequestAbstract, BaseReal):
-    """Domestic quotes and account events, shared per token-manager instance.
-
-    NS3 is an NXT quote stream. It does not identify an SC1 execution venue.
-    """
 
     def __init__(
         self,
@@ -116,20 +105,9 @@ class Real(RealRequestAbstract, BaseReal):
             raise ValueError("token_manager is required")
         self.token_manager = token_manager
 
-    # Market quote clients (nine TRs).
 
     @require_korean_alias
     def S3_(self) -> RealS3_:
-        """KOSPI 체결(S3_) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the S3_ client for subscribing to real-time KOSPI trade execution data.
-            Provides tick-by-tick trade data (price, volume, change) for KOSPI-listed stocks.
-
-        KO:
-            KOSPI 종목의 실시간 체결(틱) 데이터를 구독하기 위한 S3_ 클라이언트를 반환합니다.
-            현재가, 거래량, 등락률 등 체결 데이터를 실시간으로 수신합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealS3_(parent=self)
@@ -139,14 +117,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def K3_(self) -> RealK3_:
-        """KOSDAQ 체결(K3_) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the K3_ client for subscribing to real-time KOSDAQ trade execution data.
-
-        KO:
-            KOSDAQ 종목의 실시간 체결(틱) 데이터를 구독하기 위한 K3_ 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealK3_(parent=self)
@@ -156,14 +126,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def H1_(self) -> RealH1_:
-        """KOSPI 호가잔량(H1_) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the H1_ client for subscribing to real-time KOSPI 10-level order book data.
-
-        KO:
-            KOSPI 종목의 실시간 10단계 호가잔량 데이터를 구독하기 위한 H1_ 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealH1_(parent=self)
@@ -173,14 +135,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def HA_(self) -> RealHA_:
-        """KOSDAQ 호가잔량(HA_) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the HA_ client for subscribing to real-time KOSDAQ 10-level order book data.
-
-        KO:
-            KOSDAQ 종목의 실시간 10단계 호가잔량 데이터를 구독하기 위한 HA_ 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealHA_(parent=self)
@@ -190,7 +144,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def NS3(self) -> RealNS3:
-        """Return the NXT trade-tick client after connecting the shared socket."""
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealNS3(parent=self)
@@ -199,16 +152,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def NH1(self) -> RealNH1:
-        """(NXT) 호가잔량(NH1) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the NH1 client for subscribing to real-time NXT 10-level order book data.
-            NXT (Next Trading System) is a separate exchange with its own stock codes.
-
-        KO:
-            NXT(넥스트거래소) 종목의 실시간 10단계 호가잔량 데이터를 구독하기 위한
-            NH1 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealNH1(parent=self)
@@ -218,16 +161,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def IJ_(self) -> RealIJ_:
-        """업종지수(IJ_) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the IJ_ client for subscribing to real-time sector index data.
-            Supports KOSPI('001'), KOSDAQ('301'), and other sector indices.
-
-        KO:
-            업종지수의 실시간 데이터를 구독하기 위한 IJ_ 클라이언트를 반환합니다.
-            KOSPI('001'), KOSDAQ('301') 등 업종코드를 지정하여 구독합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealIJ_(parent=self)
@@ -237,16 +170,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def DVI(self) -> RealDVI:
-        """시간외단일가 VI발동해제(DVI) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the DVI client for subscribing to KRX Volatility Interruption events.
-            VI (Volatility Interruption) triggers when price moves exceed thresholds.
-
-        KO:
-            KRX 시간외단일가 VI(변동성완화장치) 발동/해제 이벤트를 구독하기 위한
-            DVI 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealDVI(parent=self)
@@ -256,15 +179,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def NVI(self) -> RealNVI:
-        """(NXT) VI발동해제(NVI) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the NVI client for subscribing to NXT Volatility Interruption events.
-
-        KO:
-            NXT(넥스트거래소) VI(변동성완화장치) 발동/해제 이벤트를 구독하기 위한
-            NVI 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealNVI(parent=self)
@@ -272,20 +186,9 @@ class Real(RealRequestAbstract, BaseReal):
     NXT_VI발동해제 = NVI
     NXT_VI발동해제.__doc__ = "NXT VI(변동성완화장치) 발동/해제 이벤트를 구독합니다."
 
-    # ─── 주문 TR 메서드 (5개) ───
 
     @require_korean_alias
     def SC0(self) -> RealSC0:
-        """주식주문접수(SC0) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the SC0 client for subscribing to stock order acceptance events.
-            Notifies when a new order, modification, or cancellation is accepted.
-
-        KO:
-            주식주문접수 이벤트를 구독하기 위한 SC0 클라이언트를 반환합니다.
-            신규주문, 정정, 취소 접수 시 실시간으로 알림을 수신합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealSC0(parent=self)
@@ -295,16 +198,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def SC1(self) -> RealSC1:
-        """주식주문체결(SC1) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the SC1 client for subscribing to stock order execution events.
-            Notifies when an order is filled (executed) at the exchange.
-
-        KO:
-            주식주문체결 이벤트를 구독하기 위한 SC1 클라이언트를 반환합니다.
-            거래소에서 주문이 체결될 때 실시간으로 알림을 수신합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealSC1(parent=self)
@@ -314,14 +207,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def SC2(self) -> RealSC2:
-        """주식주문정정(SC2) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the SC2 client for subscribing to stock order modification events.
-
-        KO:
-            주식주문정정 이벤트를 구독하기 위한 SC2 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealSC2(parent=self)
@@ -331,14 +216,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def SC3(self) -> RealSC3:
-        """주식주문취소(SC3) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the SC3 client for subscribing to stock order cancellation events.
-
-        KO:
-            주식주문취소 이벤트를 구독하기 위한 SC3 클라이언트를 반환합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealSC3(parent=self)
@@ -348,16 +225,6 @@ class Real(RealRequestAbstract, BaseReal):
 
     @require_korean_alias
     def SC4(self) -> RealSC4:
-        """주식주문거부(SC4) 실시간 클라이언트를 반환합니다.
-
-        EN:
-            Returns the SC4 client for subscribing to stock order rejection events.
-            Notifies when an order is rejected by the exchange.
-
-        KO:
-            주식주문거부 이벤트를 구독하기 위한 SC4 클라이언트를 반환합니다.
-            거래소에서 주문이 거부될 때 실시간으로 알림을 수신합니다.
-        """
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
         return RealSC4(parent=self)
@@ -369,7 +236,6 @@ class Real(RealRequestAbstract, BaseReal):
 __all__ = [
     Real,
 
-    # ─── 시세 TR ───
     S3_RealRequest, S3_RealRequestBody, S3_RealRequestHeader,
     S3_RealResponseBody, S3_RealResponseHeader, S3_RealResponse,
     K3_RealRequest, K3_RealRequestBody, K3_RealRequestHeader,
@@ -389,7 +255,6 @@ __all__ = [
     NVIRealRequest, NVIRealRequestBody, NVIRealRequestHeader,
     NVIRealResponseBody, NVIRealResponseHeader, NVIRealResponse,
 
-    # ─── 주문 TR ───
     SC0RealRequest, SC0RealRequestBody, SC0RealRequestHeader,
     SC0RealResponseBody, SC0RealResponseHeader, SC0RealResponse,
     SC1RealRequest, SC1RealRequestBody, SC1RealRequestHeader,
@@ -401,7 +266,6 @@ __all__ = [
     SC4RealRequest, SC4RealRequestBody, SC4RealRequestHeader,
     SC4RealResponseBody, SC4RealResponseHeader, SC4RealResponse,
 
-    # ─── 클라이언트 ───
     RealS3_, RealK3_, RealH1_, RealHA_,
     RealNS3, RealNH1, RealIJ_, RealDVI, RealNVI,
     RealSC0, RealSC1, RealSC2, RealSC3, RealSC4,

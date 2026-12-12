@@ -21,12 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1481(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1481 시간외등락율상위 클래스입니다.
-
-    시간외 거래에서 등락율 상위 종목을 조회합니다.
-    idx 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1481Request):
         super().__init__(
@@ -95,7 +89,6 @@ class TrT1481(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1481Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1481Response]:
-        """동기 방식으로 시간외등락율상위 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1481Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1481 response missing continuation data")
@@ -105,7 +98,6 @@ class TrT1481(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1481Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1481Response]:
-        """비동기 방식으로 시간외등락율상위 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1481Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1481 response missing continuation data")

@@ -1,16 +1,3 @@
-"""
-Support/Resistance Levels (지지/저항 레벨) 플러그인
-
-OHLCV 히스토리에서 Swing High/Low 기반으로 지지/저항 레벨을 동적으로 감지하고,
-비슷한 가격대의 레벨을 클러스터링하여 강도를 평가합니다.
-
-- PivotPoint과 차별: 전일 HLC 공식이 아닌 실제 가격 구조(swing)에서 레벨 감지
-- BreakoutRetest와 차별: 단순 고/저점이 아닌 클러스터링 + 강도 평가
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {lookback, swing_strength, cluster_tolerance, min_cluster_size, proximity_threshold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -105,27 +92,10 @@ def find_swing_points(
     dates: List[str],
     strength: int = 5,
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """
-    Swing High/Low 감지
-
-    N봉 전후 비교로 로컬 극점을 추출합니다.
-    - swing_high: 양쪽 N봉보다 고가가 높은 봉
-    - swing_low: 양쪽 N봉보다 저가가 낮은 봉
-
-    Args:
-        highs: 고가 리스트
-        lows: 저가 리스트
-        dates: 날짜 리스트
-        strength: 양쪽 비교 봉 수
-
-    Returns:
-        {"swing_highs": [...], "swing_lows": [...]}
-    """
     swing_highs = []
     swing_lows = []
 
     for i in range(strength, len(highs) - strength):
-        # Swing High: 현재 고가가 양쪽 N봉의 고가보다 모두 높은지
         is_swing_high = all(
             highs[i] > highs[i - j] and highs[i] > highs[i + j]
             for j in range(1, strength + 1)
@@ -138,7 +108,6 @@ def find_swing_points(
                 "type": "resistance",
             })
 
-        # Swing Low: 현재 저가가 양쪽 N봉의 저가보다 모두 낮은지
         is_swing_low = all(
             lows[i] < lows[i - j] and lows[i] < lows[i + j]
             for j in range(1, strength + 1)
@@ -159,25 +128,9 @@ def cluster_levels(
     tolerance: float = 0.015,
     min_size: int = 2,
 ) -> List[Dict[str, Any]]:
-    """
-    비슷한 가격대의 레벨을 클러스터로 묶기
-
-    tolerance 범위 내 레벨들을 하나의 구역(zone)으로 합산합니다.
-    - 구역 강도 = 구성 레벨 수 (touch_count)
-    - 구역 가격 = 구성 레벨들의 평균
-
-    Args:
-        levels: 레벨 리스트 [{price, type, ...}, ...]
-        tolerance: 클러스터 묶음 범위 (비율)
-        min_size: 최소 클러스터 구성 수
-
-    Returns:
-        클러스터 리스트 [{price, type, touch_count, levels, ...}, ...]
-    """
     if not levels:
         return []
 
-    # 가격 기준 정렬
     sorted_levels = sorted(levels, key=lambda x: x["price"])
     clusters = []
     used = [False] * len(sorted_levels)
@@ -186,7 +139,6 @@ def cluster_levels(
         if used[i]:
             continue
 
-        # 이 레벨을 중심으로 tolerance 범위 내 레벨 수집
         cluster_members = [level]
         used[i] = True
 
@@ -198,10 +150,8 @@ def cluster_levels(
                 cluster_members.append(sorted_levels[j])
                 used[j] = True
 
-        # 최소 크기 이상인 클러스터만 유효
         if len(cluster_members) >= min_size:
             avg_price = sum(m["price"] for m in cluster_members) / len(cluster_members)
-            # 클러스터 타입: 구성 레벨의 다수결
             type_counts = {}
             for m in cluster_members:
                 t = m.get("type", "support")
@@ -217,7 +167,6 @@ def cluster_levels(
                 "levels": cluster_members,
             })
         else:
-            # 단일 레벨도 클러스터로 포함 (min_size=1일 때)
             if min_size <= 1:
                 clusters.append({
                     "price": round(level["price"], 4),
@@ -237,18 +186,6 @@ def find_nearest_levels(
     direction: str = "support",
     threshold: float = 0.02,
 ) -> Dict[str, Any]:
-    """
-    현재가에서 가장 가까운 S/R 레벨 찾기
-
-    Args:
-        current_price: 현재 가격
-        clusters: 클러스터 리스트
-        direction: "support", "resistance", "both"
-        threshold: 근접 허용 범위 (비율)
-
-    Returns:
-        {nearest_support, nearest_resistance, is_near_level, signal, ...}
-    """
     if not clusters or current_price <= 0:
         return {
             "nearest_support": None,
@@ -258,11 +195,9 @@ def find_nearest_levels(
             "distance_pct": None,
         }
 
-    # 방향별 필터링
     support_levels = [c for c in clusters if c["type"] == "support"]
     resistance_levels = [c for c in clusters if c["type"] == "resistance"]
 
-    # 현재가 아래의 지지 레벨 중 가장 가까운 것
     nearest_support = None
     support_distance = float("inf")
     for level in support_levels:
@@ -272,7 +207,6 @@ def find_nearest_levels(
                 support_distance = dist
                 nearest_support = level
 
-    # 현재가 위의 저항 레벨 중 가장 가까운 것
     nearest_resistance = None
     resistance_distance = float("inf")
     for level in resistance_levels:
@@ -282,7 +216,6 @@ def find_nearest_levels(
                 resistance_distance = dist
                 nearest_resistance = level
 
-    # 근접 여부 판별 + 신호 생성
     is_near_level = False
     signal = None
     distance_pct = None
@@ -297,7 +230,6 @@ def find_nearest_levels(
 
     if direction == "resistance" or direction == "both":
         if nearest_resistance and resistance_distance <= threshold:
-            # both 모드에서 저항이 더 가까우면 저항 우선
             if not is_near_level or resistance_distance < support_distance:
                 is_near_level = True
                 signal = "sell"
@@ -333,9 +265,6 @@ async def support_resistance_levels_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """
-    Support/Resistance Levels 조건 평가
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -363,7 +292,6 @@ async def support_resistance_levels_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -380,7 +308,6 @@ async def support_resistance_levels_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -402,7 +329,6 @@ async def support_resistance_levels_condition(
     symbol_results = []
     values = []
 
-    # swing point 감지에 최소 필요한 봉 수: swing_strength * 2 + 1
     min_required = swing_strength * 2 + 1
 
     for sym_info in target_symbols:
@@ -427,7 +353,6 @@ async def support_resistance_levels_condition(
 
         rows_sorted = sorted(rows, key=lambda x: x.get(date_field, ""))
 
-        # lookback 기간만큼만 사용
         if len(rows_sorted) > lookback:
             rows_sorted = rows_sorted[-lookback:]
 
@@ -444,7 +369,6 @@ async def support_resistance_levels_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 데이터 추출
         highs = []
         lows = []
         closes = []
@@ -476,11 +400,9 @@ async def support_resistance_levels_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 1. Swing Point 감지
         swings = find_swing_points(highs, lows, dates, swing_strength)
         all_levels = swings["swing_highs"] + swings["swing_lows"]
 
-        # 방향 필터링
         if direction == "support":
             filtered_levels = swings["swing_lows"]
         elif direction == "resistance":
@@ -488,19 +410,15 @@ async def support_resistance_levels_condition(
         else:
             filtered_levels = all_levels
 
-        # 2. 클러스터링
         clusters = cluster_levels(filtered_levels, cluster_tolerance, min_cluster_size)
 
-        # both 모드: 전체 레벨로 클러스터링
         all_clusters = cluster_levels(all_levels, cluster_tolerance, min_cluster_size)
 
-        # 3. 현재가 근접 레벨 판별
         current_price = closes[-1] if closes else 0
         nearest_info = find_nearest_levels(
             current_price, all_clusters, direction, proximity_threshold
         )
 
-        # symbol_results 구성
         sym_result = {
             "symbol": symbol,
             "exchange": exchange,
@@ -524,7 +442,6 @@ async def support_resistance_levels_condition(
         }
         symbol_results.append(sym_result)
 
-        # time_series 생성
         time_series = []
         for i, row in enumerate(rows_sorted):
             entry = {
@@ -543,7 +460,6 @@ async def support_resistance_levels_condition(
                 "signal": None,
                 "side": "long",
             }
-            # 마지막 봉에 근접 신호 표시
             if i == len(rows_sorted) - 1 and nearest_info["signal"]:
                 entry["signal"] = nearest_info["signal"]
             time_series.append(entry)
@@ -554,7 +470,6 @@ async def support_resistance_levels_condition(
             "time_series": time_series,
         })
 
-        # 조건 평가: 현재가가 방향에 맞는 레벨 근접
         if nearest_info["is_near_level"]:
             passed.append(sym_dict)
         else:

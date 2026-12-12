@@ -1,45 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t8408 (업종차트(틱/n틱) / sector tick chart).
-
-t8408 returns a **tick / N-tick chart** for one market sector / index. The
-response is a two-block chart envelope:
-    - ``t8408OutBlock`` (``cont_block``) — metadata + continuation cursor:
-      previous-day and today's sector index OHLC, traded volume, the
-      continuation cursors (``cts_date`` / ``cts_time``), session start/end
-      times and the record count. Present only while more data is available.
-    - ``t8408OutBlock1`` (``block``) — list of tick bars (one row per bar),
-      each carrying the bar date/time, the bar OHLC and the traded volume.
-
-Pagination is via the ``cts_date`` / ``cts_time`` continuation cursors (feed
-the previous response's ``cont_block.cts_date`` / ``cont_block.cts_time`` back
-into the next request's InBlock).
-
-REST endpoint: ``POST /indtp/chart`` (``KOREA_STOCK_INDTP_CHART_URL``). This
-is a **distinct** endpoint from the 업종(sector) market-data TRs
-(t1511 / t1514 / t1516), which route to ``/indtp/market-data``.
-
-AI-chatbot field-disambiguation note (IMPORTANT — read before mapping fields):
-    Every OHLC value in this TR is a **sector INDEX level (index points),
-    NOT a KRW price**. The previous-day OHLC (``jisiga`` / ``jihigh`` /
-    ``jilow`` / ``jiclose``), today's OHLC (``disiga`` / ``dihigh`` /
-    ``dilow`` / ``diclose``) and each bar's OHLC (``open`` / ``high`` /
-    ``low`` / ``close``) are all index points. Do **not** interpret them as
-    won prices.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas``):
-    - Index OHLC fields are typed ``float``. LS may serialize these values as
-      JSON strings ("2610.85"); Pydantic v2 auto-coerces them to ``float``.
-    - LS declares an OHLC scale of 10.2 for the index fields.
-    - ``stime`` / ``etime`` are 'HHMMSS' placeholders declared currently
-      unused per LS spec; not guessed here (no-inference).
-    - ``dshmin`` carries the LS label '분(minutes)'; its exact semantics are
-      not further declared by LS spec (declared length 2 only) — not guessed.
-    - ``cts_time`` declared length is 10; treat continuation cursors as opaque
-      LS-defined tokens.
-    - OutBlock1 ``examples`` are the literal values from the LS REST sample
-      response (shcode '001', date 20230605).
-
-Added by LS Securities on 2026-06-04.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -50,17 +8,14 @@ from ...models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T8408RequestHeader(BlockRequestHeader):
-    """t8408 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T8408ResponseHeader(BlockResponseHeader):
-    """t8408 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T8408InBlock(BaseModel):
-    """t8408InBlock — input block for the sector tick-chart query (all fields required)."""
 
     shcode: str = Field(
         ...,
@@ -158,7 +113,6 @@ class T8408InBlock(BaseModel):
 
 
 class T8408Request(BaseModel):
-    """t8408 request envelope."""
 
     header: T8408RequestHeader = T8408RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -178,7 +132,6 @@ class T8408Request(BaseModel):
 
 
 class T8408OutBlock(BaseModel):
-    """t8408OutBlock — metadata + continuation cursor block (present only when more data exists)."""
 
     shcode: str = Field(
         default="",
@@ -320,7 +273,6 @@ class T8408OutBlock(BaseModel):
 
 
 class T8408OutBlock1(BaseModel):
-    """t8408OutBlock1 — one tick bar in the sector chart."""
 
     date: str = Field(
         default="",
@@ -383,7 +335,6 @@ class T8408OutBlock1(BaseModel):
 
 
 class T8408Response(BaseModel):
-    """t8408 response envelope."""
 
     header: Optional[T8408ResponseHeader] = None
     cont_block: Optional[T8408OutBlock] = Field(

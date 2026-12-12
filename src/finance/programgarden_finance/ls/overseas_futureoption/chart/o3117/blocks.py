@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3117 (Overseas futures/options tick chart).
-
-o3117 retrieves tick-based chart data for a given overseas futures/options symbol.
-The response carries:
-
-    - ``OutBlock`` — echoed request parameters plus server-side metadata
-      (symbol, record count, continuation sequence, continuation day flag).
-    - ``OutBlock1`` — list of tick-bar rows (date, time, OHLCV).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase. Where the
-      Korean spec ends with "등" (etc.), the description states "consume as
-      returned by LS" rather than inventing additional enum values.
-    - Multiplier, tick value, and PnL math are not declared — never inferred.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3117.py``
-      where present.
-"""
 
 from typing import List, Literal, Optional
 
@@ -30,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3117RequestHeader(BlockRequestHeader):
-    """o3117 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3117ResponseHeader(BlockResponseHeader):
-    """o3117 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3117InBlock(BaseModel):
-    """o3117InBlock — input block for the tick chart query."""
 
     shcode: str = Field(
         ...,
@@ -87,7 +62,6 @@ class O3117InBlock(BaseModel):
 
 
 class O3117Request(BaseModel):
-    """o3117 full request envelope (header + body + setup options)."""
 
     header: O3117RequestHeader = Field(
         O3117RequestHeader(
@@ -119,12 +93,6 @@ class O3117Request(BaseModel):
 
 
 class O3117OutBlock(BaseModel):
-    """o3117OutBlock — echoed request parameters and server-side metadata.
-
-    LS echoes the request inputs back in OutBlock along with the record count
-    and continuation keys for paged retrieval. The actual tick-bar rows live
-    in ``OutBlock1``.
-    """
 
     shcode: str = Field(
         default="",
@@ -153,12 +121,6 @@ class O3117OutBlock(BaseModel):
 
 
 class O3117OutBlock1(BaseModel):
-    """o3117OutBlock1 — tick-bar row.
-
-    Decimal scale, currency unit, and time ordering of consecutive rows are
-    not declared in the source available to this codebase — consume as
-    returned by LS. Multiplier and tick value are not declared — never inferred.
-    """
 
     date: str = Field(
         default="",
@@ -211,7 +173,6 @@ class O3117OutBlock1(BaseModel):
 
 
 class O3117Response(BaseModel):
-    """o3117 full response envelope."""
 
     header: Optional[O3117ResponseHeader] = Field(
         None,
@@ -253,7 +214,6 @@ class O3117Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

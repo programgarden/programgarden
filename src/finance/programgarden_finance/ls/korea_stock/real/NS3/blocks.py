@@ -1,22 +1,14 @@
-"""NS3 NXT trade ticks from the owner-supplied LS contract and observed wire.
-
-All values in the supplied example and ten directly observed ticks were strings.
-Preserve clocks and leading zeros. Missing values remain None, never a measured
-zero. Source-required metadata is not a promise of future wire availability.
-Do not copy S3_ sign/status enums, traded-value units or strength formulas: the
-supplied NS3 contract does not state them. See docs/ns3_contract.md.
-"""
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class NS3RealRequestHeader(BlockRealRequestHeader):
-    """Standard LS subscription header; token is supplied at runtime."""
+    """"""
 
 
 class NS3RealResponseHeader(BlockRealResponseHeader):
-    """NS3 subscription acknowledgement or trade header."""
+    """"""
 
 
 class NS3RealRequestBody(BaseModel):
@@ -53,7 +45,6 @@ def _wire_field(label: str, source_type: str, length: str):
 
 
 class NS3RealResponseBody(BaseModel):
-    """Raw tick values; retain unknown additions and inspect field presence."""
     model_config = ConfigDict(extra="allow", coerce_numbers_to_str=True)
     chetime: Optional[str] = _wire_field('Trade time', 'String', '6')
     sign: Optional[str] = _wire_field('Previous-day change flag', 'String', '1')

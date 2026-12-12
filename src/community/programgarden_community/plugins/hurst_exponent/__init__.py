@@ -1,13 +1,3 @@
-"""
-HurstExponent (허스트 지수) 플러그인
-
-R/S 분석으로 시계열의 장기 기억 특성을 측정합니다.
-H > 0.5: 추세 지속, H < 0.5: 평균회귀, H ≈ 0.5: 랜덤워크
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {min_window, max_window, num_windows, signal_type, h_threshold}
-"""
 
 import math
 from typing import List, Dict, Any, Optional
@@ -87,7 +77,6 @@ HURST_EXPONENT_SCHEMA = PluginSchema(
 
 
 def _rs_for_window(returns: List[float], window: int) -> float:
-    """특정 윈도우 크기의 평균 R/S 계산"""
     n = len(returns)
     if n < window or window < 2:
         return 0.0
@@ -125,17 +114,11 @@ def calculate_hurst(
     max_window: int = 100,
     num_windows: int = 10,
 ) -> Optional[float]:
-    """Hurst 지수 계산 (R/S 분석)
-
-    Returns:
-        Hurst 지수 (0-1) 또는 None
-    """
     if len(prices) < max_window + 1:
         max_window = len(prices) - 1
     if max_window < min_window + 2:
         return None
 
-    # 로그 수익률
     returns = []
     for i in range(1, len(prices)):
         if prices[i - 1] > 0 and prices[i] > 0:
@@ -146,7 +129,6 @@ def calculate_hurst(
     if len(returns) < min_window:
         return None
 
-    # 여러 윈도우 크기에서 R/S 계산
     step = max(1, (max_window - min_window) // max(num_windows - 1, 1))
     windows = list(range(min_window, max_window + 1, step))
     if not windows:
@@ -164,7 +146,6 @@ def calculate_hurst(
     if len(log_n) < 3:
         return None
 
-    # 선형 회귀: log(R/S) = H * log(n) + c
     n_pts = len(log_n)
     sum_x = sum(log_n)
     sum_y = sum(log_rs)
@@ -180,7 +161,6 @@ def calculate_hurst(
 
 
 def classify_regime(h: float, h_threshold: float) -> str:
-    """허스트 지수로 시장 레짐 분류"""
     if h > h_threshold:
         return "trending"
     elif h < (1.0 - h_threshold):
@@ -195,7 +175,6 @@ async def hurst_exponent_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Hurst Exponent 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")

@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CIDBT00900 (Overseas Futures Modify Order).
-
-CIDBT00900 modifies (정정) an existing overseas futures order. ``FutsOrdTpCode``
-is fixed at '2' (정정). The original LS-assigned order number must be supplied
-via ``OvrsFutsOrgOrdNo``. ``FutsOrdPtnCode`` is fixed at '2' (지정가) — modify
-operations require a limit price.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Enum codes (FutsOrdTpCode, BnsTpCode, FutsOrdPtnCode) are documented
-      verbatim from the Korean source docstring.
-    - Decimal scale, currency unit, contract multiplier, and tick-value
-      semantics for overseas futures are NOT declared in the source available
-      to this codebase. Where ambiguous, descriptions state
-      "consume as returned by LS" or "not declared in available source".
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_CIDBT00900.py``
-      (ADZ25 modify of order '2250') plus safe placeholder values. Account
-      number placeholder "12345678901" is always used — never real accounts.
-
-SAFETY: This is a live order-modification TR. Examples are illustrative only
-and must NOT be used as-is to submit real order modifications.
-"""
 
 from typing import Literal, Optional
 from pydantic import BaseModel, PrivateAttr, Field
@@ -32,22 +7,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDBT00900RequestHeader(BlockRequestHeader):
-    """CIDBT00900 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDBT00900ResponseHeader(BlockResponseHeader):
-    """CIDBT00900 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDBT00900InBlock1(BaseModel):
-    """CIDBT00900InBlock1 — input block for an overseas futures modify order.
-
-    ``FutsOrdTpCode`` is always '2' (정정) and ``FutsOrdPtnCode`` is always '2'
-    (지정가). ``OvrsFutsOrgOrdNo`` identifies the existing order to modify;
-    the remaining fields specify the revised order parameters.
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -165,7 +132,6 @@ class CIDBT00900InBlock1(BaseModel):
 
 
 class CIDBT00900Request(BaseModel):
-    """CIDBT00900 full request envelope (header + body + setup options)."""
 
     header: CIDBT00900RequestHeader = Field(
         CIDBT00900RequestHeader(
@@ -197,12 +163,6 @@ class CIDBT00900Request(BaseModel):
 
 
 class CIDBT00900OutBlock1(BaseModel):
-    """CIDBT00900OutBlock1 — input echo block for the modify order request.
-
-    LS echoes the InBlock1 inputs back in OutBlock1. Additional server-side
-    fields ``RegBrnNo``, ``AcntNo``, and ``Pwd`` identify the originating
-    branch / account.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -312,12 +272,6 @@ class CIDBT00900OutBlock1(BaseModel):
 
 
 class CIDBT00900OutBlock2(BaseModel):
-    """CIDBT00900OutBlock2 — modification acknowledgment block.
-
-    Carries the LS-assigned overseas futures order number for the modified
-    order plus an inner message string. Present only on a successful
-    modification.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -354,7 +308,6 @@ class CIDBT00900OutBlock2(BaseModel):
 
 
 class CIDBT00900Response(BaseModel):
-    """CIDBT00900 full response envelope."""
 
     header: Optional[CIDBT00900ResponseHeader] = Field(
         None,
@@ -395,7 +348,6 @@ class CIDBT00900Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

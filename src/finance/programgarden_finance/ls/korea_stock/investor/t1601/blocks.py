@@ -1,48 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1601 (investor-by-category aggregate / 투자자별종합).
-
-t1601 returns a per-investor-category buy / sell / delta / net-buy
-snapshot across six different market segments (KOSPI stock, KOSDAQ
-stock, futures, call options, put options, ELW). The response carries
-six ``OutBlock`` entries (``block1`` … ``block6``) sharing the same
-``T1601InvestorBlock`` schema with 12 investor categories.
-
-Investor-category code mapping (consistent across this TR family —
-t1601 / t1602 / t1603 / t1617 / t1664):
-    - _08 = 개인 (individual / retail)
-    - _17 = 외국인 (foreign aggregate)
-    - _18 = 기관계 (institutional aggregate)
-    - _01 = 증권 (securities firms)
-    - _03 = 투신 (investment trust)
-    - _04 = 은행 (bank)
-    - _02 = 보험 (insurance)
-    - _05 = 종금 (merchant bank)
-    - _06 = 기금 (pension / fund)
-    - _11 = 국가 (state)
-    - _07 = 기타 (other)
-    - _00 = 사모펀드 (private fund)
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - The unit of every per-investor column (currency vs. quantity) is
-      determined by the corresponding ``gubun*`` mode in ``InBlock``;
-      same field name carries different units across modes.
-    - Sign convention on ``rate_*`` (증감) and ``svolume_*`` (순매수)
-      columns is NOT declared in the available source — [+, -, 0]
-      examples preserve symmetry.
-    - The investor-code field name on individual (``tjjcode_08``) and
-      on every other category (``jjcode_NN``) differs by one character
-      ("tjj" vs. "jj") per the LS source — preserved verbatim, NOT
-      normalized to a single name.
-    - ``gubun3`` is documented in the LS source as "사용안함" (unused);
-      preserved as default-empty plain string.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1601.py``
-      (``gubun1='1'``, ``gubun2='1'``, ``gubun4='1'`` → quantity mode
-      across stock / option / future).
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -53,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1601RequestHeader(BlockRequestHeader):
-    """t1601 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1601ResponseHeader(BlockResponseHeader):
-    """t1601 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1601InBlock(BaseModel):
-    """t1601InBlock — input block for the investor-by-category aggregate query."""
 
     gubun1: Literal["1", "2"] = Field(
         ...,
@@ -113,7 +65,6 @@ class T1601InBlock(BaseModel):
 
 
 class T1601Request(BaseModel):
-    """t1601 request envelope."""
 
     header: T1601RequestHeader = T1601RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -133,17 +84,6 @@ class T1601Request(BaseModel):
 
 
 class T1601InvestorBlock(BaseModel):
-    """t1601 investor block — shared schema for ``block1`` … ``block6``.
-
-    Holds 12 investor-category entries, each with: investor code +
-    buy (ms) + sell (md) + delta (rate) + net-buy (svolume). The unit
-    of every numeric column depends on the corresponding ``gubun*``
-    mode (quantity vs. amount).
-
-    Sign convention on ``rate_*`` (증감 vs. previous snapshot) and
-    ``svolume_*`` (순매수 = buy − sell) is NOT declared in the
-    available source — consume as returned by LS.
-    """
 
     tjjcode_08: str = Field(
         default="",
@@ -508,16 +448,6 @@ class T1601InvestorBlock(BaseModel):
 
 
 class T1601Response(BaseModel):
-    """t1601 response envelope.
-
-    Six per-segment ``T1601InvestorBlock`` entries:
-        - ``block1`` = KOSPI stock
-        - ``block2`` = KOSDAQ stock
-        - ``block3`` = futures
-        - ``block4`` = call options
-        - ``block5`` = put options
-        - ``block6`` = ELW
-    """
 
     header: Optional[T1601ResponseHeader] = None
     block1: Optional[T1601InvestorBlock] = Field(

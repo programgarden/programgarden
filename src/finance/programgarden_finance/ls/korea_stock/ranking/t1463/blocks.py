@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1463 (거래대금상위 / trading-value ranking).
-
-t1463 returns Korean stock issues ranked by cumulative trading value (won
-volume), filtered by market division (KOSPI / KOSDAQ), today vs. previous-day
-mode, target-exclusion bitmasks, price / volume thresholds, and exchange
-division (KRX / NXT / unified). Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``jc_num`` / ``jc_num2`` (target-exclusion bitmasks) bit-position
-      semantics are NOT declared in available source; consume as returned
-      by LS.
-    - ``value`` / ``jnilvalue`` / ``total`` 단위 ('백만원') mirrors the
-      LS Korean source label verbatim — keep as is.
-    - ``bef_diff`` (전일비) baseline (today's value / previous day's
-      value, etc.) is NOT declared in available source.
-    - ``filler`` is an LS-defined opaque field; semantics not declared.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -30,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1463RequestHeader(BlockRequestHeader):
-    """t1463 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1463ResponseHeader(BlockResponseHeader):
-    """t1463 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1463InBlock(BaseModel):
-    """t1463InBlock — input block for the trading-value ranking screen."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -99,7 +74,6 @@ class T1463InBlock(BaseModel):
 
 
 class T1463Request(BaseModel):
-    """t1463 request envelope."""
 
     header: T1463RequestHeader = T1463RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -110,17 +84,16 @@ class T1463Request(BaseModel):
         mac_address=""
     )
     body: Dict[Literal["t1463InBlock"], T1463InBlock]
-    # LS guide: t1463 transactionPerSec = 1 (was 2 here, above the documented limit).
     options: SetupOptions = SetupOptions(
         rate_limit_count=1,
         rate_limit_seconds=1,
         on_rate_limit="wait",
-        rate_limit_key="t1463"
+        rate_limit_key="t1463",
+        rate_limit_from_reply=True,
     )
 
 
 class T1463OutBlock(BaseModel):
-    """t1463OutBlock — continuation block (paging cursor)."""
 
     idx: int = Field(
         ...,
@@ -131,7 +104,6 @@ class T1463OutBlock(BaseModel):
 
 
 class T1463OutBlock1(BaseModel):
-    """t1463OutBlock1 — per-issue trading-value ranking row."""
 
     hname: str = Field(
         ...,
@@ -220,7 +192,6 @@ class T1463OutBlock1(BaseModel):
 
 
 class T1463Response(BaseModel):
-    """t1463 response envelope."""
 
     header: Optional[T1463ResponseHeader]
     cont_block: Optional[T1463OutBlock] = Field(

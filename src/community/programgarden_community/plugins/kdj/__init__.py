@@ -1,17 +1,8 @@
-"""
-KDJ 플러그인
-
-한중일 시장에서 인기 있는 KDJ 지표. 스토캐스틱 확장판으로
-J라인(3K-2D)이 더 민감한 매매 신호를 제공합니다.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {n_period, k_smooth, d_smooth, signal_type, overbought, oversold}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 KDJ_SCHEMA = PluginSchema(
@@ -69,6 +60,7 @@ KDJ_SCHEMA = PluginSchema(
             "ge": 0,
             "le": 50,
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low"],
@@ -90,6 +82,7 @@ KDJ_SCHEMA = PluginSchema(
             "fields.signal_type": "신호 유형 (골든크로스, 데드크로스, 과매도, 과매수)",
             "fields.overbought": "J선 과매수 기준",
             "fields.oversold": "J선 과매도 기준",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -103,11 +96,6 @@ def calculate_kdj(
     k_smooth: int = 3,
     d_smooth: int = 3,
 ) -> List[Dict[str, float]]:
-    """KDJ 시계열 계산
-
-    Returns:
-        list of dict: {k, d, j} for each bar
-    """
     n = len(closes)
     if n < n_period or n != len(highs) or n != len(lows):
         return []
@@ -132,7 +120,6 @@ def calculate_kdj(
         else:
             rsv = (closes[i] - lowest) / (highest - lowest) * 100.0
 
-        # EMA-style smoothing: K = (K_prev * (smooth-1) + RSV) / smooth
         k_val = (k_val * (k_smooth - 1) + rsv) / k_smooth
         d_val = (d_val * (d_smooth - 1) + k_val) / d_smooth
         j_val = 3 * k_val - 2 * d_val
@@ -152,7 +139,6 @@ async def kdj_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """KDJ 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -169,6 +155,7 @@ async def kdj_condition(
     signal_type = fields.get("signal_type", "golden_cross")
     overbought = fields.get("overbought", 80.0)
     oversold = fields.get("oversold", 20.0)
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -270,22 +257,33 @@ async def kdj_condition(
                 ts.append(entry)
         values.append({"symbol": symbol, "exchange": exchange, "time_series": ts})
 
-        # 조건 평가
-        condition_met = False
+        state_now = False
+        state_prev: Optional[bool] = None
         if kdj_series and len(kdj_series) >= 2:
             curr = kdj_series[-1]
             prev = kdj_series[-2]
+            prev2 = kdj_series[-3] if len(kdj_series) >= 3 else None
 
             if signal_type == "golden_cross":
-                condition_met = prev["k"] <= prev["d"] and curr["k"] > curr["d"]
+                state_now = prev["k"] <= prev["d"] and curr["k"] > curr["d"]
+                state_prev = (
+                    (prev2["k"] <= prev2["d"] and prev["k"] > prev["d"])
+                    if prev2 is not None else None
+                )
             elif signal_type == "death_cross":
-                condition_met = prev["k"] >= prev["d"] and curr["k"] < curr["d"]
+                state_now = prev["k"] >= prev["d"] and curr["k"] < curr["d"]
+                state_prev = (
+                    (prev2["k"] >= prev2["d"] and prev["k"] < prev["d"])
+                    if prev2 is not None else None
+                )
             elif signal_type == "oversold":
-                condition_met = curr["j"] < oversold
+                state_now = curr["j"] < oversold
+                state_prev = prev["j"] < oversold
             elif signal_type == "overbought":
-                condition_met = curr["j"] > overbought
+                state_now = curr["j"] > overbought
+                state_prev = prev["j"] > overbought
 
-        (passed if condition_met else failed).append(sym_dict)
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed,

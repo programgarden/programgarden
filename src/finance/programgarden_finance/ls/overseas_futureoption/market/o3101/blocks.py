@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3101 (Overseas futures master list query).
-
-o3101 returns a list of overseas futures/option instrument master records.
-Each row describes one listed contract: exchange, underlying, settlement price,
-margin requirements, price tick, and trading session times.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale, currency unit, multiplier, and tick-value semantics are
-      NOT enumerated in the source available to this codebase. Where the
-      source uses generic phrasing, the description states
-      "consume as returned by LS" or "not declared in available source".
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3101.py``
-      (gubun='1') plus neutral placeholder values for instrument fields.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3101RequestHeader(BlockRequestHeader):
-    """o3101 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3101ResponseHeader(BlockResponseHeader):
-    """o3101 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3101InBlock(BaseModel):
-    """o3101InBlock — input block for the overseas futures master list query."""
 
     gubun: str = Field(
         ...,
@@ -50,7 +30,6 @@ class O3101InBlock(BaseModel):
 
 
 class O3101Request(BaseModel):
-    """o3101 full request envelope (header + body + setup options)."""
 
     header: O3101RequestHeader = Field(
         O3101RequestHeader(
@@ -82,11 +61,6 @@ class O3101Request(BaseModel):
 
 
 class O3101OutBlock(BaseModel):
-    """o3101OutBlock — one overseas futures instrument master record.
-
-    Decimal scale, currency unit, multiplier, and tick-value semantics are
-    not declared in the source available to this codebase.
-    """
 
     Symbol: str = Field(
         default="",
@@ -307,7 +281,6 @@ class O3101OutBlock(BaseModel):
 
 
 class O3101Response(BaseModel):
-    """o3101 full response envelope."""
 
     header: Optional[O3101ResponseHeader] = Field(
         None,
@@ -347,7 +320,6 @@ class O3101Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

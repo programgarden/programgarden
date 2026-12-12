@@ -1,14 +1,3 @@
-"""
-ProgramGarden Core - Display Nodes
-
-차트/테이블/요약 시각화 노드 (6개)
-- TableDisplayNode: 테이블/그리드 표시
-- LineChartNode: 단일 라인 차트
-- MultiLineChartNode: 다중 시리즈 라인 차트
-- CandlestickChartNode: OHLCV 캔들스틱 차트
-- BarChartNode: 막대 차트
-- SummaryDisplayNode: JSON/요약 데이터 표시
-"""
 
 from typing import Optional, List, Literal, Dict, Any, Union, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -23,8 +12,6 @@ from programgarden_core.nodes.base import (
     OutputPort,
 )
 
-
-# ── OutputPort.fields 상수 (Display 노드용) ──
 
 TABLE_DISPLAY_FIELDS: List[Dict[str, Any]] = [
     {"name": "columns", "type": "dynamic", "description": "표시할 컬럼 (설정에 따라 결정)"},
@@ -65,8 +52,6 @@ SUMMARY_DISPLAY_FIELDS: List[Dict[str, Any]] = [
     {"name": "data", "type": "any", "description": "요약 데이터 (JSON 객체 또는 원시값)"},
 ]
 
-
-# ── 공통 data_schema 필드 ──
 
 _SIGNAL_FIELD = {
     "type": "string",
@@ -126,7 +111,6 @@ class BaseDisplayNode(BaseNode):
 
     @classmethod
     def _common_field_schema(cls) -> Dict[str, "FieldSchema"]:
-        """공통 필드 스키마 (title, data)"""
         from programgarden_core.models.field_binding import (
             FieldSchema, FieldType, FieldCategory, ExpressionMode
         )
@@ -304,10 +288,6 @@ class TableDisplayNode(BaseDisplayNode):
     _updated_at: ClassVar[str] = "2026-05-19"
     _change_note: ClassVar[Optional[str]] = None
 
-    # columns 는 두 형태를 모두 받는다(스키마=코드=카탈로그 정합; 렌더러 _normalize_columns):
-    #   1) 필드명 문자열 리스트 — ["symbol", "close"]
-    #   2) {key, label} 객체 리스트 — [{"key": "close", "label": "종가"}] (현지화 헤더용)
-    # 옛 선언은 List[str] 뿐이라 객체형을 코드만 몰래 허용하는 드리프트였다.
     columns: Optional[List[Union[str, Dict[str, Any]]]] = Field(
         default=None,
         description=(

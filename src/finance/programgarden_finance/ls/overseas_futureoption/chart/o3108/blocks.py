@@ -1,26 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3108 (Overseas futures/options daily/weekly/monthly chart).
-
-o3108 retrieves daily, weekly, or monthly OHLCV bar data for a given overseas
-futures/options symbol within a date range. The response carries:
-
-    - ``OutBlock`` — echoed request parameters plus prior-session / current-session
-      OHLCV reference prices, market open/close times, continuation key, and
-      record count.
-    - ``OutBlock1`` — list of bar rows (date, OHLCV, volume).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase. Where the
-      Korean spec ends with "등" (etc.), the description states "consume as
-      returned by LS" rather than inventing additional enum values.
-    - Multiplier, tick value, and PnL math are not declared — never inferred.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3108.py``
-      where present.
-"""
 
 from typing import List, Literal, Optional
 
@@ -31,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3108RequestHeader(BlockRequestHeader):
-    """o3108 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3108ResponseHeader(BlockResponseHeader):
-    """o3108 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3108InBlock(BaseModel):
-    """o3108InBlock — input block for the daily/weekly/monthly chart query."""
 
     shcode: str = Field(
         ...,
@@ -90,7 +64,6 @@ class O3108InBlock(BaseModel):
 
 
 class O3108Request(BaseModel):
-    """o3108 full request envelope (header + body + setup options)."""
 
     header: O3108RequestHeader = Field(
         O3108RequestHeader(
@@ -122,13 +95,6 @@ class O3108Request(BaseModel):
 
 
 class O3108OutBlock(BaseModel):
-    """o3108OutBlock — echoed parameters and prior/current session reference prices.
-
-    LS echoes the request inputs and returns prior-session and current-session
-    OHLCV reference prices along with market open/close times, continuation key,
-    and record count. The actual bar rows live in ``OutBlock1``.
-    Decimal scale not declared in available source.
-    """
 
     shcode: str = Field(
         default="",
@@ -247,12 +213,6 @@ class O3108OutBlock(BaseModel):
 
 
 class O3108OutBlock1(BaseModel):
-    """o3108OutBlock1 — daily/weekly/monthly bar row.
-
-    Decimal scale, currency unit, and time ordering of consecutive rows are
-    not declared in the source available to this codebase — consume as
-    returned by LS. Multiplier and tick value are not declared — never inferred.
-    """
 
     date: str = Field(
         default="",
@@ -296,7 +256,6 @@ class O3108OutBlock1(BaseModel):
 
 
 class O3108Response(BaseModel):
-    """o3108 full response envelope."""
 
     header: Optional[O3108ResponseHeader] = Field(
         None,
@@ -338,7 +297,6 @@ class O3108Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

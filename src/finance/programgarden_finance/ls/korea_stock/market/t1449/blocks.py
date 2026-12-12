@@ -1,56 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1449 (가격대별매매비중조회 / Trading-share by price-level).
-
-t1449 returns two response payloads for a single Korean stock symbol:
-
-    - ``T1449OutBlock`` (single object): a current-price summary block
-      carrying current price, previous-day direction code (LS-mapped enum),
-      previous-day delta, percent change, day total volume, and aggregated
-      buy / sell conclusion volumes.
-    - ``T1449OutBlock1`` (object array): one row per price level of the
-      "trading-share by price-level" distribution. Each row carries a
-      conclusion price, previous-day direction code, previous-day delta,
-      a per-row percent change (``tickdiff``), a per-row conclusion volume
-      (``cvolume``), a per-row trading-share value (``diff``, "비중"), and
-      buy / sell conclusion volumes plus the buy ratio (``msdiff``) for
-      the row.
-
-t1449 is a single-shot TR — the LS spec available to this codebase exposes
-no continuation cursor (``cts_*`` / ``idx``) and no row-count input — so
-``occurs_req`` is intentionally not implemented.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` enum mapping IS declared by LS for t1449 in both
-      ``t1449OutBlock`` and ``t1449OutBlock1``
-      (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락); both descriptions
-      embed the mapping.
-    - ``dategb`` enum mapping IS declared by LS
-      (1=당일 / 2=전일 / 3=당일+전일).
-    - The following are NOT declared in the source available to this
-      codebase and must NOT be asserted in descriptions:
-        * Currency unit of price / change fields.
-        * Sign convention of ``change`` (positive when up vs always
-          non-negative magnitude).
-        * Row ordering of ``T1449OutBlock1`` (price ascending /
-          descending / trade-time / other).
-        * The exact denominator used for ``T1449OutBlock1.diff`` ("비중",
-          per-row trading share) — whether row volume divided by
-          day-total volume, or another normalization.
-        * The exact denominator used for ``T1449OutBlock1.msdiff``
-          (매수비율) — whether ``msvolume / cvolume``,
-          ``msvolume / (msvolume + mdvolume)``, or another formula.
-        * Whether ``T1449OutBlock1.tickdiff`` ("등락율") and
-          ``T1449OutBlock.diff`` ("등락율") share the same reference base.
-        * The relationship between ``T1449OutBlock`` summary aggregates
-          and the rows in ``T1449OutBlock1`` when ``dategb=3`` mixes
-          today and previous-day data.
-    - ``diff`` and ``msdiff`` and ``tickdiff`` (LS scale 6.2) are
-      serialized as JSON strings by LS in example responses (e.g.,
-      ``"0.68"``, ``"100.00"``, ``"-0.41"``); Pydantic coerces to float.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -61,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1449RequestHeader(BlockRequestHeader):
-    """t1449 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1449ResponseHeader(BlockResponseHeader):
-    """t1449 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1449InBlock(BaseModel):
-    """t1449InBlock — input block for the trading-share by price-level query."""
 
     shcode: str = Field(
         ...,
@@ -95,7 +39,6 @@ class T1449InBlock(BaseModel):
 
 
 class T1449Request(BaseModel):
-    """t1449 request envelope."""
 
     header: T1449RequestHeader = T1449RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -115,13 +58,6 @@ class T1449Request(BaseModel):
 
 
 class T1449OutBlock(BaseModel):
-    """t1449OutBlock — single current-price summary block.
-
-    Carries the current-price quote and day-aggregate trading volumes for
-    the queried symbol. Whether the aggregates reflect ``dategb=1`` /
-    ``dategb=2`` / ``dategb=3`` window is not formally declared in
-    available LS source — consume as returned by LS.
-    """
 
     price: int = Field(
         default=0,
@@ -196,12 +132,6 @@ class T1449OutBlock(BaseModel):
 
 
 class T1449OutBlock1(BaseModel):
-    """t1449OutBlock1 — one trading-share row per price level.
-
-    Row ordering of ``T1449OutBlock1`` rows is not declared in available
-    LS source (price-ascending / price-descending / trade-time / other);
-    consume as returned by LS.
-    """
 
     price: int = Field(
         default=0,
@@ -310,7 +240,6 @@ class T1449OutBlock1(BaseModel):
 
 
 class T1449Response(BaseModel):
-    """t1449 response envelope."""
 
     header: Optional[T1449ResponseHeader]
     out_block: Optional[T1449OutBlock] = Field(

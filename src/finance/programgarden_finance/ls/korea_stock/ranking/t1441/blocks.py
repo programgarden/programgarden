@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1441 (등락율상위 / price-change ranking).
-
-t1441 returns the Korean stock issues ranked by intraday price-change percentage,
-filtered by market division (KOSPI / KOSDAQ), direction (gainers / losers /
-unchanged), today vs. previous-day mode, target-exclusion bitmasks, price /
-volume thresholds, and exchange division (KRX / NXT / unified). Pagination is
-via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``jc_num`` / ``jc_num2`` (target-exclusion bitmasks) bit-position
-      semantics are NOT declared in the available source; consume as
-      returned by LS.
-    - Decimal scale of ``price`` / ``change`` / ``open`` / ``high`` / ``low``
-      / ``value`` / ``total`` is NOT declared in available source; consume
-      as returned by LS.
-    - ``voldiff`` (거래량대비율) baseline (vs. previous day, vs. average,
-      etc.) is NOT declared in available source; consume as returned by LS.
-    - ``updaycnt`` (연속일수) counting convention (consecutive gain days,
-     consecutive direction days, etc.) is NOT declared in available source.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -33,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1441RequestHeader(BlockRequestHeader):
-    """t1441 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1441ResponseHeader(BlockResponseHeader):
-    """t1441 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1441InBlock(BaseModel):
-    """t1441InBlock — input block for the price-change ranking screen."""
 
     gubun1: Literal["0", "1", "2"] = Field(
         ...,
@@ -108,7 +80,6 @@ class T1441InBlock(BaseModel):
 
 
 class T1441Request(BaseModel):
-    """t1441 request envelope."""
 
     header: T1441RequestHeader = T1441RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -128,7 +99,6 @@ class T1441Request(BaseModel):
 
 
 class T1441OutBlock(BaseModel):
-    """t1441OutBlock — continuation block (paging cursor)."""
 
     idx: int = Field(
         ...,
@@ -139,7 +109,6 @@ class T1441OutBlock(BaseModel):
 
 
 class T1441OutBlock1(BaseModel):
-    """t1441OutBlock1 — per-issue price-change ranking row."""
 
     hname: str = Field(
         ...,
@@ -264,7 +233,6 @@ class T1441OutBlock1(BaseModel):
 
 
 class T1441Response(BaseModel):
-    """t1441 response envelope."""
 
     header: Optional[T1441ResponseHeader]
     cont_block: Optional[T1441OutBlock] = Field(

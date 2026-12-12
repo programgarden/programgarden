@@ -1,9 +1,3 @@
-"""Bounded, journalled cancellation of this execution's verified pending orders.
-
-The host must pause and drain strategy order nodes before entering this operation.
-Requests are never repeated automatically, including after a transport timeout.
-Only the verified overseas-stock terminal evidence is currently supported.
-"""
 
 import asyncio
 from datetime import datetime, timezone
@@ -12,12 +6,14 @@ import sqlite3
 from .broker_snapshot import read_broker_snapshot
 from .broker_order_totals import read_stock_order_outcomes
 from .order_cancellation import cancellation_quantity
+from programgarden.run_options import RunOptionRefused
 from .position_reconciliation import ReconciliationUnavailable, normalized_symbol, quantity
 
 
 def owned_targets(tracker, snapshot):
     snapshot.validated_quantities(tracker, tracker.execution_key, datetime.now(timezone.utc))
-    if tracker.product != "overseas_stock" or tracker.provider not in {"ls", "ls-sec.co.kr"}:
+    if (tracker.product not in {"overseas_stock", "overseas_futures", "korea_stock"}
+            or tracker.provider not in {"ls", "ls-sec.co.kr"}):
         raise ReconciliationUnavailable("unsupported_owned_cancellation_product")
     targets, seen = [], set()
     with sqlite3.connect(tracker.db_path) as conn:
@@ -35,13 +31,17 @@ def owned_targets(tracker, snapshot):
                 WHERE product=? AND provider=? AND trading_mode=? AND order_date=?
                 AND ltrim(order_no,'0')=?""", (*scope, day, number)).fetchall()
             if not rows:
-                continue  # Manual and other executions' orders are never targets.
+                continue
             if len(rows) != 1:
                 raise ReconciliationUnavailable("ambiguous_owned_pending_order")
             symbol, exchange, side, ordered = rows[0]
+            venue_ok = (
+                {"81": "NYSE", "82": "NASDAQ"}.get(pending.get("market_code")) == exchange
+                if tracker.product == "overseas_stock" else True
+            )
             if (normalized_symbol(symbol, tracker.product) != normalized_symbol(pending["symbol"], tracker.product)
                     or side != pending["side"]
-                    or {"81": "NYSE", "82": "NASDAQ"}.get(pending["market_code"]) != exchange
+                    or not venue_ok
                     or not 0 < quantity(pending["remaining_quantity"]) <= quantity(ordered)):
                 raise ReconciliationUnavailable("pending_order_ownership_conflict")
             if cancellation_quantity(conn, tracker, day, number, symbol, side):
@@ -54,7 +54,6 @@ def owned_targets(tracker, snapshot):
 
 
 def _journal(tracker, target, result=None):
-    """Claim before sending; a crash leaves an unresolved, non-repeatable attempt."""
     with sqlite3.connect(tracker.db_path) as conn:
         conn.execute("BEGIN IMMEDIATE")
         conn.execute("""CREATE TABLE IF NOT EXISTS owned_cancellation_attempts (
@@ -94,11 +93,6 @@ def _previous_targets(tracker):
 
 
 async def cancel_owned_pending_orders(ls, tracker, send_cancel, *, can_send):
-    """Read once, send each claimed request once, then read terminal evidence once.
-
-    A partial cancellation, rejected read or raced fill stays pending. A future
-    explicit call rechecks history but cannot resend a journalled request.
-    """
     if not tracker.execution_key or not can_send():
         raise ReconciliationUnavailable("cancellation_requires_quiescent_execution")
     snapshot = await asyncio.wait_for(read_broker_snapshot(
@@ -124,17 +118,14 @@ async def cancel_owned_pending_orders(ls, tracker, send_cancel, *, can_send):
                 _journal(tracker, target, ack)
                 if ack.get("success") is True and ack.get("status") == "accepted":
                     result["requested_orders"].append({k: target[k] for k in ("order_date", "order_no")})
-            except asyncio.CancelledError:
+            except (asyncio.CancelledError, RunOptionRefused):
                 raise
             except Exception:
-                # Submission may have reached the broker. Persisted intent prevents retry.
                 pass
             await asyncio.sleep(2)
     try:
         totals, cancellations = await asyncio.wait_for(
             read_stock_order_outcomes(ls, tracker, targets), timeout=60)
-        # Only report verified terminal facts here. Recovery/FIFO changes belong to
-        # startup under its fill lock; cancel action must never create a trade.
         result["cancelled_orders"] = [dict(order_date=item.order_date, order_no=item.order_no) for item in cancellations]
         result["filled_orders"] = [dict(order_date=item.order_date, order_no=item.order_no) for item in totals]
     except asyncio.CancelledError:

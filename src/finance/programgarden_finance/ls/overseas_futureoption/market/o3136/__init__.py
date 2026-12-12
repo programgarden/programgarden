@@ -23,7 +23,6 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3136"
 
 
 class TrO3136(TRRequestAbstract, OccursReqAbstract):
-    """해외선물옵션 시간대별 Tick 체결 조회 클래스입니다."""
 
     def __init__(
         self,

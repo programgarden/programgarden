@@ -20,22 +20,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1631(TRRequestAbstract):
-    """LS Securities OpenAPI t1631 — Korean stock program trading comprehensive query.
-
-    Returns Korean stock program trading data:
-
-    - ``T1631Response.summary_block`` — eight scalar aggregates from the
-      (sell vs buy) × (arbitrage vs non-arbitrage) × (unfilled-remaining
-      vs ordered) breakdown documented in the LS spec.
-    - ``T1631Response.block`` — Object Array of buy / sell / net quantity
-      and amount per row as reported by LS. Row meaning and array
-      ordering are not documented in the LS public spec.
-
-    Unlike t1636, this TR has **no IDXCTS continuation** — a single response
-    covers either the same-day query (``dgubun='1'``) or the period query
-    (``dgubun='2'``) over ``[sdate, edate]``. Therefore this class
-    intentionally does **not** inherit ``OccursReqAbstract``.
-    """
 
     def __init__(self, request_data: T1631Request):
         super().__init__(

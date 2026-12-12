@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3128 (Overseas futures/options daily/weekly/monthly bar query).
-
-o3128 returns OHLCV bars for one overseas futures or options contract over a
-specified date range. The response uses a two-block structure: OutBlock holds
-summary and continuation fields; OutBlock1 holds the bar list.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale: NOT declared in source; documented accordingly.
-    - Time zone of session times: NOT declared in source; consume as returned by LS.
-    - Time ordering of OutBlock1 list rows: consume as returned by LS.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3128.py``
-      (mktgb='F', shcode='ADM23', gubun='1', sdate='20230525', edate='20230609') plus
-      neutral placeholder values.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3128RequestHeader(BlockRequestHeader):
-    """o3128 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3128ResponseHeader(BlockResponseHeader):
-    """o3128 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3128InBlock(BaseModel):
-    """o3128InBlock — input block for the overseas futures/options daily/weekly/monthly bar query."""
 
     mktgb: Literal["F", "O"] = Field(
         ...,
@@ -85,7 +65,6 @@ class O3128InBlock(BaseModel):
 
 
 class O3128Request(BaseModel):
-    """o3128 full request envelope (header + body + setup options)."""
 
     header: O3128RequestHeader = Field(
         O3128RequestHeader(
@@ -117,10 +96,6 @@ class O3128Request(BaseModel):
 
 
 class O3128OutBlock(BaseModel):
-    """o3128OutBlock — summary and continuation control block.
-
-    Decimal scale is not declared in the source available to this codebase.
-    """
 
     shcode: str = Field(
         default="",
@@ -221,11 +196,6 @@ class O3128OutBlock(BaseModel):
 
 
 class O3128OutBlock1(BaseModel):
-    """o3128OutBlock1 — one daily/weekly/monthly bar record.
-
-    Decimal scale is not declared in the source available to this codebase.
-    Time ordering: consume as returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -269,7 +239,6 @@ class O3128OutBlock1(BaseModel):
 
 
 class O3128Response(BaseModel):
-    """o3128 full response envelope."""
 
     header: Optional[O3128ResponseHeader] = Field(
         None,
@@ -314,7 +283,6 @@ class O3128Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

@@ -21,31 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1637(TRRequestAbstract, OccursReqAbstract):
-    """LS Securities OpenAPI t1637 — per-symbol program-trading time series.
-
-    Returns the program-trading flow (price, change, percent change, volume,
-    plus buy / sell / net-buy amount and quantity) for a single Korean stock.
-    Two display modes are selected by ``T1637InBlock.gubun2``:
-
-        - ``gubun2 == '0'`` — time-bucketed within a trading day.
-        - ``gubun2 == '1'`` — daily across multiple trading days.
-
-    Continuation paging:
-        - ``tr_cont == 'Y'`` triggers paging.
-        - The cursor field depends on ``gubun2``:
-            * gubun2 == '0' (time mode): ``InBlock.time`` advances from the
-              ``time`` value of the LAST row of the previous page.
-            * gubun2 == '1' (daily mode): ``InBlock.date`` advances from the
-              ``date`` value of the LAST row of the previous page.
-        - ``cts_idx`` is described in the LS spec as a chart-query marker
-          (``IDXCTS(9999:차트)`` — '차트 조회시에만 9999로 입력') and is
-          fixed at 9999 by default. The LS spec defines the date / time
-          fields as the continuation cursors; ``cts_idx`` is not used for
-          paging by this SDK.
-
-    Inherits ``OccursReqAbstract`` because t1637 supports multi-page
-    responses (tr_cont='Y').
-    """
 
     def __init__(self, request_data: T1637Request):
         super().__init__(
@@ -126,29 +101,6 @@ class TrT1637(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T1637Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T1637Response]:
-        """Auto-page through the entire time series using a gubun2-aware cursor.
-
-        Cursor selection follows LS spec literally:
-            - ``gubun2 == '0'`` (time mode): advances ``InBlock.time`` from the
-              ``time`` value of the LAST row of the previous page.
-            - ``gubun2 == '1'`` (daily mode): advances ``InBlock.date`` from the
-              ``date`` value of the LAST row of the previous page.
-
-        Always advances ``tr_cont`` / ``tr_cont_key`` headers from the response
-        header. Stops when ``tr_cont`` is no longer ``'Y'``.
-
-        Raises ``ValueError`` if the response is missing the header (cannot
-        propagate tr_cont) or if ``T1637OutBlock1`` is empty (cannot extract
-        the cursor seed).
-
-        Args:
-            callback: Optional callable invoked after each page. Receives the
-                ``T1637Response`` for that page and a ``RequestStatus``.
-            delay: Seconds to wait between pages (default 1).
-
-        Returns:
-            All collected ``T1637Response`` objects in page order.
-        """
         def _updater(req_data, resp: T1637Response):
             if resp.header is None:
                 raise ValueError("t1637 response missing continuation header")
@@ -170,19 +122,6 @@ class TrT1637(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T1637Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T1637Response]:
-        """Async variant of ``occurs_req``.
-
-        Auto-pages through the entire time series using a gubun2-aware cursor
-        (time cursor in time mode, date cursor in daily mode). See ``occurs_req``
-        for details.
-
-        Args:
-            callback: Optional callable invoked after each page.
-            delay: Seconds to wait between pages (default 1).
-
-        Returns:
-            All collected ``T1637Response`` objects in page order.
-        """
         def _updater(req_data, resp: T1637Response):
             if resp.header is None:
                 raise ValueError("t1637 response missing continuation header")

@@ -1,31 +1,9 @@
-"""
-Piotroski F-Score (피오트로스키 F-스코어) 플러그인
-
-Joseph Piotroski (2000) "Value Investing: The Use of Historical Financial
-Statement Information to Separate Winners from Losers".
-9개 재무 신호로 기업의 재무 건전성을 0~9점으로 채점 (높을수록 우량).
-
-Reduced capability: this implementation scores seven signals, omitting the two
-operating-cash-flow signals. Supplying CFO does not enable unimplemented scoring.
-Use verified statement records for the required year-over-year inputs; LS
-security-detail fundamentals alone do not provide these statements.
-
-입력 형식 (income_statement + balance_sheet 를 symbol/year 로 병합한 플랫 배열):
-- data: [{symbol, exchange, calendarYear, netIncome, totalAssets, longTermDebt,
-          totalCurrentAssets, totalCurrentLiabilities, weightedAverageShsOut,
-          revenue, grossProfit}, ...]  (종목당 최소 2개 연도 필요)
-- fields: {min_score}
-
-※ 다중 종목 플러그인 - ConditionNode auto-iterate 는 종목별로 1행만 넘겨
-  연도 비교가 불가하므로, 종목 전체를 단일 호출로 넘기거나 NodeRunner 사용.
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
 
 
-# CFO(영업현금흐름) 의존으로 획득불가한 2신호 (max_score 7/9 축소)
 SKIPPED_SIGNALS = ["cfo_positive", "accruals"]
 MAX_SCORE = 7
 
@@ -91,20 +69,18 @@ PIOTROSKI_SCHEMA = PluginSchema(
 
 
 def _safe_float(value: Any, default: Optional[float] = None) -> Optional[float]:
-    """안전한 float 변환 (NaN/inf → default)"""
     if value is None:
         return default
     try:
         f = float(value)
     except (ValueError, TypeError):
         return default
-    if f != f or f in (float("inf"), float("-inf")):  # NaN/inf 체크
+    if f != f or f in (float("inf"), float("-inf")):
         return default
     return f
 
 
 def _pick(row: Dict[str, Any], candidates: List[str]) -> Optional[float]:
-    """여러 후보 키 중 첫 번째로 존재하는 숫자 값 반환"""
     for key in candidates:
         if key in row and row[key] is not None:
             v = _safe_float(row[key])
@@ -114,7 +90,6 @@ def _pick(row: Dict[str, Any], candidates: List[str]) -> Optional[float]:
 
 
 def _period_key(row: Dict[str, Any], year_field: str) -> str:
-    """정렬용 기간 키 (calendarYear 우선, 없으면 date)"""
     y = row.get(year_field)
     if y is not None:
         return str(y)
@@ -122,20 +97,12 @@ def _period_key(row: Dict[str, Any], year_field: str) -> str:
 
 
 def _ratio(numerator: Optional[float], denominator: Optional[float]) -> Optional[float]:
-    """0-safe 나눗셈"""
     if numerator is None or denominator is None or denominator == 0:
         return None
     return numerator / denominator
 
 
 def _score_symbol(current: Dict[str, Any], prior: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    2개 연도(current=최신, prior=직전)로 7신호 채점.
-
-    Returns:
-        {"f_score": int, "signals": {...}, "missing_reason": str|None}
-    """
-    # Accept documented camelCase and snake_case statement field names.
     net_income_c = _pick(current, ["netIncome", "net_income"])
     total_assets_c = _pick(current, ["totalAssets", "total_assets"])
     total_assets_p = _pick(prior, ["totalAssets", "total_assets"])
@@ -157,13 +124,11 @@ def _score_symbol(current: Dict[str, Any], prior: Dict[str, Any]) -> Dict[str, A
     gp_c = _pick(current, ["grossProfit", "gross_profit"])
     gp_p = _pick(prior, ["grossProfit", "gross_profit"])
 
-    # 핵심 결측(총자산 없이는 대부분 신호 불가) → missing_reason
     if total_assets_c is None or total_assets_p is None:
         return {"f_score": None, "signals": {}, "missing_reason": "missing_total_assets"}
 
     signals: Dict[str, Optional[bool]] = {}
 
-    # 파생 지표
     roa_c = _ratio(net_income_c, total_assets_c)
     roa_p = _ratio(net_income_p, total_assets_p)
     lev_c = _ratio(ltd_c, total_assets_c)
@@ -175,7 +140,6 @@ def _score_symbol(current: Dict[str, Any], prior: Dict[str, Any]) -> Dict[str, A
     at_c = _ratio(revenue_c, total_assets_c)
     at_p = _ratio(revenue_p, total_assets_p)
 
-    # 신호 채점 (None 은 데이터 결측 → 0점, 별도 결측 신호는 False)
     signals["positive_roa"] = bool(roa_c is not None and roa_c > 0)
     signals["roa_increase"] = bool(roa_c is not None and roa_p is not None and roa_c > roa_p)
     signals["lower_leverage"] = bool(lev_c is not None and lev_p is not None and lev_c < lev_p)
@@ -196,7 +160,6 @@ async def piotroski_f_score_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """피오트로스키 F-스코어 조건 평가 (다중 종목, 종목당 2+ 연도)"""
     mapping = field_mapping or {}
     symbol_field = mapping.get("symbol_field", "symbol")
     exchange_field = mapping.get("exchange_field", "exchange")
@@ -218,7 +181,6 @@ async def piotroski_f_score_condition(
             },
         }
 
-    # 종목별 그룹화
     symbol_rows: Dict[str, List[Dict[str, Any]]] = {}
     symbol_exchange: Dict[str, str] = {}
     for row in data:
@@ -252,7 +214,6 @@ async def piotroski_f_score_condition(
         sym_dict = {"symbol": sym, "exchange": exchange}
         values.append({"symbol": sym, "exchange": exchange, "time_series": []})
 
-        # 연도 내림차순 정렬 (최신 우선)
         rows_sorted = sorted(rows, key=lambda r: _period_key(r, year_field), reverse=True)
 
         if len(rows_sorted) < 2:

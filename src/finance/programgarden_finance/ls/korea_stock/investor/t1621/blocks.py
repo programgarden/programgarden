@@ -1,31 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1621 (sector N-minute investor flow / 업종별분별투자자매매동향).
-
-t1621 returns a per-N-minute investor net-buy time series for a single
-sector / index, expanded to all 12 investor categories with both
-quantity and value columns. The response carries:
-
-    - ``OutBlock`` (``cont_block``) — investor-code echoes for all 12
-      categories + benchmark index code / name + exchange-specific
-      sector code echo.
-    - ``OutBlock1`` (``block``) — list of per-N-minute rows: date +
-      time + datetime + 12 × (msvol, msamt) per investor + benchmark
-      index close / volume / cumulative volume / value.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Sign convention on per-investor ``msvol`` (순매수거래량) and
-      ``msamt`` (순매수거래대금) columns is NOT declared in the
-      available source — [+, -, 0] examples preserve symmetry.
-    - Decimal scale and currency unit of value / index columns are NOT
-      declared in the available source; consume as returned by LS.
-    - Time ordering of ``OutBlock1`` rows is NOT declared.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1621.py``
-      (``upcode='001'`` = KOSPI all sectors, ``bgubun='0'`` = 당일).
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -36,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1621RequestHeader(BlockRequestHeader):
-    """t1621 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1621ResponseHeader(BlockResponseHeader):
-    """t1621 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1621InBlock(BaseModel):
-    """t1621InBlock — input block for the sector N-minute investor-flow query."""
 
     upcode: str = Field(
         ...,
@@ -81,7 +50,6 @@ class T1621InBlock(BaseModel):
 
 
 class T1621Request(BaseModel):
-    """t1621 request envelope."""
 
     header: T1621RequestHeader = T1621RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -101,13 +69,6 @@ class T1621Request(BaseModel):
 
 
 class T1621OutBlock(BaseModel):
-    """t1621OutBlock — investor-code echo + benchmark index identifier block.
-
-    Note: per the LS source, the investor-code field per category uses
-    a 3-letter abbreviation prefix (ind / for / sys / sto / inv / ban /
-    ins / fin / mon / etc / nat / pef) — not the t1601 / t1602
-    ``jjcode_NN`` style. Preserved verbatim.
-    """
 
     indcode: str = Field(default="", title="개인투자자코드 (Individual investor code)", description="Individual-investor (개인) code.", examples=["8000"])
     forcode: str = Field(default="", title="외국인투자자코드 (Foreign investor code)", description="Foreign-aggregate (외국인) investor code.", examples=["1700"])
@@ -142,11 +103,6 @@ class T1621OutBlock(BaseModel):
 
 
 class T1621OutBlock1(BaseModel):
-    """t1621OutBlock1 — per-N-minute investor-flow row + benchmark index snapshot.
-
-    Sign convention on per-investor ``msvol`` / ``msamt`` (순매수) NOT
-    declared in available source — [+, -, 0] examples preserve symmetry.
-    """
 
     date: str = Field(default="", title="일자 (Date)", description="Bucket date in 'YYYYMMDD' format.", examples=["20260228"])
     time: str = Field(default="", title="시간 (Time)", description="Bucket time in 'HHMM' format.", examples=["0900"])
@@ -182,7 +138,6 @@ class T1621OutBlock1(BaseModel):
 
 
 class T1621Response(BaseModel):
-    """t1621 response envelope."""
 
     header: Optional[T1621ResponseHeader] = None
     cont_block: Optional[T1621OutBlock] = Field(

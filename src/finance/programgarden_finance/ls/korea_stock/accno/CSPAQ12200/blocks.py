@@ -1,35 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAQ12200 (Cash Account Deposit / Orderable / Total Valuation).
-
-CSPAQ12200 returns the comprehensive asset snapshot for a Korean cash
-equity account: cash and substitute deposits, orderable / withdrawable
-amounts, margin (cash and substitute), the deposit ladder (D / D+1 / D+2),
-balance valuation, deposited assets total, invested principal / PnL /
-return rate, accumulated invested amount, receivables, credit-collateral
-re-use, dispose-restricted amount, exchange / KOSDAQ orderable amounts,
-two margin-rate buckets (35% / 50%), credit orderable amount, two daily
-settlement amounts (previous-day / current-day buy / sell settlements),
-overdue repayment requirements (D+1 / D+2), credit loan amounts (D+1 /
-D+2), receivables total, collateral total, deposited assets grand total
-and credit-set guarantee amount.
-
-⚠ Field semantic change (2026-04-11 LS Securities, 12:00 KST):
-    ``MgnRat100pctOrdAbleAmt`` now exposes the **미수주문가능금액**
-    (orderable amount eligible for 미수 / credit ordering); the legacy
-    증거금률 100% 주문가능 금액 semantic was migrated to the newly added
-    ``RcvblUablOrdAbleAmt`` (미수불가주문가능금액). Callers that previously
-    read ``MgnRat100pctOrdAbleAmt`` for 증거금률 100% must migrate to
-    ``RcvblUablOrdAbleAmt``.
-
-Two response blocks are returned:
-    - ``CSPAQ12200OutBlock1`` (block1): echo-back of the input parameters
-      together with the resolved managing branch and account number.
-    - ``CSPAQ12200OutBlock2`` (block2): the full asset snapshot described
-      above.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import Literal, Optional
 
@@ -40,21 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAQ12200RequestHeader(BlockRequestHeader):
-    """CSPAQ12200 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAQ12200ResponseHeader(BlockResponseHeader):
-    """CSPAQ12200 response header. Standard LS response header schema."""
     pass
 
 
 class CSPAQ12200InBlock1(BaseModel):
-    """CSPAQ12200InBlock1 — input block for cash account deposit / orderable / total valuation.
-
-    The single ``BalCreTp`` flag scopes the snapshot to a specific balance
-    creation source.
-    """
 
     BalCreTp: Literal["0", "1", "2", "3", "4", "5", "6"] = Field(
         default="0",
@@ -72,7 +33,6 @@ class CSPAQ12200InBlock1(BaseModel):
 
 
 class CSPAQ12200Request(BaseModel):
-    """CSPAQ12200 full request envelope (header + body + setup options)."""
 
     header: CSPAQ12200RequestHeader = CSPAQ12200RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -89,15 +49,9 @@ class CSPAQ12200Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="CSPAQ12200",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class CSPAQ12200OutBlock1(BaseModel):
-    """CSPAQ12200OutBlock1 — input echo-back block.
-
-    Returns the resolved managing branch and account number alongside the
-    input parameters.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -138,15 +92,6 @@ class CSPAQ12200OutBlock1(BaseModel):
 
 
 class CSPAQ12200OutBlock2(BaseModel):
-    """CSPAQ12200OutBlock2 — comprehensive asset snapshot block.
-
-    Returns the full account-level asset state across cash, substitute
-    collateral, margin requirements, daily settlement ladders, credit
-    receivables and credit-collateral metrics.
-
-    See module docstring for the 2026-04-11 semantic migration of
-    ``MgnRat100pctOrdAbleAmt`` and the new ``RcvblUablOrdAbleAmt`` field.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -497,7 +442,6 @@ class CSPAQ12200OutBlock2(BaseModel):
 
 
 class CSPAQ12200Response(BaseModel):
-    """CSPAQ12200 full API response envelope."""
 
     header: Optional[CSPAQ12200ResponseHeader] = None
     block1: Optional[CSPAQ12200OutBlock1] = Field(

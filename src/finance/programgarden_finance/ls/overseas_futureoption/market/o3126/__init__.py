@@ -22,20 +22,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3126"
 
 
 class TrO3126(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI의 o3126 해외선물 현재가(호가) 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: O3126Request,
     ):
-        """
-        TrO3126 생성자
-
-        Args:
-            request_data (O3126Request): 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,
@@ -163,7 +154,6 @@ class TrO3126(TRRequestAbstract, RetryReqAbstract):
                     else:
                         callback(None, RequestStatus.COMPLETE)
 
-                # 최종적으로 모든 시도가 종료되었을 때
                 await session.close()
                 callback(None, RequestStatus.CLOSE)
                 return response

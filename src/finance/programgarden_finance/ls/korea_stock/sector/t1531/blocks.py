@@ -1,23 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1531 (테마별종목 / theme list).
-
-t1531 returns the list of investment themes matching the requested
-``tmname`` (theme name) or ``tmcode`` (theme code), each with the average
-percent change of its member stocks. Use t8425 to discover available
-``tmname`` / ``tmcode`` values.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Either ``tmname`` or ``tmcode`` may be supplied; the matching
-      semantics (exact / prefix / partial) when only ``tmname`` is given
-      are NOT declared in the available source.
-    - ``avgdiff`` is the average percent change across the theme's
-      constituent stocks; the baseline (intraday vs prior close vs
-      session) and weighting scheme (equal-weight vs cap-weight) are NOT
-      declared in the available source — consume as returned by LS.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -28,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1531RequestHeader(BlockRequestHeader):
-    """t1531 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1531ResponseHeader(BlockResponseHeader):
-    """t1531 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1531InBlock(BaseModel):
-    """t1531InBlock — input block for the theme-list query."""
 
     tmname: str = Field(
         default="",
@@ -55,7 +32,6 @@ class T1531InBlock(BaseModel):
 
 
 class T1531Request(BaseModel):
-    """t1531 request envelope."""
 
     header: T1531RequestHeader = T1531RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -75,7 +51,6 @@ class T1531Request(BaseModel):
 
 
 class T1531OutBlock(BaseModel):
-    """t1531OutBlock — per-theme row."""
 
     tmname: str = Field(
         default="",
@@ -98,7 +73,6 @@ class T1531OutBlock(BaseModel):
 
 
 class T1531Response(BaseModel):
-    """t1531 response envelope."""
 
     header: Optional[T1531ResponseHeader] = None
     block: List[T1531OutBlock] = Field(

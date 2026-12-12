@@ -1,22 +1,8 @@
-"""
-MACD (Moving Average Convergence Divergence) 플러그인
-
-입력 형식 (ConditionNode와 통일):
-- data: 평탄화된 배열 [{date, close, symbol, exchange, ...}, ...]
-- fields: {fast_period, slow_period, signal_period, signal_type}
-- field_mapping: {close_field, date_field, symbol_field, exchange_field}
-- symbols: [{exchange, symbol}, ...]
-
-출력 형식:
-- passed_symbols: [{exchange, symbol}, ...]
-- failed_symbols: [{exchange, symbol}, ...]
-- symbol_results: [{symbol, exchange, macd, signal, histogram}, ...]
-- values: [{symbol, exchange, time_series: [{date, macd, signal, histogram, ...}, ...]}, ...]
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 MACD_SCHEMA = PluginSchema(
@@ -25,7 +11,7 @@ MACD_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="3.0.0",
     description="Finds trend reversal points through crossovers of short and long moving averages. Bullish when MACD crosses above signal line, bearish when crossing below.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "fast_period": {
             "type": "int",
@@ -51,9 +37,9 @@ MACD_SCHEMA = PluginSchema(
             "title": "Signal Type",
             "enum": ["bullish_cross", "bearish_cross"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
-    # items { from, extract } 필수 필드 (v3.0.0+)
     required_fields=["symbol", "exchange", "date", "close"],
     optional_fields=[],
     tags=["trend", "momentum"],
@@ -70,13 +56,13 @@ MACD_SCHEMA = PluginSchema(
             "fields.slow_period": "느린 EMA 기간",
             "fields.signal_period": "신호 기간",
             "fields.signal_type": "신호 유형",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_ema(data: List[float], period: int) -> float:
-    """EMA 계산"""
     if len(data) < period:
         return data[-1] if data else 0
     multiplier = 2 / (period + 1)
@@ -87,20 +73,16 @@ def calculate_ema(data: List[float], period: int) -> float:
 
 
 def calculate_macd(prices: List[float], fast: int = 12, slow: int = 26, signal: int = 9) -> dict:
-    """
-    MACD 계산
-    
-    Returns:
-        {"macd": float, "signal": float, "histogram": float}
-    """
     if len(prices) < slow + signal:
         return {"macd": 0, "signal": 0, "histogram": 0}
+    
+    if _usable_periods(fast, slow, signal):
+        return _macd_points(prices, fast, slow, signal)[-1]
     
     fast_ema = calculate_ema(prices, fast)
     slow_ema = calculate_ema(prices, slow)
     macd_line = fast_ema - slow_ema
     
-    # MACD 히스토리 계산 (시그널용)
     macd_history = []
     for i in range(slow, len(prices) + 1):
         fe = calculate_ema(prices[:i], fast)
@@ -117,15 +99,48 @@ def calculate_macd(prices: List[float], fast: int = 12, slow: int = 26, signal: 
     }
 
 
+def _usable_periods(*periods) -> bool:
+    return all(isinstance(p, int) and p >= 1 for p in periods)
+
+
+def _ema_points(data: List[float], period: int) -> List[float]:
+    out: List[float] = []
+    if len(data) < period:
+        return list(data)
+    multiplier = 2 / (period + 1)
+    out.extend(data[:period - 1])
+    ema = sum(data[:period]) / period
+    out.append(ema)
+    for price in data[period:]:
+        ema = (price - ema) * multiplier + ema
+        out.append(ema)
+    return out
+
+
+def _macd_points(prices: List[float], fast: int, slow: int, signal: int) -> List[dict]:
+    fast_ema = _ema_points(prices, fast)
+    slow_ema = _ema_points(prices, slow)
+    macd_line = [fast_ema[i - 1] - slow_ema[i - 1] for i in range(slow, len(prices) + 1)]
+    signal_ema = _ema_points(macd_line, signal)
+    points = []
+    for i in range(slow + signal, len(prices) + 1):
+        line = macd_line[i - slow]
+        signal_line = signal_ema[i - slow]
+        histogram = line - signal_line
+        points.append({
+            "macd": round(line, 4),
+            "signal": round(signal_line, 4),
+            "histogram": round(histogram, 4),
+        })
+    return points
+
+
 def calculate_macd_series(prices: List[float], fast: int = 12, slow: int = 26, signal_period: int = 9) -> List[dict]:
-    """
-    MACD 시계열 계산 (time_series용)
-    
-    Returns:
-        [{"macd": float, "signal": float, "histogram": float}, ...]
-    """
     if len(prices) < slow + signal_period:
         return []
+    
+    if _usable_periods(fast, slow, signal_period):
+        return _macd_points(prices, fast, slow, signal_period)
     
     macd_values = []
     
@@ -144,18 +159,6 @@ async def macd_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> dict:
-    """MACD 조건 평가 (새 형식: data + field_mapping)
-    
-    Args:
-        data: 평탄화된 배열 [{date, close, symbol, exchange, ...}, ...]
-        fields: {fast_period, slow_period, signal_period, signal_type}
-        field_mapping: {close_field, date_field, symbol_field, exchange_field}
-        symbols: [{exchange, symbol}, ...] (선택, data에서 자동 추출 가능)
-    
-    Returns:
-        {"passed_symbols": [...], "failed_symbols": [...], "symbol_results": [...], "values": [...]}
-    """
-    # 필드 매핑 기본값
     if field_mapping is None:
         field_mapping = {}
     
@@ -164,18 +167,15 @@ async def macd_condition(
     symbol_field = field_mapping.get("symbol_field", "symbol")
     exchange_field = field_mapping.get("exchange_field", "exchange")
     
-    # 파라미터 추출
     fast = fields.get("fast_period", 12)
     slow = fields.get("slow_period", 26)
     signal_period = fields.get("signal_period", 9)
     signal_type = fields.get("signal_type", "bullish_cross")
+    trigger = fields.get("trigger", "state")
+
+    min_required = slow + signal_period
     
-    # MACD 최소 데이터 요구사항
-    min_required = slow + signal_period  # 26 + 9 = 35일
-    
-    # 데이터가 비어있으면 상세 에러 반환
     if not data:
-        # symbols가 있으면 각 종목에 에러 정보 추가
         symbol_results = []
         for sym_info in (symbols or []):
             if isinstance(sym_info, dict):
@@ -196,7 +196,6 @@ async def macd_condition(
             "result": False,
         }
     
-    # data를 symbol별로 그룹화
     grouped_data: Dict[str, List[Dict[str, Any]]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     
@@ -209,7 +208,6 @@ async def macd_condition(
             symbol_exchange_map[sym] = exch
         grouped_data[sym].append(row)
     
-    # symbols 자동 추출 (입력이 없으면)
     if not symbols:
         symbols = [{"symbol": s, "exchange": symbol_exchange_map.get(s, "UNKNOWN")} for s in grouped_data.keys()]
     
@@ -228,20 +226,15 @@ async def macd_condition(
         
         sym_dict = {"exchange": exchange, "symbol": symbol}
         
-        # 해당 심볼의 데이터 가져오기
         symbol_data = grouped_data.get(symbol, [])
         
-        # 날짜순 정렬
         symbol_data = sorted(symbol_data, key=lambda x: x.get(date_field, ""))
         
-        # 종가 추출
         prices = [float(row.get(close_field, 0)) for row in symbol_data if row.get(close_field)]
         
-        # MACD 최소 데이터 요구사항: slow + signal_period = 35일
         min_required = slow + signal_period
         
         if len(prices) < min_required:
-            # 데이터 부족 - 상세 에러 정보 포함
             failed.append(sym_dict)
             symbol_results.append({
                 "symbol": symbol,
@@ -254,18 +247,15 @@ async def macd_condition(
             })
             continue
         
-        # MACD 계산
         macd_data = calculate_macd(prices, fast, slow, signal_period)
         macd_series = calculate_macd_series(prices, fast, slow, signal_period)
         
-        # 결과 저장
         symbol_results.append({
             "symbol": symbol,
             "exchange": exchange,
             **macd_data,
         })
         
-        # time_series 구성 (OHLCV + MACD + signal/side)
         time_series = []
         macd_start_idx = slow + signal_period - 1
         for i, macd_val in enumerate(macd_series):
@@ -273,23 +263,19 @@ async def macd_condition(
             if bar_idx < len(symbol_data):
                 row = symbol_data[bar_idx]
                 
-                # signal, side 결정 (histogram 기준)
                 signal = None
                 side = "long"
                 hist = macd_val.get("histogram", 0)
                 macd_line = macd_val.get("macd", 0)
                 
-                # 이전 바의 histogram과 비교하여 크로스 감지
                 if i > 0:
                     prev_hist = macd_series[i-1].get("histogram", 0)
-                    # bullish cross: histogram이 음수에서 양수로 전환
                     if prev_hist < 0 and hist >= 0:
                         signal = "buy"
                         side = "long"
-                    # bearish cross: histogram이 양수에서 음수로 전환
                     elif prev_hist > 0 and hist <= 0:
                         signal = "sell"
-                        side = "long"  # 해외주식 기본
+                        side = "long"
                 
                 time_series.append({
                     "date": row.get(date_field, ""),
@@ -311,13 +297,21 @@ async def macd_condition(
             "time_series": time_series,
         })
         
-        # 조건 판정
+        macd_prev = macd_series[-2] if len(macd_series) >= 2 else None
         if signal_type == "bullish_cross":
-            passed_condition = macd_data["histogram"] > 0 and macd_data["macd"] > 0
+            state_now = macd_data["histogram"] > 0 and macd_data["macd"] > 0
+            state_prev = (
+                (macd_prev["histogram"] > 0 and macd_prev["macd"] > 0)
+                if macd_prev is not None else None
+            )
         else:
-            passed_condition = macd_data["histogram"] < 0 and macd_data["macd"] < 0
-        
-        if passed_condition:
+            state_now = macd_data["histogram"] < 0 and macd_data["macd"] < 0
+            state_prev = (
+                (macd_prev["histogram"] < 0 and macd_prev["macd"] < 0)
+                if macd_prev is not None else None
+            )
+
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

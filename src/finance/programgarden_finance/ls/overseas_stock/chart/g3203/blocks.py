@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3203 (Overseas Stock N-minute chart).
-
-g3203 returns N-minute aggregated chart bars for a given overseas-stock
-symbol across a date range. The response carries:
-
-    - ``OutBlock`` — input echo + previous/current-day OHLCV anchors and
-      session bounds.
-    - ``OutBlock1`` — list of N-minute bars (date, local time, OHLC, exec
-      volume, trading amount).
-
-The TR supports server-side continuation via the ``cts_date`` /
-``cts_time`` cursor pair.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase. Where the
-      Korean spec ends with "등" (etc.), the description states "consume as
-      returned by LS" rather than inventing additional enum values.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3203.py``
-      where present.
-"""
 
 from typing import List, Literal, Optional
 
@@ -33,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3203RequestHeader(BlockRequestHeader):
-    """g3203 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3203ResponseHeader(BlockResponseHeader):
-    """g3203 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3203InBlock(BaseModel):
-    """g3203InBlock — input block for the N-minute chart query."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -128,7 +100,6 @@ class G3203InBlock(BaseModel):
 
 
 class G3203Request(BaseModel):
-    """g3203 full request envelope (header + body + setup options)."""
 
     header: G3203RequestHeader = Field(
         G3203RequestHeader(
@@ -149,7 +120,7 @@ class G3203Request(BaseModel):
     )
     options: SetupOptions = Field(
         SetupOptions(
-            rate_limit_count=3,
+            rate_limit_count=1,
             rate_limit_seconds=1,
             on_rate_limit="wait",
             rate_limit_key="g3203"
@@ -160,13 +131,6 @@ class G3203Request(BaseModel):
 
 
 class G3203OutBlock(BaseModel):
-    """g3203OutBlock — input echo + range-summary block.
-
-    Carries the input fields LS echoes back together with previous-day and
-    current-day OHLCV anchors and the trading-session boundaries. Decimal
-    scale and currency unit are not declared in the source available to this
-    codebase — consume as returned by LS.
-    """
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -291,11 +255,6 @@ class G3203OutBlock(BaseModel):
 
 
 class G3203OutBlock1(BaseModel):
-    """g3203OutBlock1 — N-minute chart row.
-
-    Decimal scale and time ordering of consecutive rows are not declared in
-    the source available to this codebase — consume as returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -354,7 +313,6 @@ class G3203OutBlock1(BaseModel):
 
 
 class G3203Response(BaseModel):
-    """g3203 full response envelope."""
 
     header: Optional[G3203ResponseHeader] = Field(
         None,
@@ -396,7 +354,6 @@ class G3203Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

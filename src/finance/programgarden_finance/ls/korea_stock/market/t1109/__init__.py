@@ -21,12 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1109(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1109 시간외체결량 클래스입니다.
-
-    특정 종목의 시간외 단일가/시간외 종가 체결 내역을 조회합니다.
-    ``dan_chetime`` + ``idx`` 페어 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1109Request):
         super().__init__(
@@ -95,7 +89,6 @@ class TrT1109(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1109Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1109Response]:
-        """동기 방식으로 시간외 체결량 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1109Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1109 response missing continuation data")
@@ -106,7 +99,6 @@ class TrT1109(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1109Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1109Response]:
-        """비동기 방식으로 시간외 체결량 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1109Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1109 response missing continuation data")

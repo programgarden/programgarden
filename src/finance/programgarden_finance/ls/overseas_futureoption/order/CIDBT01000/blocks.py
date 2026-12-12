@@ -1,26 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CIDBT01000 (Overseas Futures Cancel Order).
-
-CIDBT01000 cancels (취소) an existing overseas futures order. ``FutsOrdTpCode``
-is fixed at '3' (취소). The original LS-assigned order number must be supplied
-via ``OvrsFutsOrgOrdNo``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Enum codes (FutsOrdTpCode) are documented verbatim from the Korean
-      source docstring.
-    - ``PrdtTpCode`` and ``ExchCode`` accept a single SPACE as default per
-      source. Code values are not declared in available source — descriptions
-      state "consume as returned by LS".
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_CIDBT01000.py``
-      (cancel of order '2278' for ADZ25) plus safe placeholder values. Account
-      number placeholder "12345678901" is always used — never real accounts.
-
-SAFETY: This is a live order-cancellation TR. Examples are illustrative only
-and must NOT be used as-is to cancel real orders.
-"""
 
 from typing import Literal, Optional
 from pydantic import BaseModel, PrivateAttr, Field
@@ -30,22 +7,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDBT01000RequestHeader(BlockRequestHeader):
-    """CIDBT01000 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDBT01000ResponseHeader(BlockResponseHeader):
-    """CIDBT01000 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDBT01000InBlock1(BaseModel):
-    """CIDBT01000InBlock1 — input block for an overseas futures cancel order.
-
-    ``FutsOrdTpCode`` is always '3' (취소). ``OvrsFutsOrgOrdNo`` identifies the
-    existing order to cancel. Quantity / price are not required (the original
-    order's values are cancelled in full).
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -106,7 +75,6 @@ class CIDBT01000InBlock1(BaseModel):
 
 
 class CIDBT01000Request(BaseModel):
-    """CIDBT01000 full request envelope (header + body + setup options)."""
 
     header: CIDBT01000RequestHeader = Field(
         CIDBT01000RequestHeader(
@@ -138,12 +106,6 @@ class CIDBT01000Request(BaseModel):
 
 
 class CIDBT01000OutBlock1(BaseModel):
-    """CIDBT01000OutBlock1 — input echo block for the cancel order request.
-
-    LS echoes the InBlock1 inputs back in OutBlock1. Additional server-side
-    fields ``BrnNo``, ``AcntNo``, and ``Pwd`` identify the originating
-    branch / account.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -211,11 +173,6 @@ class CIDBT01000OutBlock1(BaseModel):
 
 
 class CIDBT01000OutBlock2(BaseModel):
-    """CIDBT01000OutBlock2 — cancellation acknowledgment block.
-
-    Carries the LS-assigned overseas futures order number for the cancellation
-    plus an inner message string. Present only on a successful cancellation.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -248,7 +205,6 @@ class CIDBT01000OutBlock2(BaseModel):
 
 
 class CIDBT01000Response(BaseModel):
-    """CIDBT01000 full response envelope."""
 
     header: Optional[CIDBT01000ResponseHeader] = Field(
         None,
@@ -289,7 +245,6 @@ class CIDBT01000Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

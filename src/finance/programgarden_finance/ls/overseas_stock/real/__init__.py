@@ -70,9 +70,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class Real(RealRequestAbstract, BaseReal):
-    """
-    LS증권 OpenAPI 실시간 클래스
-    """
 
     def __init__(
         self,

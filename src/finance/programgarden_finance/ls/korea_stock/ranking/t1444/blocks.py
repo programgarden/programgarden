@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1444 (시가총액상위 / market-cap ranking by sector).
-
-t1444 returns Korean stock issues ranked by market capitalization within a
-specific industry / sector code. Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``upcode`` (업종코드) is a 3-digit LS-defined sector code; full code
-      table is not enumerated in available source. ``001`` (KOSPI
-      composite) and ``301`` (KOSDAQ composite) are the most common
-      examples per the LS sample script.
-    - ``vol_rate`` (거래비중) baseline definition (vs. market-wide volume,
-      vs. sector volume, etc.) is NOT declared in available source.
-    - ``rate`` (비중) baseline (sector market-cap share, etc.) is NOT
-      declared in the available source.
-    - ``total`` 단위 ('억원') mirrors the LS Korean source label
-      verbatim — keep as is.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -30,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1444RequestHeader(BlockRequestHeader):
-    """t1444 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1444ResponseHeader(BlockResponseHeader):
-    """t1444 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1444InBlock(BaseModel):
-    """t1444InBlock — input block for the market-cap ranking screen."""
 
     upcode: str = Field(
         ...,
@@ -57,7 +32,6 @@ class T1444InBlock(BaseModel):
 
 
 class T1444Request(BaseModel):
-    """t1444 request envelope."""
 
     header: T1444RequestHeader = T1444RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -77,7 +51,6 @@ class T1444Request(BaseModel):
 
 
 class T1444OutBlock(BaseModel):
-    """t1444OutBlock — continuation block (paging cursor)."""
 
     idx: int = Field(
         ...,
@@ -88,7 +61,6 @@ class T1444OutBlock(BaseModel):
 
 
 class T1444OutBlock1(BaseModel):
-    """t1444OutBlock1 — per-issue market-cap ranking row."""
 
     shcode: str = Field(
         ...,
@@ -159,7 +131,6 @@ class T1444OutBlock1(BaseModel):
 
 
 class T1444Response(BaseModel):
-    """t1444 response envelope."""
 
     header: Optional[T1444ResponseHeader]
     cont_block: Optional[T1444OutBlock] = Field(

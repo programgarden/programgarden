@@ -1,17 +1,3 @@
-"""
-CoppockCurve (코폭 커브) 플러그인
-
-장기 ROC + 단기 ROC의 WMA (가중이동평균)로 시장 바닥 매수 신호 감지.
-원래 월봉 기준 장기 바닥 전용이었으나, 일봉으로도 활용 가능.
-- CoppockCurve = WMA(ROC(long_roc) + ROC(short_roc), wma_period)
-- 음수 → 양수 전환 시 강력한 매수 신호
-
-참고: Edwin Coppock (1962), Barron's Magazine
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {long_roc, short_roc, wma_period, signal_mode, use_daily}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -24,7 +10,7 @@ COPPOCK_CURVE_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Long-term market bottom detector. Combines Rate of Change over two lookback periods with Weighted Moving Average. Originally designed for monthly data to identify major market bottoms. Zero-line crossover from below is the buy signal. Based on Edwin Coppock (1962).",
-    products=[ProductType.OVERSEAS_STOCK],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
     fields_schema={
         "long_roc": {
             "type": "int",
@@ -90,7 +76,6 @@ COPPOCK_CURVE_SCHEMA = PluginSchema(
 
 
 def _calc_roc(closes: List[float], period: int) -> Optional[float]:
-    """Rate of Change 계산: (current - past) / past * 100"""
     if len(closes) < period + 1:
         return None
     past = closes[-(period + 1)]
@@ -100,7 +85,6 @@ def _calc_roc(closes: List[float], period: int) -> Optional[float]:
 
 
 def _calc_wma(values: List[float], period: int) -> Optional[float]:
-    """Weighted Moving Average 계산 (선형 가중)"""
     if len(values) < period:
         return None
     window = values[-period:]
@@ -116,19 +100,6 @@ def calculate_coppock_curve(
     wma_period: int = 10,
     use_daily: bool = False,
 ) -> Optional[float]:
-    """
-    Coppock Curve 현재값 계산
-
-    Args:
-        closes: 종가 리스트 (오래된→최신)
-        long_roc: 장기 ROC 기간
-        short_roc: 단기 ROC 기간
-        wma_period: WMA 기간
-        use_daily: True면 기간을 일 단위로 처리 (월봉 기간 × 21)
-
-    Returns:
-        Coppock Curve 값 또는 None
-    """
     if use_daily:
         long_roc_adj = long_roc * 21
         short_roc_adj = short_roc * 21
@@ -140,7 +111,6 @@ def calculate_coppock_curve(
     if len(closes) < min_required:
         return None
 
-    # ROC 시계열 생성 (wma_period 개 필요)
     roc_series = []
     for i in range(wma_period, 0, -1):
         subset = closes[:len(closes) - i + wma_period]
@@ -152,7 +122,6 @@ def calculate_coppock_curve(
             return None
         roc_series.append(r_long + r_short)
 
-    # 현재 ROC 추가
     r_long_now = _calc_roc(closes, long_roc_adj)
     r_short_now = _calc_roc(closes, short_roc_adj)
     if r_long_now is None or r_short_now is None:
@@ -169,12 +138,6 @@ def calculate_coppock_series(
     wma_period: int = 10,
     use_daily: bool = False,
 ) -> List[float]:
-    """
-    Coppock Curve 시계열 계산
-
-    Returns:
-        Coppock Curve 값 리스트
-    """
     if use_daily:
         long_roc_adj = long_roc * 21
         short_roc_adj = short_roc * 21
@@ -187,9 +150,13 @@ def calculate_coppock_series(
         return []
 
     results = []
+    windowed = (all(isinstance(p, int) and p >= 0 for p in (long_roc_adj, short_roc_adj))
+                and isinstance(wma_period, int) and wma_period >= 1)
+    span = max(min_required, max(long_roc_adj, short_roc_adj) + 1) if windowed else 0
     for i in range(min_required, len(closes) + 1):
+        lo = max(0, i - span) if windowed else 0
         val = calculate_coppock_curve(
-            closes[:i], long_roc, short_roc, wma_period, use_daily
+            closes[lo:i], long_roc, short_roc, wma_period, use_daily
         )
         if val is not None:
             results.append(val)
@@ -203,18 +170,6 @@ async def coppock_curve_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Coppock Curve 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {long_roc, short_roc, wma_period, signal_mode, use_daily}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        표준 플러그인 결과
-    """
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -265,7 +220,7 @@ async def coppock_curve_condition(
 
     long_roc_adj = long_roc * 21 if use_daily else long_roc
     short_roc_adj = short_roc * 21 if use_daily else short_roc
-    min_required = long_roc_adj + wma_period + 2  # 이전값 비교를 위해 +2
+    min_required = long_roc_adj + wma_period + 2
 
     for sym_info in target_symbols:
         symbol = sym_info["symbol"]
@@ -303,7 +258,6 @@ async def coppock_curve_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # Coppock Curve 시계열 계산
         coppock_series = calculate_coppock_series(closes, long_roc, short_roc, wma_period, use_daily)
 
         if len(coppock_series) < 2:
@@ -319,11 +273,9 @@ async def coppock_curve_condition(
         current_val = coppock_series[-1]
         prev_val = coppock_series[-2]
 
-        # 신호 판정
         zero_cross_up = prev_val < 0 and current_val >= 0
-        direction_up = current_val > prev_val and current_val < 0  # 음수에서 상승
+        direction_up = current_val > prev_val and current_val < 0
 
-        # time_series 생성
         start_idx = len(closes) - len(coppock_series)
         time_series = []
         for i, cop_val in enumerate(coppock_series):
@@ -353,10 +305,9 @@ async def coppock_curve_condition(
             "current_price": closes[-1],
         })
 
-        # 조건 평가
         if signal_mode == "zero_cross":
             passed_condition = zero_cross_up
-        else:  # direction
+        else:
             passed_condition = zero_cross_up or direction_up
 
         (passed if passed_condition else failed).append(sym_dict)

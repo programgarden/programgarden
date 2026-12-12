@@ -1,13 +1,3 @@
-"""
-ProgramGarden Core - Stock Market Data Node
-
-해외주식 시세 조회:
-- OverseasStockMarketDataNode: 해외주식 REST API 시세 조회 (NYSE, NASDAQ, AMEX)
-
-Item-based execution:
-- Input: 단일 symbol (SplitNode에서 분리된 아이템)
-- Output: 단일 value (해당 종목의 시세)
-"""
 
 from typing import Any, List, Literal, Dict, ClassVar, Optional, TYPE_CHECKING
 from pydantic import Field
@@ -45,15 +35,10 @@ class OverseasStockMarketDataNode(BaseNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.STOCK
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 단일 종목 (Item-based execution)
     symbol: Optional[Dict[str, str]] = Field(
         default=None,
         description="Single symbol entry with exchange and symbol code",
     )
-    # symbols (복수) — executor 가 실제 소비하는 폴백 입력(config.get("symbols"):
-    # 상류 배열 입력이 없을 때 수동 목록/watchlist 바인딩). _node_guide/_examples 가
-    # 줄곧 가르쳐 온 정본 사용법인데 모델/스키마에 선언이 없어 R5(unknown_node_field)
-    # 가 정상 워크플로우를 오탐했다 — ⑭ count 와 같은 이원화 정리.
     symbols: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="Symbol list [{exchange, symbol}] — manual list or list binding; upstream array input takes precedence",
@@ -87,11 +72,11 @@ class OverseasStockMarketDataNode(BaseNode):
         "is_tool_enabled=True — AI Agent can call this node to look up live prices autonomously",
         "Broker connection is auto-injected via DAG traversal — no explicit binding needed",
         "REST-based polling; for continuous streaming use OverseasStockRealMarketDataNode",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
-        "In replay the one-shot quote records its `values` port as a flat row list at nodes.<id>.output.values; this is not the realtime symbol-keyed ohlcv_data shape",
+        
+        
+        
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {

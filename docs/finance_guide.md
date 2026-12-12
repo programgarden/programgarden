@@ -15,7 +15,6 @@ Programgarden Finance는 LS증권 OpenAPI를 Python 친화적으로 감싸 해�
 * 비동기·동기 동시 지원: 모든 API 요청에 대해 동기(`req`)와 비동기(`req_async`) 호출을 구분 제공
 * 토큰 자동 관리: OAuth 토큰 발급 및 만료 시 자동 갱신을 라이브러리 내부에서 전담하여 사용자 관리 불필요
 * 타입 안전성: Pydantic 기반 요청/응답 모델로 타입 힌트와 IDE 자동완성 강화
-* 풍부한 예제: `src/finance/example/` 폴더에 TR별 실행 스크립트 포함
 
 ***
 
@@ -37,7 +36,6 @@ poetry add programgarden-finance
 ## 사전 준비
 
 * **계좌 및 API 키 발급**: 투혼앱에서 글로벌 상품 거래 계좌를 비대면 개설 후 `전체 메뉴 → 투자정보 → 투자 파트너 → API` 메뉴에서 자동화매매용 Appkey/Appsecret을 발급받습니다. 분실 방지를 위해 키는 절대 외부에 노출하지 마세요.
-* **샘플 코드**: 풍부한 예제 코드는 [GitHub 예제 디렉토리](../src/finance/example/)에서 확인할 수 있습니다.
 
 ***
 
@@ -473,7 +471,7 @@ options = SetupOptions(
 | `01478`    | 매도가능수량 부족          | 거부 (LS 측 잔고 검증) | 실제잔고 재조회 후 내부 포지션 동기화        |
 | `IGW00201` | 호출 거래건수 초과         | 시스템 (재시도 가능)    | `on_rate_limit="wait"` 자동 대기 |
 
-> ⚠️ **중요**: 조회/계좌 TR 은 일반 성공 코드 `"00000"` 을 사용하지만, **주문 TR `CSPAT006xx` 는 방향별 성공 코드 `"00040"` / `"00039"` 를 사용**합니다. `rsp_cd != "00000"` 로 실패 판정하는 코드는 정상 주문 응답을 거부로 오분류하여 내부 포지션 추적이 실제 계좌와 어긋날 수 있습니다 (AlphaWorks 2026-05-12 사고 사례 참조).
+> ⚠️ **중요**: 조회/계좌 TR 은 일반 성공 코드 `"00000"` 을 사용하지만, **주문 TR `CSPAT006xx` 는 방향별 성공 코드 `"00040"` / `"00039"` 를 사용**합니다. `rsp_cd != "00000"` 로 실패 판정하는 코드는 정상 주문 응답을 거부로 오분류하여 내부 포지션 추적이 실제 계좌와 어긋날 수 있습니다.
 
 #### 권장 주문 성공 판정 로직
 
@@ -501,7 +499,7 @@ def is_order_accepted(resp: CSPAT00601Response, is_buy: bool) -> bool:
 * **함께 검증**: `block2.OrdNo > 0` — SC1 매칭 / 정정·취소 호출에 필수
 * **금지**: `rsp_msg` 텍스트 비교 (LS 측 메시지 텍스트 변경 가능)
 
-성공 시 `resp.block2.OrdNo` (int) 를 `str()` 캐스팅하여 `SC1RealResponseBody.ordno` (str) 와 매칭하면 부분체결 / 완전체결 / 거부 이벤트를 실시간으로 추적할 수 있습니다. 전체 예제: `example/korea_stock/run_CSPAT00601_with_SC1.py`, 파서/매칭 로직 mock 검증: `tests/test_cspat00601_sc1_mock.py`.
+성공 시 `resp.block2.OrdNo` (int) 를 `str()` 캐스팅하여 `SC1RealResponseBody.ordno` (str) 와 매칭하면 부분체결 / 완전체결 / 거부 이벤트를 실시간으로 추적할 수 있습니다.
 
 ### 호출 한도 (`IGW00201`) 응답 패턴
 

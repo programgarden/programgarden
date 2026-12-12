@@ -1,18 +1,8 @@
-"""
-ATR (Average True Range) 플러그인
-
-변동성을 측정하여 진입/청산 타이밍을 판단합니다.
-- ATR 밴드 상단 돌파: 강한 상승 모멘텀
-- ATR 밴드 하단 이탈: 강한 하락 모멘텀
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {period, multiplier, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 ATR_SCHEMA = PluginSchema(
@@ -46,6 +36,7 @@ ATR_SCHEMA = PluginSchema(
             "description": "breakout_up: price above upper band, breakout_down: price below lower band",
             "enum": ["breakout_up", "breakout_down"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "high", "low", "close"],
@@ -65,16 +56,13 @@ ATR_SCHEMA = PluginSchema(
             "fields.period": "ATR 계산 기간",
             "fields.multiplier": "ATR 배수 (밴드 폭 결정)",
             "fields.direction": "방향 (breakout_up: 상단 돌파, breakout_down: 하단 이탈)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_true_range(high: float, low: float, prev_close: float) -> float:
-    """
-    True Range 계산
-    TR = max(H-L, |H-PC|, |L-PC|)
-    """
     return max(
         high - low,
         abs(high - prev_close),
@@ -83,9 +71,6 @@ def calculate_true_range(high: float, low: float, prev_close: float) -> float:
 
 
 def calculate_atr(highs: List[float], lows: List[float], closes: List[float], period: int = 14) -> float:
-    """
-    ATR 계산 (Simple Moving Average 방식)
-    """
     if len(highs) < period + 1:
         return 0.0
 
@@ -107,19 +92,14 @@ def calculate_atr_series(
     closes: List[float],
     period: int = 14
 ) -> List[float]:
-    """
-    ATR 시계열 계산
-    """
     if len(highs) < period + 1:
         return []
 
-    # 전체 True Range 계산
     true_ranges = []
     for i in range(1, len(highs)):
         tr = calculate_true_range(highs[i], lows[i], closes[i - 1])
         true_ranges.append(tr)
 
-    # ATR 시계열
     atr_values = []
     for i in range(period, len(true_ranges) + 1):
         atr = sum(true_ranges[i - period:i]) / period
@@ -134,18 +114,6 @@ async def atr_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    ATR 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {period, multiplier, direction}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        {passed_symbols, failed_symbols, symbol_results, values, result}
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -159,6 +127,7 @@ async def atr_condition(
     period = fields.get("period", 14)
     multiplier = fields.get("multiplier", 2.0)
     direction = fields.get("direction", "breakout_up")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -170,7 +139,6 @@ async def atr_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -187,7 +155,6 @@ async def atr_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -261,7 +228,6 @@ async def atr_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # ATR 계산
         atr_series = calculate_atr_series(highs, lows, closes, period)
 
         if not atr_series:
@@ -280,7 +246,6 @@ async def atr_condition(
         current_atr = atr_series[-1]
         current_close = closes[-1]
 
-        # MA 계산 (ATR 밴드의 중심선)
         ma_period = period
         if len(closes) >= ma_period:
             ma = sum(closes[-ma_period:]) / ma_period
@@ -290,7 +255,6 @@ async def atr_condition(
         upper_band = round(ma + (current_atr * multiplier), 4)
         lower_band = round(ma - (current_atr * multiplier), 4)
 
-        # time_series 생성
         atr_start_idx = period
         time_series = []
 
@@ -300,7 +264,6 @@ async def atr_condition(
                 original_row = rows_sorted[row_idx]
                 close_price = closes[row_idx]
 
-                # 해당 시점 MA 계산
                 if row_idx >= ma_period:
                     point_ma = sum(closes[row_idx - ma_period + 1:row_idx + 1]) / ma_period
                 else:
@@ -312,7 +275,6 @@ async def atr_condition(
                 signal = None
                 side = "long"
 
-                # 밴드 돌파 감지
                 if close_price > point_upper:
                     signal = "buy"
                     side = "long"
@@ -351,13 +313,22 @@ async def atr_condition(
             "current_price": current_close,
         })
 
-        # 조건 평가
+        prev_atr = atr_series[-2] if len(atr_series) >= 2 else None
+        prev_close = closes[-2] if len(closes) >= 2 else None
+        if prev_atr is not None and prev_close is not None and len(closes) - 1 >= ma_period:
+            prev_ma = sum(closes[-ma_period - 1:-1]) / ma_period
+            prev_upper = prev_ma + (prev_atr * multiplier)
+            prev_lower = prev_ma - (prev_atr * multiplier)
+        else:
+            prev_upper = prev_lower = None
         if direction == "breakout_up":
-            passed_condition = current_close > upper_band
-        else:  # breakout_down
-            passed_condition = current_close < lower_band
+            state_now = current_close > upper_band
+            state_prev = (prev_close > prev_upper) if prev_upper is not None else None
+        else:
+            state_now = current_close < lower_band
+            state_prev = (prev_close < prev_lower) if prev_lower is not None else None
 
-        if passed_condition:
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

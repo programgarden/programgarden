@@ -1,11 +1,3 @@
-"""
-ProgramGarden Core - Korea Stock Realtime Nodes
-
-국내주식 실시간 노드:
-- KoreaStockRealMarketDataNode: 국내주식 실시간 시세 (WebSocket)
-- KoreaStockRealAccountNode: 국내주식 실시간 계좌 정보
-- KoreaStockRealOrderEventNode: 국내주식 실시간 주문 이벤트
-"""
 
 from typing import Any, Optional, List, Literal, Dict, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -31,10 +23,10 @@ from programgarden_core.nodes.base import (
 
 class KoreaStockRealMarketDataNode(BaseNode):
     """
-    국내주식 실시간 시세 노드
+    국내주식 현재가 노드 (구 실시간 시세 노드 — 타입 이름은 저장된 워크플로우 호환을 위해 유지)
 
-    WebSocket을 통해 국내주식 실시간 시세(가격, 거래량, 호가)를 수신합니다.
-    거래소: KRX (KOSPI, KOSDAQ)
+    현재가를 고정 속도로 조회해 오늘의 봉을 갱신합니다: every 3 s, up to 50 symbols in one call (LS t8407).
+    종목별 실시간 체결 스트림은 쓰지 않습니다. 거래소: KOSPI, KOSDAQ
     """
 
     type: Literal["KoreaStockRealMarketDataNode"] = "KoreaStockRealMarketDataNode"
@@ -46,50 +38,54 @@ class KoreaStockRealMarketDataNode(BaseNode):
 
     _usage: ClassVar[Dict[str, Any]] = {
         "when_to_use": [
-            "Stream real-time Korean domestic stock tick data (KOSPI/KOSDAQ) via WebSocket for live intraday strategies",
-            "Feed live KRX price updates into ConditionNode for continuous signal evaluation without REST polling",
-            "Use stay_connected=True to maintain the WebSocket subscription across workflow execution cycles",
+            "Watch the live Korean domestic stock price for intraday strategies: the current price is checked every 3 s, up to 50 symbols in one call (LS t8407)",
+            "Feed price updates into ConditionNode for continuous signal evaluation (downstream re-runs when a price changes, at most once per second per node)",
+            "Use stay_connected=True so the price checks keep running across workflow execution cycles"
         ],
         "when_not_to_use": [
-            "For overseas stock real-time data — use OverseasStockRealMarketDataNode",
-            "For overseas futures real-time — use OverseasFuturesRealMarketDataNode",
-            "When daily polling is sufficient — use KoreaStockMarketDataNode or KoreaStockHistoricalDataNode",
-            "Directly connected to an order or AI node without ThrottleNode — every tick would trigger downstream execution",
+            "For US stock prices — use OverseasStockRealMarketDataNode",
+            "For overseas futures prices — use OverseasFuturesRealMarketDataNode",
+            "When bars over days are enough — use KoreaStockHistoricalDataNode",
+            "When per-trade (tick-by-tick) data is required — this node checks the current price; it does not stream individual trades",
+            "Directly connected to an order or AI node without ThrottleNode — every price change would trigger downstream execution"
         ],
         "typical_scenarios": [
-            "KoreaStockRealMarketDataNode → ThrottleNode → ConditionNode → KoreaStockNewOrderNode (domestic tick strategy)",
-            "KoreaStockRealMarketDataNode → ThrottleNode → AIAgentNode (periodic live analysis on KRX data)",
-            "KoreaStockRealMarketDataNode → CandlestickChartNode (live domestic stock chart)",
-        ],
+            "KoreaStockRealMarketDataNode → ThrottleNode → ConditionNode → KoreaStockNewOrderNode (price-driven strategy)",
+            "KoreaStockRealMarketDataNode → ThrottleNode → AIAgentNode (periodic AI analysis on live prices)",
+            "KoreaStockRealMarketDataNode → CandlestickChartNode (live chart display)"
+        ]
     }
     _features: ClassVar[List[str]] = [
-        "Streams real-time trade events from LS Securities WebSocket for KRX stocks — ohlcv_data 포트가 집계된 봉을 내보낸다 (data 포트는 같은 객체의 별칭)",
-        "stay_connected=True keeps the WebSocket subscription live between cycles (recommended for realtime strategies)",
-        "Symbol format: 6-digit KRX code (e.g., '005930') without exchange field — domestic market implied",
-        "Item-based execution: one subscription per node; use multiple nodes to watch multiple domestic stocks",
-        "Real-trading only — KoreaStock product does not support paper trading",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "In replay it records ohlcv_data (and its data alias) as a symbol-keyed object of bar lists keyed by the bare symbol, each bar carrying only date, open, high, low, close, volume",
-        "It does not record a top-level symbol port; the live node emits symbol only inside its event payload, so a recording that includes it is rejected",
-        "As a streaming source it emits market_data and realtime_update events; on each event only nodes downstream of it re-run, while upstream startup snapshots stay retained",
+        "Checks the current price every 3 s, up to 50 symbols in one call (LS t8407) — up to 50 symbols refresh every 3 s; no per-symbol live trade stream",
+        "ohlcv_data 포트가 오늘의 봉(시가·고가·저가·현재가·누적 거래량)을 내보낸다 (data 포트는 같은 객체의 별칭)",
+        "Checks run during the regular KRX session only; outside it no calls are made and the last bar stays",
+        "Downstream nodes re-run only when a watched price changes, merged to at most one event per second per node",
+        "Item-based execution: one symbol per SplitNode branch; several branches share one checker per product",
+        "A host may cap the number of distinct symbols per product (no cap by default); held symbols are always watched and never counted, and other symbols beyond the cap are left out in selection order and named in one run-log line. The run still starts",
+        "Symbols the account already holds never count against the cap",
+        "If prices stop arriving for more than a minute during market hours, one notice is sent and one more when they return; prices are never invented",
+        
+        
+        
+        
+        "As an event source it emits market_data events; on each event only nodes downstream of it re-run, while upstream startup snapshots stay retained"
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
             "pattern": "Wiring KoreaStockRealMarketDataNode directly to KoreaStockNewOrderNode without ThrottleNode",
-            "reason": "Every incoming tick triggers an order attempt. The executor's rate-limit guard raises a connection error at validation time.",
-            "alternative": "Insert ThrottleNode between the realtime source and any order or AI node to control the firing rate.",
+            "reason": "Every price change triggers an order attempt. The executor's rate-limit guard will raise a connection error at validation time.",
+            "alternative": "Insert ThrottleNode between the price node and any order or AI node to control the firing rate."
         },
         {
-            "pattern": "Using exchange field in the symbol dict (e.g., {symbol: '005930', exchange: 'KRX'})",
-            "reason": "KoreaStock nodes only accept a 6-digit symbol code without exchange. The exchange field causes a schema validation error.",
-            "alternative": "Use {\"symbol\": \"005930\"} without exchange field.",
-        },
+            "pattern": "Setting stay_connected=False in a long-running price strategy",
+            "reason": "With stay_connected=False the price checks do not keep running, so no prices arrive.",
+            "alternative": "Leave stay_connected=True (default)."
+        }
     ]
     _examples: ClassVar[List[Dict[str, Any]]] = [
         {
-            "title": "Samsung Electronics live tick stream with ThrottleNode",
-            "description": "Subscribe to 005930 ticks via WebSocket, throttle to 60 seconds, then evaluate RSI condition.",
+            "title": "Samsung Electronics live price checks with ThrottleNode",
+            "description": "Check the 005930 price every 3 s, throttle to 60 seconds, then evaluate RSI condition.",
             "workflow_snippet": {
                 "id": "korea_stock_real_market_data_throttle",
                 "name": "KRX Live Tick Strategy",
@@ -139,11 +135,11 @@ class KoreaStockRealMarketDataNode(BaseNode):
                     }
                 ],
             },
-            "expected_output": "Live 005930 ticks are throttled to at most once per 60s; each throttled tick re-triggers the RSI(14) condition over the historical daily bars. condition.passed_symbols lists 005930 when its latest RSI < 30, rendered by the table.",
+            "expected_output": "005930 price updates are throttled to at most once per 60s; each throttled update re-triggers the RSI(14) condition over the historical daily bars. condition.passed_symbols lists 005930 when its latest RSI < 30, rendered by the table.",
         },
         {
             "title": "Live candlestick chart for KOSDAQ stock",
-            "description": "Stream real-time ticks for a KOSDAQ stock and render a live candlestick chart.",
+            "description": "Check a KOSDAQ stock's price every 3 s and render a live candlestick chart.",
             "workflow_snippet": {
                 "id": "korea_stock_real_market_data_chart",
                 "name": "KRX Live Chart",
@@ -172,7 +168,7 @@ class KoreaStockRealMarketDataNode(BaseNode):
                     }
                 ],
             },
-            "expected_output": "ohlcv_data rendered as live candlestick chart in CandlestickChartNode, updating on each tick.",
+            "expected_output": "ohlcv_data rendered as live candlestick chart in CandlestickChartNode, updating on each price change.",
         },
     ]
     _node_guide: ClassVar[Dict[str, Any]] = {
@@ -195,7 +191,7 @@ class KoreaStockRealMarketDataNode(BaseNode):
             "KoreaStockRealMarketDataNode → ThrottleNode → AIAgentNode (periodic live analysis)",
         ],
         "pitfalls": [
-            "Never connect directly to an order or AI node — always insert ThrottleNode to prevent every-tick execution",
+            "Never connect directly to an order or AI node — always insert ThrottleNode to prevent execution on every price change",
             "KoreaStock does not support paper trading — all strategies use a live LS Securities session",
             "Symbol field must not include exchange key — use {\"symbol\": \"005930\"} only",
         ],
@@ -203,9 +199,8 @@ class KoreaStockRealMarketDataNode(BaseNode):
 
     stay_connected: bool = Field(
         default=True,
-        description="Keep WebSocket connection alive between flow executions.",
+        description="Keep the current-price checks running between flow executions.",
     )
-    # 단일 종목 (Item-based execution) - 국내주식은 exchange 불필요
     symbol: Optional[Dict[str, str]] = Field(
         default=None,
         description="Single symbol entry with symbol code (6-digit)",
@@ -220,9 +215,11 @@ class KoreaStockRealMarketDataNode(BaseNode):
         OutputPort(name="symbols", type="symbol_list", description="i18n:ports.symbols", fields=SYMBOL_LIST_FIELDS),
     ]
 
-    _version: ClassVar[str] = "1.0.0"
-    _updated_at: ClassVar[str] = "2026-05-19"
-    _change_note: ClassVar[Optional[str]] = None
+    _version: ClassVar[str] = "2.0.0"
+    _updated_at: ClassVar[str] = "2026-11-11"
+    _change_note: ClassVar[Optional[str]] = (
+        "Checks the current price at a fixed speed instead of a trade stream; same ports."
+    )
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
@@ -277,7 +274,7 @@ class KoreaStockRealAccountNode(BaseNode):
 
     _usage: ClassVar[Dict[str, Any]] = {
         "when_to_use": [
-            "Maintain a continuously updated view of Korea domestic stock held positions, balance, and open orders via WebSocket",
+            "Maintain a continuously updated view of Korea domestic stock held positions, balance, and open orders (re-read every sync_interval_sec and after the account's order notices)",
             "Feed live domestic position data into realtime trailing stop or risk management nodes",
             "Prefer over KoreaStockAccountNode when the workflow is a long-running realtime loop",
         ],
@@ -293,14 +290,14 @@ class KoreaStockRealAccountNode(BaseNode):
         ],
     }
     _features: ClassVar[List[str]] = [
-        "Provides four output ports: held_symbols, balance (KRW), open_orders, and positions updated via WebSocket",
+        "Provides four output ports: held_symbols, balance (KRW), open_orders, and positions. In current-price mode (the default) they are re-read every sync_interval_sec (default 30 s; a saved 60 counts as 30; minimum 10 s) and 2-3 s after the account's fill / modify / cancel notices, which arrive over the LS order WebSocket. Prices inside the holdings do not move between re-reads, so a holdings stop-loss reacts at that interval, not per tick",
         "market field (KOSPI/KOSDAQ) drives automatic tax rate selection for accurate net P&L calculation",
         "stay_connected=True keeps the subscription alive; commission_rate configurable to match your LS account plan",
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
             "pattern": "Connecting KoreaStockRealAccountNode directly to order nodes without ThrottleNode",
-            "reason": "Each WebSocket tick triggers the full downstream DAG; at tick frequency order nodes can fire multiple times per second creating unintended trades.",
+            "reason": "Each account update (every re-read, and every holdings tick in stream mode) triggers the full downstream DAG; without throttling order nodes can fire on every update, creating unintended trades.",
             "alternative": "Insert ThrottleNode (interval_sec=5, mode=latest) between KoreaStockRealAccountNode and any order or condition node.",
         },
         {
@@ -396,7 +393,7 @@ class KoreaStockRealAccountNode(BaseNode):
         description="Keep WebSocket connection alive between flow executions.",
     )
     sync_interval_sec: int = Field(
-        default=60, description="REST API sync interval (seconds)"
+        default=30, description="REST API sync interval (seconds)"
     )
     commission_rate: float = Field(
         default=0.015,
@@ -462,12 +459,12 @@ class KoreaStockRealAccountNode(BaseNode):
                 name="sync_interval_sec",
                 type=FieldType.INTEGER,
                 description="i18n:fields.KoreaStockRealAccountNode.sync_interval_sec",
-                default=60,
+                default=30,
                 min_value=10,
                 max_value=3600,
                 category=FieldCategory.SETTINGS,
                 expression_mode=ExpressionMode.FIXED_ONLY,
-                example=60,
+                example=30,
                 expected_type="int",
             ),
         }

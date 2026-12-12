@@ -19,16 +19,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1640(TRRequestAbstract):
-    """LS Securities OpenAPI t1640 — Korean stock program-trading mini snapshot.
-
-    Returns a single ``t1640OutBlock`` object containing buy / sell /
-    net-buy quantity, amount, and day-over-day changes for the selected
-    market + arbitrage combination (``T1640InBlock.gubun``), plus the
-    basis (KP200 future vs spot) ratio.
-
-    Unlike t1636 / t1637, this TR has **no IDXCTS / cursor continuation**
-    — a single response covers the entire query.
-    """
 
     def __init__(self, request_data: T1640Request):
         super().__init__(

@@ -1,34 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI S3_ (KOSPI per-trade tick stream).
-
-S3_ is a Real-time WebSocket TR that pushes per-trade tick data for
-KOSPI-listed stocks during the regular session (09:00–15:30 KST).  The
-``S3_RealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + ``tr_key`` — 6-digit short symbol code); the
-``S3_RealResponseBody`` carries the per-tick push payload — execution
-time, price, volume, prior-day change, OHLC, cumulative buy / sell
-volume and counts, trade strength and the best bid / ask snapshot.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - ``sign`` enum (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락) is preserved
-      verbatim — same convention as Phase 4b chart and 4f market TRs.
-    - ``cgubun`` enum ('+' = buy fill, '-' = sell fill) is preserved
-      verbatim.
-    - ``status`` enum ('00'=장중 / '21'=장전예상체결 / '31'=장후예상체결, plus
-      "etc.") is preserved verbatim with the in-codebase 'etc.' fallback —
-      other LS-defined codes may appear; consume as returned by LS.
-    - Trade-strength formula ``cpower = msvolume / mdvolume * 100`` is
-      preserved verbatim from the in-codebase Korean source.
-    - Decimal scale and currency unit are NOT declared in the available
-      source — examples use illustrative values only.  ``value`` is
-      labelled "백만원" (million KRW) per Korean source — preserved
-      verbatim.
-    - ``examples`` for ``tr_key`` and ``shcode`` mirror the example script
-      (``src/finance/example/korea_stock/real_S3_.py`` uses ``"005930"``).
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -38,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class S3_RealRequestHeader(BlockRealRequestHeader):
-    """S3_ real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class S3_RealResponseHeader(BlockRealResponseHeader):
-    """S3_ real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class S3_RealRequestBody(BaseModel):
-    """S3_RealRequestBody — WebSocket subscription envelope for KOSPI per-trade tick push."""
 
     tr_cd: str = Field(
         default="S3_",
@@ -66,7 +32,6 @@ class S3_RealRequestBody(BaseModel):
 
 
 class S3_RealRequest(BaseModel):
-    """KOSPI 체결(S3_) 실시간 시세 등록/해제 요청."""
     header: S3_RealRequestHeader = Field(
         S3_RealRequestHeader(token="", tr_type="3"),
         title="요청 헤더 (Request header)",
@@ -80,7 +45,6 @@ class S3_RealRequest(BaseModel):
 
 
 class S3_RealResponseBody(BaseModel):
-    """S3_RealResponseBody — KOSPI per-trade tick push payload (27 fields)."""
 
     chetime: str = Field(
         ...,
@@ -266,10 +230,6 @@ class S3_RealResponseBody(BaseModel):
 
 
 class S3_RealResponse(BaseModel):
-    """KOSPI 체결(S3_) 실시간 응답.
-
-    Complete response model for S3_ real-time KOSPI per-trade tick data.
-    """
     header: Optional[S3_RealResponseHeader]
     body: Optional[S3_RealResponseBody]
 

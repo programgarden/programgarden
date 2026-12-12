@@ -1,22 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1101 (주식현재가호가조회 / 10-level orderbook).
-
-t1101 returns the 10-level orderbook (best ask / bid prices, quantities, and
-prior-tick deltas) for a Korean stock symbol along with current price, sign,
-session OHLC, expected-cross fields, after-hours queue depth, and KRX mid-
-price metadata. Use t1102 for fundamentals + broker-flow + financials, or
-t8450 for the unified KRX/NXT 10-level orderbook with NXT/통합 sub-blocks.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and ``hotime`` format are NOT declared
-      in the source available to this codebase; consume as returned by LS.
-    - The ``preoffercha{i}`` / ``prebidcha{i}`` 10-level prior-tick delta
-      fields are LS-source-declared but their sign convention is NOT;
-      treat as a magnitude paired with implicit sign per LS convention.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -27,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1101RequestHeader(BlockRequestHeader):
-    """t1101 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1101ResponseHeader(BlockResponseHeader):
-    """t1101 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1101InBlock(BaseModel):
-    """t1101InBlock — input block for the 10-level orderbook query."""
 
     shcode: str = Field(
         ...,
@@ -48,7 +26,6 @@ class T1101InBlock(BaseModel):
 
 
 class T1101Request(BaseModel):
-    """t1101 request envelope."""
 
     header: T1101RequestHeader = T1101RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -68,11 +45,6 @@ class T1101Request(BaseModel):
 
 
 class T1101OutBlock(BaseModel):
-    """t1101OutBlock — 10-level orderbook + current-price snapshot for the issue.
-
-    Decimal scale and currency unit are NOT declared in the source available
-    to this codebase; consume as returned by LS.
-    """
 
     hname: str = Field(
         ...,
@@ -331,7 +303,6 @@ class T1101OutBlock(BaseModel):
 
 
 class T1101Response(BaseModel):
-    """t1101 response envelope."""
 
     header: Optional[T1101ResponseHeader]
     block: Optional[T1101OutBlock] = Field(

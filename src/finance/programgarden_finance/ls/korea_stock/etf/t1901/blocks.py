@@ -1,48 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1901 (ETF current quote / ETF현재가(시세)조회).
-
-t1901 returns a snapshot of the current quote and ETF/ETN-specific
-metadata for a single Korean-market ETF or ETN issue. The response
-carries one ``OutBlock`` (no ``OutBlock1``) with:
-
-    - Current price + previous-close direction + intraday OHLC + 52-week
-      and year-high/low + cumulative volume / value.
-    - ETF-specific NAV fields (current NAV, NAV vs. previous close,
-      previous-day NAV, tracking error rate, premium/discount = 괴리율).
-    - Top-5 sell-side and top-5 buy-side broker aggregate volumes with
-      delta-vs-previous-snapshot and ratio columns.
-    - Foreign-broker aggregate sell / buy totals.
-    - Reference index name + code + current price (참고지수 — the
-      benchmark the ETF tracks).
-    - ETF / ETN classification, replication method (복제방법), KRX and
-      NXT VI flags,
-      management company (운용사), up to 5 LPs (Liquidity Providers),
-      ETN maturity / payment / final-trading dates and ETN-specific
-      flags, listing date, and tracking-return multiplier (레버리지).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Decimal scale and currency unit of price / NAV / value fields are
-      NOT declared in the source available to this codebase; consume
-      as returned by LS. Domestic ETF prices in LS feeds are typically
-      integer KRW per share, but this is not asserted as a contract.
-    - ``sign`` direction codes follow the standard LS stock convention
-      ('1' = 상한 / '2' = 상승 / '3' = 보합 / '4' = 하한 / '5' = 하락)
-      per the example script display mapping at
-      ``src/finance/example/korea_stock/run_t1901.py``.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1901.py``
-      (``shcode='069500'`` = KODEX 200).
-    - Top-5 broker rank fields (offerno1..5 / bidno1..5 / dvol1..5 /
-      svol1..5 / dcha1..5 / scha1..5 / ddiff1..5 / sdiff1..5) are
-      preserved verbatim as 5 separate scalar fields rather than
-      collapsed into an array — this matches the source layout exactly.
-    - ETN-only fields are populated only for ETN issues and default to
-      empty string for non-ETN ETF issues; this conditional behavior
-      follows LS convention but is not asserted as a strict contract.
-"""
 
 from typing import Literal, Optional
 
@@ -53,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1901RequestHeader(BlockRequestHeader):
-    """t1901 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1901ResponseHeader(BlockResponseHeader):
-    """t1901 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1901InBlock(BaseModel):
-    """t1901InBlock — input block for the ETF current-quote query."""
 
     shcode: str = Field(
         default="",
@@ -84,12 +36,6 @@ class T1901InBlock(BaseModel):
 
 
 class T1901OutBlock(BaseModel):
-    """t1901OutBlock — ETF current-quote and metadata block.
-
-    Decimal scale and currency unit of price / NAV / value fields are
-    NOT declared in the source available to this codebase; consume as
-    returned by LS.
-    """
 
     hname: str = Field(
         default="",
@@ -981,7 +927,6 @@ class T1901OutBlock(BaseModel):
 
 
 class T1901Request(BaseModel):
-    """t1901 request envelope."""
 
     header: T1901RequestHeader = T1901RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -1002,7 +947,6 @@ class T1901Request(BaseModel):
 
 
 class T1901Response(BaseModel):
-    """t1901 response envelope."""
 
     header: Optional[T1901ResponseHeader] = None
     block: Optional[T1901OutBlock] = None

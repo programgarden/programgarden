@@ -1,8 +1,3 @@
-"""
-ProgramGarden Core - 노드 베이스 클래스
-
-모든 노드의 기반이 되는 BaseNode와 공통 타입 정의
-"""
 
 from enum import Enum
 from typing import Optional, Dict, Any, List, Literal, ClassVar, Set
@@ -18,17 +13,15 @@ from programgarden_core.models.connection_rule import ConnectionRule, RateLimitC
 
 
 class ProductScope(str, Enum):
-    """노드가 지원하는 상품 범위"""
-    STOCK = "overseas_stock"        # 해외주식 전용
-    FUTURES = "overseas_futures"    # 해외선물 전용
-    KOREA_STOCK = "korea_stock"    # 국내주식 전용
-    ALL = "all"                     # 상품 무관 (범용)
+    STOCK = "overseas_stock"
+    FUTURES = "overseas_futures"
+    KOREA_STOCK = "korea_stock"
+    ALL = "all"
 
 
 class BrokerProvider(str, Enum):
-    """지원 증권사"""
-    LS = "ls-sec.co.kr"             # LS증권
-    ALL = "all"                     # 증권사 무관 (범용)
+    LS = "ls-sec.co.kr"
+    ALL = "all"
 
 
 class NodeCategory(str, Enum):
@@ -38,43 +31,30 @@ class NodeCategory(str, Enum):
     투자자가 직관적으로 이해할 수 있는 금융 용어 기반 분류
     """
 
-    # 인프라: 워크플로우 시작점, 브로커 연결
     INFRA = "infra"
 
-    # 계좌: 잔고, 포지션, 체결 내역 (실시간/REST)
     ACCOUNT = "account"
 
-    # 시장: 시세, 종목 목록, 과거 데이터
     MARKET = "market"
 
-    # 조건: 매매 조건 판단 (기술적 분석, 로직 조합)
     CONDITION = "condition"
 
-    # 주문: 신규/정정/취소 주문, 포지션 사이징
     ORDER = "order"
 
-    # 리스크: 리스크 관리, 포트폴리오 배분
     RISK = "risk"
 
-    # 스케줄: 시간 기반 트리거, 거래시간 필터
     SCHEDULE = "schedule"
 
-    # 데이터: 외부 DB/API 연동 (SQLite, Postgres, HTTP)
     DATA = "data"
 
-    # 분석: 백테스트, 성과 계산
     ANALYSIS = "analysis"
 
-    # 디스플레이: 차트, 테이블, 요약 시각화
     DISPLAY = "display"
 
-    # 시스템: Job 제어, 서브플로우
     SYSTEM = "system"
 
-    # 메시징: 텔레그램, 슬랙, 디스코드 등 알림
     MESSAGING = "messaging"
 
-    # AI: AI 에이전트, LLM 모델 연결
     AI = "ai"
 
 
@@ -86,62 +66,37 @@ class Position(BaseModel):
 
 
 class InputPort(BaseModel):
-    """입력 포트 정의"""
 
     name: str
     type: str
-    display_name: Optional[str] = None  # 사용자 표시용 이름 (i18n 키 또는 직접 값)
+    display_name: Optional[str] = None
     description: Optional[str] = None
     required: bool = True
-    multiple: bool = False  # 여러 엣지 연결 가능 여부
-    min_connections: Optional[int] = None  # 최소 연결 수
+    multiple: bool = False
+    min_connections: Optional[int] = None
 
 
 class OutputPort(BaseModel):
-    """출력 포트 정의"""
 
     name: str
     type: str
-    display_name: Optional[str] = None  # 사용자 표시용 이름 (i18n 키 또는 직접 값)
+    display_name: Optional[str] = None
     description: Optional[str] = None
-    fields: Optional[List[Dict[str, Any]]] = None  # 구조화된 서브필드 정의
-    # 출력 값의 shape 예시 — LLM 이 `nodes.X.{port}` 표현식 작성 시
-    # 어떤 키/타입이 나오는지 즉시 파악하도록 노출. fields 만으로는 중첩
-    # 구조나 array 여부를 시각화하기 어려운 한계 보완.
+    fields: Optional[List[Dict[str, Any]]] = None
     example: Optional[Any] = None
 
 
-# === OutputPort.fields 공통 상수 ===
-#
-# 🔴 **상수 공유는 노드가 같은 키를 내보낼 때만 한다.**
-# resolver 는 이 선언으로 `nodes.<id>.<port>.<field>` 의 필드 존재를 **정적 검증**한다.
-# 그래서 선언이 런타임과 어긋나면 검증이 양방향으로 다 틀린다:
-#   실제 있는 필드를 바인딩 → INVALID_EXPRESSION_REF 로 **부당 거부** (동작하는 워크플로우를 막음)
-#   실제 없는 필드를 바인딩 → **통과** 시킨 뒤 런타임에 조용히 None (표에 '-' 만 찍힘)
-# 노드 하나를 맞추려고 공유 상수에 필드를 더하면 **다른 노드가 반대 방향으로 거짓말**한다.
-# → 런타임 키가 다르면 **노드별 상수로 쪼갠다.** 증명은 `tests/test_output_schema_contract.py`
-#   (executor 의 런타임 dict 리터럴을 AST 로 뽑아 선언과 대조).
-
-# WatchlistNode / SymbolFilterNode / ExclusionListNode / 계좌 노드의 held_symbols —
-# 정말로 exchange+symbol 둘만 내보내는 포트 전용.
 SYMBOL_LIST_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 코드 (NASDAQ, NYSE, CME 등)"},
     {"name": "symbol", "type": "string", "description": "종목코드"},
 ]
 
-# ── 해외주식 계좌 held_symbols (2026-07-14 결함3) ──
-# 공유 SYMBOL_LIST_FIELDS 와 달리 exchange=영문 표시명, exchange_code=LS 코드 를 **둘 다**
-# 실어 표시(이름)와 구독·주문(코드) 소비자를 동시에 정확히 먹인다. 해외주식 계좌 노드
-# (OverseasStockAccountNode / OverseasStockRealAccountNode) 전용 — 국내/선물은 종전대로
-# SYMBOL_LIST_FIELDS 를 쓴다(전역 네이밍 통일은 후속).
 OVERSEAS_STOCK_HELD_SYMBOL_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 영문 표시명 (NASDAQ/NYSE/AMEX)"},
     {"name": "exchange_code", "type": "string", "description": "LS 거래소 코드 (81=NYSE/AMEX, 82=NASDAQ) — 구독·주문용"},
     {"name": "symbol", "type": "string", "description": "종목코드"},
 ]
 
-# ── ScreenerNode.symbols (조건 검색 결과) ──
-# LS(g3101 enrich) 분기와 yfinance 분기가 **같은 키 집합**을 내보낸다.
 SCREENER_SYMBOL_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 코드"},
     {"name": "symbol", "type": "string", "description": "종목코드"},
@@ -153,14 +108,12 @@ SCREENER_SYMBOL_FIELDS: List[Dict[str, str]] = [
     {"name": "sector", "type": "string", "description": "섹터 (yfinance 분기에서만 채워짐 — LS 분기는 빈 문자열)"},
 ]
 
-# ── MarketUniverseNode.symbols (지수 구성종목) ──
 MARKET_UNIVERSE_SYMBOL_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 코드"},
     {"name": "symbol", "type": "string", "description": "종목코드"},
     {"name": "name", "type": "string", "description": "종목명"},
 ]
 
-# ── OverseasStockSymbolQueryNode.symbols (g3190 마스터) ──
 OVERSEAS_STOCK_SYMBOL_QUERY_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 이름 (NASDAQ, NYSE 등)"},
     {"name": "exchange_code", "type": "string", "description": "LS 거래소 코드"},
@@ -175,7 +128,6 @@ OVERSEAS_STOCK_SYMBOL_QUERY_FIELDS: List[Dict[str, str]] = [
     {"name": "sellonly", "type": "string", "description": "매도전용 여부 (Y/N)"},
 ]
 
-# ── KoreaStockSymbolQueryNode.symbols (t9945 마스터) ──
 KOREA_STOCK_SYMBOL_QUERY_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 코드 (항상 KRX)"},
     {"name": "market", "type": "string", "description": "시장 구분 (KOSPI / KOSDAQ)"},
@@ -185,8 +137,6 @@ KOREA_STOCK_SYMBOL_QUERY_FIELDS: List[Dict[str, str]] = [
     {"name": "product", "type": "string", "description": "상품 구분 (항상 korea_stock)"},
 ]
 
-# ── KoreaStockRankingNode.rankings (t1441 / t1452 / t1463 / t1444) ──
-# Values are consumed as returned by LS; units are named, never converted.
 KOREA_STOCK_RANKING_FIELDS: List[Dict[str, str]] = [
     {"name": "rank", "type": "integer", "description": "1-based rank in this result"},
     {"name": "symbol", "type": "string", "description": "6-digit KRX code (shcode)"},
@@ -209,16 +159,14 @@ KOREA_STOCK_RANKING_FIELDS: List[Dict[str, str]] = [
     {"name": "source_tr", "type": "string", "description": "LS TR that produced the row (t1441/t1452/t1463/t1444)"},
 ]
 
-# ── KoreaStockRankingNode.symbols ──
 KOREA_STOCK_RANKING_SYMBOL_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "Always KRX"},
-    {"name": "market", "type": "string", "description": "KOSPI/KOSDAQ when the request named a market; null for market=all"},
+    {"name": "market", "type": "string", "description": "KOSPI/KOSDAQ when the request named a market; absent for market=all"},
     {"name": "symbol", "type": "string", "description": "6-digit KRX code"},
     {"name": "name", "type": "string", "description": "Issue name"},
     {"name": "product", "type": "string", "description": "Always korea_stock"},
 ]
 
-# ── OverseasStockRankingNode.rankings (g3112) ──
 OVERSEAS_STOCK_RANKING_FIELDS: List[Dict[str, str]] = [
     {"name": "rank", "type": "integer", "description": "1-based rank in this result"},
     {"name": "symbol", "type": "string", "description": "Ticker symbol"},
@@ -243,7 +191,6 @@ OVERSEAS_STOCK_RANKING_FIELDS: List[Dict[str, str]] = [
     {"name": "source_tr", "type": "string", "description": "Always g3112"},
 ]
 
-# ── OverseasStockRankingNode.symbols ── (rows without a known exchange are omitted)
 OVERSEAS_STOCK_RANKING_SYMBOL_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "NYSE or NASDAQ"},
     {"name": "symbol", "type": "string", "description": "Ticker symbol"},
@@ -251,7 +198,6 @@ OVERSEAS_STOCK_RANKING_SYMBOL_FIELDS: List[Dict[str, str]] = [
     {"name": "product", "type": "string", "description": "Always overseas_stock"},
 ]
 
-# ── OverseasFuturesSymbolQueryNode.symbols (o3101 마스터) ──
 OVERSEAS_FUTURES_SYMBOL_QUERY_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 코드 (CME, HKEX 등 — 주문에 쓰는 값)"},
     {"name": "exchange_code", "type": "string", "description": "LS 거래소 코드 (exchange 와 동일)"},
@@ -264,19 +210,12 @@ OVERSEAS_FUTURES_SYMBOL_QUERY_FIELDS: List[Dict[str, str]] = [
     {"name": "contract_month", "type": "string", "description": "월물 (YYYYMM)"},
 ]
 
-# ── Partial-failure metadata (internal) ──
-# Balance dicts may include these underscore-prefixed keys when the
-# upstream API call partially fails. Consumers (PositionSizingNode,
-# PortfolioNode, etc.) must check `_partial_failure` before treating
-# the balance as authoritative — a missing/None orderable_amount
-# must not be silently coerced to 0.0 when this flag is True.
 PARTIAL_FAILURE_FIELDS: List[Dict[str, str]] = [
     {"name": "_partial_failure", "type": "boolean", "description": "True when one or more balance fields could not be fetched."},
     {"name": "_failure_codes", "type": "list", "description": "TR codes that failed (e.g. ['COSOQ02701'])."},
     {"name": "_failure_reason", "type": "string", "description": "Human-readable reason for the partial failure."},
 ]
 
-# ── 해외주식 REST AccountNode 전용 ──
 OVERSEAS_STOCK_BALANCE_FIELDS: List[Dict[str, str]] = [
     {"name": "total_pnl_rate", "type": "number", "description": "수익률 (%)"},
     {"name": "cash_krw", "type": "number", "description": "원화예수금"},
@@ -289,11 +228,10 @@ OVERSEAS_STOCK_BALANCE_FIELDS: List[Dict[str, str]] = [
     *PARTIAL_FAILURE_FIELDS,
 ]
 
-# ── 해외선물 REST AccountNode 전용 ──
 OVERSEAS_FUTURES_BALANCE_FIELDS: List[Dict[str, str]] = [
     {"name": "deposit", "type": "number", "description": "예수금"},
-    {"name": "orderable_amount", "type": "number", "description": "주문가능금액"},
-    {"name": "total_orderable", "type": "number", "description": "전체 주문가능금액 합산"},
+    {"name": "orderable_amount", "type": "number", "description": "USD 주문가능금액 (다른 통화는 by_currency)"},
+    {"name": "total_orderable", "type": "number", "description": "통화별 주문가능금액 단순 합산 (여러 통화면 단위가 섞임)"},
     {"name": "margin", "type": "number", "description": "위탁증거금"},
     {"name": "maintenance_margin", "type": "number", "description": "유지증거금"},
     {"name": "margin_call_rate", "type": "number", "description": "마진콜율 (%)"},
@@ -302,21 +240,18 @@ OVERSEAS_FUTURES_BALANCE_FIELDS: List[Dict[str, str]] = [
     *PARTIAL_FAILURE_FIELDS,
 ]
 
-# ── 해외주식 RealAccountNode 전용 ──
 OVERSEAS_STOCK_REAL_BALANCE_FIELDS: List[Dict[str, str]] = [
     {"name": "total", "type": "number", "description": "총 예수금"},
     {"name": "available", "type": "number", "description": "매수 가능 금액"},
     {"name": "currency", "type": "string", "description": "통화 코드 (USD 등)"},
 ]
 
-# ── 해외선물 RealAccountNode 전용 ──
 OVERSEAS_FUTURES_REAL_BALANCE_FIELDS: List[Dict[str, str]] = [
     {"name": "total", "type": "number", "description": "총 예수금"},
     {"name": "available", "type": "number", "description": "매수 가능 금액"},
     {"name": "currency", "type": "string", "description": "통화 코드 (USD 등)"},
 ]
 
-# ── 국내주식 REST AccountNode 전용 ──
 KOREA_STOCK_BALANCE_FIELDS: List[Dict[str, str]] = [
     {"name": "cash", "type": "number", "description": "예수금"},
     {"name": "total_eval", "type": "number", "description": "총평가금액"},
@@ -327,15 +262,11 @@ KOREA_STOCK_BALANCE_FIELDS: List[Dict[str, str]] = [
     *PARTIAL_FAILURE_FIELDS,
 ]
 
-# ── 국내주식 RealAccountNode 전용 ──
 KOREA_STOCK_REAL_BALANCE_FIELDS: List[Dict[str, str]] = [
     {"name": "total", "type": "number", "description": "총 예수금"},
     {"name": "available", "type": "number", "description": "매수 가능 금액"},
 ]
 
-# ── 국내주식 시세 전용 (t1102 기반) ──
-# 런타임 정본: executor.py `MarketDataNodeExecutor._fetch_korea_stock`
-# (해외와 같은 이름 규칙을 쓴다 — 예전 선언의 current_price/open_price/market_cap 은 런타임에 없었다.)
 KOREA_STOCK_PRICE_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "symbol", "type": "string", "description": "종목코드 (6자리)"},
     {"name": "exchange", "type": "string", "description": "거래소 코드 (KRX)"},
@@ -352,7 +283,6 @@ KOREA_STOCK_PRICE_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "pbr", "type": "number", "description": "PBR"},
 ]
 
-# ── 국내주식 펀더멘털 전용 ──
 KOREA_STOCK_FUNDAMENTAL_FIELDS: List[Dict[str, str]] = [
     {"name": "symbol", "type": "string", "description": "종목코드"},
     {"name": "name", "type": "string", "description": "종목명"},
@@ -369,12 +299,7 @@ KOREA_STOCK_FUNDAMENTAL_FIELDS: List[Dict[str, str]] = [
     {"name": "industry", "type": "string", "description": "업종명"},
 ]
 
-# ── 보유 포지션 (positions 포트) ──
-# 🔴 옛 공유 상수 `POSITION_FIELDS` 는 `pnl` / `pnl_percent` 를 선언했으나 **런타임에 그런 키는 없다**
-# (실제는 `pnl_amount` / `pnl_rate`). 챗봇이 카탈로그를 보고 `pnl` 을 바인딩하면 정적 검증은
-# 통과하고 런타임엔 조용히 None 이 됐다. 상품별로 키가 다르므로 노드별로 쪼갠다.
 
-# 해외주식 REST 계좌 (COSOQ00201 block4)
 OVERSEAS_STOCK_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 영문 표시명 (NASDAQ/NYSE/AMEX)"},
     {"name": "exchange_code", "type": "string", "description": "LS 거래소 코드 (81/82) — 구독·주문용"},
@@ -395,7 +320,6 @@ OVERSEAS_STOCK_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "market", "type": "string", "description": "시장 구분명"},
 ]
 
-# Domestic REST account: observed CSPAQ12300 evidence plus executor aliases.
 KOREA_STOCK_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 코드 (항상 KRX)"},
     {"name": "symbol", "type": "string", "description": "종목코드"},
@@ -425,10 +349,6 @@ KOREA_STOCK_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "observed_at", "type": "string", "description": "UTC ISO observation timestamp"},
 ]
 
-# 해외선물 REST 계좌 (CIDBQ01500 block2)
-# 주의: 이 TR 응답 자체에는 수익률 필드가 없다 — 손익 금액(pnl_amount)만 온다.
-# pnl_rate 는 진입가/현재가로 직접 계산해 실었다(승수 무관, RealAccountNode 와
-# 동일 공식). StopLoss/ProfitTarget 이 pnl_rate 를 소비하므로 반드시 필요.
 OVERSEAS_FUTURES_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 코드"},
     {"name": "symbol", "type": "string", "description": "종목코드 (월물 포함)"},
@@ -442,10 +362,6 @@ OVERSEAS_FUTURES_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "pnl_amount", "type": "number", "description": "평가 손익 (금액)"},
     {"name": "pnl_rate", "type": "number", "description": "명목가 대비 수익률 (%) — 진입가/현재가로 산출 (승수 무관)"},
     {"name": "currency", "type": "string", "description": "통화 코드"},
-    # ── 손익 증거 메타 (v1.34.0 선물 monetary 작업에서 런타임에 추가됐는데 **선언이 안 따라왔다**) ──
-    # 선언에 없으면 `{{ nodes.account.positions[0].pnl_status }}` 같은 바인딩이
-    # INVALID_EXPRESSION_REF 로 **부당하게 거부된다** — 노드가 실제로 내보내는 값인데도.
-    # 이 값들이 있어야 "손익을 모른다" 와 "손익이 0" 을 사용자가 구분할 수 있다.
     {"name": "pnl_status", "type": "string", "description": "손익 산출 가능 여부 (available / unavailable)"},
     {"name": "pnl_basis", "type": "string", "description": "손익 산출 근거 (예: estimated_gross_price_change)"},
     {"name": "pnl_currency", "type": "string", "description": "손익 금액의 통화 코드"},
@@ -454,9 +370,6 @@ OVERSEAS_FUTURES_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "broker_pnl_basis", "type": "string", "description": "증권사 보고 손익의 근거 표기 (예: broker_reported_unconfirmed)"},
 ]
 
-# ── 실시간 계좌 포지션 (RealAccountNode.positions) ──
-# 실시간 노드는 두 갈래로 positions 를 내보낸다: ① REST 스냅샷 직렬화 ② WebSocket tracker.
-# 둘의 키가 다르면 **같은 포트인데 순간마다 다른 필드**가 나온다 → 두 갈래를 같은 키로 통일했다.
 OVERSEAS_STOCK_REAL_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "exchange", "type": "string", "description": "거래소 영문 표시명 (NASDAQ/NYSE/AMEX)"},
     {"name": "exchange_code", "type": "string", "description": "LS 거래소 코드 (81/82) — 구독·주문용"},
@@ -507,9 +420,6 @@ OVERSEAS_FUTURES_REAL_POSITION_FIELDS: List[Dict[str, str]] = [
     {"name": "pnl_rate", "type": "number", "description": "수익률 (%)"},
     {"name": "currency", "type": "string", "description": "통화 코드"},
     {"name": "product", "type": "string", "description": "상품 구분 (항상 overseas_futures)"},
-    # ── 손익 증거 메타 — REST 계좌(OVERSEAS_FUTURES_POSITION_FIELDS)와 **같은 세트**다.
-    # 두 노드가 같은 직렬화 헬퍼(`_serialize_futures_tracker_position`)를 쓰므로 선언도
-    # 어긋나면 안 된다. v1.34.0 에서 런타임만 늘고 선언이 안 따라와 바인딩이 거부됐다.
     {"name": "pnl_status", "type": "string", "description": "손익 산출 가능 여부 (available / unavailable)"},
     {"name": "pnl_basis", "type": "string", "description": "손익 산출 근거 (예: estimated_gross_price_change)"},
     {"name": "pnl_currency", "type": "string", "description": "손익 금액의 통화 코드"},
@@ -528,12 +438,6 @@ ORDER_RESULT_FIELDS: List[Dict[str, str]] = [
     {"name": "status", "type": "string", "description": "주문 상태"},
 ]
 
-# ⚠️ 이 선언은 **런타임이 실제로 내보내는 키와 정확히 같아야 한다.**
-# resolver 가 이 이름들로 필드 존재를 정적 검증하므로, 어긋나면 두 방향으로 다 틀린다:
-#   실제 있는 필드를 바인딩 → INVALID_EXPRESSION_REF 로 **거부**
-#   실제 없는 필드를 바인딩 → **통과**시킨 뒤 런타임에 조용히 None
-# (2026-07-13 실측: 선언이 current_price/change_percent 였으나 런타임은 price/change_pct 였다.)
-# 런타임 정본: executor.py `MarketDataNodeExecutor._fetch_overseas_stock`
 PRICE_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "symbol", "type": "string", "description": "종목코드"},
     {"name": "exchange", "type": "string", "description": "거래소 코드"},
@@ -549,9 +453,6 @@ PRICE_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "eps", "type": "number", "description": "EPS (주당순이익)"},
 ]
 
-# ── 해외선물 시세 전용 (o3105 기반) ──
-# 해외주식과 모양이 다르다(symbol_name 있음 / per·eps 없음). 상수를 공유하면 드리프트가 난다.
-# 런타임 정본: executor.py `MarketDataNodeExecutor._fetch_overseas_futures`
 OVERSEAS_FUTURES_PRICE_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "symbol", "type": "string", "description": "종목코드 (월물 심볼)"},
     {"name": "exchange", "type": "string", "description": "거래소 코드"},
@@ -594,12 +495,6 @@ HISTORICAL_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "volume", "type": "number", "description": "거래량"},
 ]
 
-# Outer shape of HistoricalDataNode's `value` port. The runtime payload
-# is {symbol, exchange, time_series: [HISTORICAL_DATA_FIELDS, ...]}.
-# Previously the schema attached HISTORICAL_DATA_FIELDS directly to the
-# `value` port, which (correctly) declared the bar shape but (incorrectly)
-# made expressions like `{{ nodes.historical.value.time_series }}`
-# look like field typos against the schema.
 HISTORICAL_VALUE_FIELDS: List[Dict[str, str]] = [
     {"name": "symbol", "type": "string", "description": "종목코드"},
     {"name": "exchange", "type": "string", "description": "거래소 코드"},
@@ -644,12 +539,6 @@ ORDER_EVENT_FIELDS: List[Dict[str, str]] = [
     {"name": "timestamp", "type": "string", "description": "이벤트 시각"},
 ]
 
-# ── 실시간 시세 노드의 봉(bar) ──
-# 🔴 실시간 노드의 `ohlcv_data` / `data` 는 **같은 객체**다 (`data` 는 별칭).
-# 값의 모양은 `{"AAPL": [bar, ...]}` — 종목코드로 키를 잡은 dict 이고, bar 가 아래 필드다.
-# 옛 선언은 `exchange` / `timestamp` 를 약속했지만 런타임 bar 에 그런 키는 없고(실제는 `date`),
-# `data` 포트는 아예 `current_price` / `bid_price` / `ask_price` / `change_percent` 를 약속했는데
-# **그 값을 만드는 코드(`_build_full_data`)는 아무도 호출하지 않는 죽은 코드였다.**
 OHLCV_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "date", "type": "string", "description": "봉 일자 (YYYYMMDD)"},
     {"name": "open", "type": "number", "description": "시가"},
@@ -657,6 +546,111 @@ OHLCV_DATA_FIELDS: List[Dict[str, str]] = [
     {"name": "low", "type": "number", "description": "저가"},
     {"name": "close", "type": "number", "description": "종가 (= 최근 체결가)"},
     {"name": "volume", "type": "number", "description": "거래량"},
+]
+
+OVERSEAS_FUTURES_TRADE_FIELDS: List[Dict[str, str]] = [
+    {"name": "symbol", "type": "string", "description": "종목코드 (contract code, e.g. ESZ26)"},
+    {"name": "exchange", "type": "string", "description": "거래소 (CME/EUREX/SGX/HKEX)"},
+    {"name": "price", "type": "number", "description": "체결가 (curpr, float)"},
+    {"name": "price_raw", "type": "string", "description": "체결가 원문 문자열 (LS curpr, 스케일 보존)"},
+    {"name": "quantity", "type": "number", "description": "건별 체결수량 (trdq) — 이 틱 한 건의 수량"},
+    {"name": "side", "type": "string", "description": "LS 체결구분 기준 매수/매도 (buy/sell/unknown). 확정 주도 아님"},
+    {"name": "side_basis", "type": "string", "description": "side 산출 근거 — 항상 'ls_trade_classifier'"},
+    {"name": "cgubun_raw", "type": "string", "description": "LS 체결구분 원문 (+/-/기타)"},
+    {"name": "cum_volume", "type": "number", "description": "세션 누적 체결수량 (totq) — 참고용, 건별 아님"},
+    {"name": "trade_time", "type": "string", "description": "현지 체결시각 HHMMSS (trdtm)"},
+    {"name": "trade_time_kor", "type": "string", "description": "한국 체결시각 HHMMSS (kortm)"},
+    {"name": "session_date", "type": "string", "description": "거래일 YYYYMMDD (OVC ovsmkend, 비면 ovsdate) — 세션 키. 매일 재개장 때 바뀐다"},
+    {"name": "observed_at", "type": "string", "description": "수신 시각 (UTC ISO) — '보기 시작' 근거"},
+    {"name": "seq", "type": "integer", "description": "노드별 단조 증가 관측 번호 (중복 가산 방지 커서)"},
+]
+
+OVERSEAS_FUTURES_ORDERBOOK_FIELDS: List[Dict[str, str]] = [
+    {"name": "symbol", "type": "string", "description": "종목코드"},
+    {"name": "exchange", "type": "string", "description": "거래소"},
+    {"name": "bids", "type": "array", "description": "매수호가 5단계 [{price, remain, count}] (1호가부터)"},
+    {"name": "asks", "type": "array", "description": "매도호가 5단계 [{price, remain, count}] (1호가부터)"},
+    {"name": "tot_bid_remain", "type": "number", "description": "매수호가 총잔량 (totbidrem)"},
+    {"name": "tot_offer_remain", "type": "number", "description": "매도호가 총잔량 (totofferrem)"},
+    {"name": "tot_bid_count", "type": "number", "description": "매수호가 총건수 (totbidcnt)"},
+    {"name": "tot_offer_count", "type": "number", "description": "매도호가 총건수 (totoffercnt)"},
+    {"name": "quote_time", "type": "string", "description": "호가시각 (hotime)"},
+    {"name": "observed_at", "type": "string", "description": "수신 시각 (UTC ISO)"},
+]
+
+OVERSEAS_FUTURES_CVD_FIELDS: List[Dict[str, str]] = [
+    {"name": "symbol", "type": "string", "description": "종목코드"},
+    {"name": "cvd", "type": "number", "description": "누적 체결 델타 = Σ(buy qty) − Σ(sell qty), 보기 시작부터"},
+    {"name": "buy_volume", "type": "number", "description": "매수(공격) 누적 체결수량, 보기 시작부터"},
+    {"name": "sell_volume", "type": "number", "description": "매도(공격) 누적 체결수량, 보기 시작부터"},
+    {"name": "trade_count", "type": "integer", "description": "집계에 들어간 체결 건수"},
+    {"name": "since", "type": "string", "description": "보기 시작 시각 (첫 관측 체결의 observed_at, UTC ISO)"},
+    {"name": "side_basis", "type": "string", "description": "side 근거 — 'ls_trade_classifier' (확정 주도 아님)"},
+    {"name": "session_date", "type": "string", "description": "현재 세션 거래일 (OVC ovsmkend)"},
+    {"name": "scope", "type": "object", "description": "window_minutes 설정 시만: 집계 구간 {mode:'rolling_minutes', minutes, from, to}. 미설정(세션 누적)이면 없음"},
+]
+
+OVERSEAS_FUTURES_IMBALANCE_FIELDS: List[Dict[str, str]] = [
+    {"name": "symbol", "type": "string", "description": "종목코드"},
+    {"name": "bid_remain_top", "type": "number", "description": "최우선 매수호가 잔량 (bidrem1)"},
+    {"name": "ask_remain_top", "type": "number", "description": "최우선 매도호가 잔량 (offerrem1)"},
+    {"name": "bid_remain_total", "type": "number", "description": "매수호가 총잔량 (totbidrem)"},
+    {"name": "ask_remain_total", "type": "number", "description": "매도호가 총잔량 (totofferrem)"},
+    {"name": "ratio", "type": "number", "description": "매수/매도 총잔량 비율 (bid_total / ask_total)"},
+    {"name": "tilt", "type": "string", "description": "쏠림 방향 bid/ask/balanced"},
+    {"name": "basis", "type": "string", "description": "근거 — 'ls_orderbook_5level'"},
+    {"name": "since", "type": "string", "description": "보기 시작 시각"},
+]
+
+OVERSEAS_FUTURES_FOOTPRINT_FIELDS: List[Dict[str, str]] = [
+    {"name": "symbol", "type": "string", "description": "종목코드"},
+    {"name": "buckets", "type": "array", "description": "가격버킷별 [{price, buy_qty, sell_qty, delta}] (가격 오름차순)"},
+    {"name": "tick_size_used", "type": "number", "description": "버킷 산출에 쓴 tick_size (없으면 null)"},
+    {"name": "since", "type": "string", "description": "보기 시작 시각"},
+    {"name": "side_basis", "type": "string", "description": "'ls_trade_classifier'"},
+    {"name": "session_date", "type": "string", "description": "현재 세션 현지 거래일"},
+    {"name": "scope", "type": "object", "description": "window_minutes 설정 시만: 집계 구간 {mode:'rolling_minutes', minutes, from, to}. 미설정(세션 누적)이면 없음"},
+    {"name": "error", "type": "string", "description": "tick_size 미지정 등 비활성 사유 (정상이면 null)"},
+]
+
+OVERSEAS_FUTURES_VOLUME_PROFILE_FIELDS: List[Dict[str, str]] = [
+    {"name": "symbol", "type": "string", "description": "종목코드"},
+    {"name": "poc", "type": "number", "description": "Point of Control — 누적 거래량 최대 가격버킷 (raw)"},
+    {"name": "poc_volume", "type": "number", "description": "POC 버킷의 거래량 (ratio_to_poc 의 분모)"},
+    {"name": "lvn", "type": "array", "description": "Low Volume Nodes — 평활 프로파일의 지역 최소 + POC 대비 저거래. [{price, volume, ratio_to_poc}], ratio 낮은 순"},
+    {"name": "hvn", "type": "array", "description": "High Volume Nodes — 평활 프로파일의 지역 최대 + POC 대비 고거래(POC 제외). [{price, volume, ratio_to_poc}], ratio 높은 순"},
+    {"name": "value_area", "type": "array", "description": "총거래량 70% 포함 가격 구간 [low, high] (raw)"},
+    {"name": "tick_size_used", "type": "number", "description": "버킷 산출에 쓴 tick_size (없으면 null)"},
+    {"name": "lvn_ratio", "type": "number", "description": "LVN 판정에 쓴 POC 대비 상한 비율 (쓴 값 echo)"},
+    {"name": "hvn_ratio", "type": "number", "description": "HVN 판정에 쓴 POC 대비 하한 비율 (쓴 값 echo)"},
+    {"name": "max_nodes", "type": "integer", "description": "LVN/HVN 각각 최대 반환 개수 (쓴 값 echo)"},
+    {"name": "since", "type": "string", "description": "보기 시작 시각"},
+    {"name": "scope", "type": "object", "description": "profile_from/profile_to/profile_last_minutes/window_minutes 로 특정 구간을 쓸 때만: 실제 사용한 구간 {mode, from, to, minutes}. 세션 전체면 없음"},
+    {"name": "reason", "type": "string", "description": "LVN/HVN 비활성 사유 (insufficient_buckets/no_trades/no_volume; 정상이면 null)"},
+    {"name": "error", "type": "string", "description": "tick_size 미지정 등 비활성 사유 (정상이면 null)"},
+]
+
+OVERSEAS_FUTURES_TAPE_WINDOW_FIELDS: List[Dict[str, str]] = [
+    {"name": "symbol", "type": "string", "description": "종목코드"},
+    {"name": "mode", "type": "string", "description": "창 기준 (minutes/trades/session)"},
+    {"name": "window_minutes", "type": "integer", "description": "분 단위 창일 때 적용한 분 (mode=minutes)"},
+    {"name": "window_trades", "type": "integer", "description": "건수 창일 때 적용한 건수 (mode=trades)"},
+    {"name": "since", "type": "string", "description": "보기 시작 시각 (첫 관측 체결 observed_at, UTC ISO)"},
+    {"name": "first_at", "type": "string", "description": "창 안 가장 오래된 체결의 observed_at"},
+    {"name": "last_at", "type": "string", "description": "창 안 가장 최근 체결의 observed_at"},
+    {"name": "count", "type": "integer", "description": "창 안 체결 건수 (중복 제거 후)"},
+    {"name": "truncated", "type": "boolean", "description": "메모리 상한(max_items) 때문에 창의 일부가 잘렸는지"},
+    {"name": "dropped", "type": "integer", "description": "상한 때문에 버린 오래된 체결 건수 (누적)"},
+    {"name": "session_date", "type": "string", "description": "현재 세션 거래일 (OVC ovsmkend)"},
+]
+
+OVERSEAS_FUTURES_DELTA_BAR_FIELDS: List[Dict[str, str]] = [
+    {"name": "bar_start", "type": "string", "description": "봉 시작 시각 (observed_at 을 bar_minutes 로 내림, UTC ISO)"},
+    {"name": "buy", "type": "number", "description": "봉 안 매수(공격) 체결수량 합"},
+    {"name": "sell", "type": "number", "description": "봉 안 매도(공격) 체결수량 합"},
+    {"name": "delta", "type": "number", "description": "봉 델타 = buy − sell"},
+    {"name": "cvd_close", "type": "number", "description": "봉 마감 시점 누적 CVD (보기 시작부터, 세션 리셋 시 0부터)"},
+    {"name": "trade_count", "type": "integer", "description": "봉 안 체결 건수"},
 ]
 
 CONDITION_RESULT_FIELDS: List[Dict[str, str]] = [
@@ -706,6 +700,24 @@ ALLOCATED_CAPITAL_FIELDS: List[Dict[str, str]] = [
 ]
 
 
+class NodeChangeNote(BaseModel):
+
+    at: Optional[str] = Field(default=None, description="ISO 8601 timestamp of the change")
+    origin: Optional[Literal["investor", "ai"]] = Field(
+        default=None, description="Who made the change: the investor or the AI"
+    )
+    why: Optional[str] = Field(
+        default=None,
+        description="Free-text reason for the node's configuration (never char-truncated)",
+    )
+    change: Optional[str] = Field(default=None, description='What changed, e.g. "old → new"')
+
+    model_config = ConfigDict(extra="allow")
+
+
+NODE_METADATA_KEYS: frozenset = frozenset({"change_notes"})
+
+
 class BaseNode(BaseModel):
     """
     모든 노드의 베이스 클래스
@@ -717,6 +729,7 @@ class BaseNode(BaseModel):
         position: 클라이언트 UI용 위치 (선택적)
         config: 노드별 설정
         description: 노드 설명
+        change_notes: 노드 변경 사유 메타데이터 (실행/식별 무관)
     """
 
     id: str = Field(..., description="노드 고유 ID")
@@ -728,23 +741,25 @@ class BaseNode(BaseModel):
     config: Dict[str, Any] = Field(default_factory=dict, description="노드 설정")
     description: Optional[str] = Field(default=None, description="노드 설명")
 
-    # 메타 정보 (서브클래스에서 오버라이드)
+    change_notes: Optional[List[NodeChangeNote]] = Field(
+        default=None,
+        description=(
+            "Metadata-only change log: why this node is configured as it is. "
+            "Never executed. Free-text 'why' is "
+            "never char-truncated."
+        ),
+    )
+
     _inputs: List[InputPort] = []
     _outputs: List[OutputPort] = []
     _field_schema: ClassVar[Dict[str, FieldSchema]] = {}
-    _img_url: ClassVar[Optional[str]] = None  # 노드 아이콘 이미지 URL
+    _img_url: ClassVar[Optional[str]] = None
     _product_scope: ClassVar[ProductScope] = ProductScope.ALL
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.ALL
     _connection_rules: ClassVar[List["ConnectionRule"]] = []
     _rate_limit: ClassVar[Optional["RateLimitConfig"]] = None
-    _risk_features: ClassVar[Set[str]] = set()  # {"hwm","window","events","state"}
+    _risk_features: ClassVar[Set[str]] = set()
 
-    # ── Version metadata (UI change detection, added 2026-05-19) ──
-    # Every concrete node MUST override these in its own class body
-    # (enforced by test_node_version_metadata.py). Bump rule:
-    #   - major: breaking schema change (port rename, required flip)
-    #   - minor: additive (new optional field, new output port)
-    #   - patch: docs / internal behavior, no schema change
     _version: ClassVar[str] = "1.0.0"
     _updated_at: ClassVar[str] = "2026-05-19"
     _change_note: ClassVar[Optional[str]] = None
@@ -752,93 +767,31 @@ class BaseNode(BaseModel):
     model_config = ConfigDict(use_enum_values=True, extra="allow")
 
     def get_inputs(self) -> List[InputPort]:
-        """입력 포트 목록 반환"""
         return self._inputs
 
     def get_outputs(self) -> List[OutputPort]:
-        """출력 포트 목록 반환"""
         return self._outputs
 
     def validate_config(self) -> bool:
-        """설정 유효성 검증 (서브클래스에서 오버라이드)"""
         return True
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
-        """
-        노드의 설정 가능한 필드 스키마 반환 (UI 렌더링용)
-
-        서브클래스에서 오버라이드하여 PARAMETERS/SETTINGS 카테고리 구분.
-
-        Returns:
-            Dict[str, FieldSchema]: 필드명 → 스키마 매핑
-
-        Example:
-            @classmethod
-            def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
-                from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory
-                return {
-                    "url": FieldSchema(name="url", type=FieldType.STRING,
-                        category=FieldCategory.PARAMETERS),
-                    "timeout": FieldSchema(name="timeout", type=FieldType.INTEGER,
-                        category=FieldCategory.SETTINGS),
-                }
-        """
         return {}
 
     @classmethod
     def is_tool_enabled(cls) -> bool:
-        """
-        이 노드가 AI Agent의 Tool로 사용 가능한지 여부.
-
-        tool 엣지로 AIAgentNode에 연결 가능한 노드는 True를 반환합니다.
-        서브클래스에서 오버라이드하여 변경 가능.
-
-        Returns:
-            bool: Tool로 사용 가능 여부 (기본 False)
-        """
         return False
 
     @classmethod
     def _to_snake_case(cls, name: str) -> str:
-        """CamelCase를 snake_case로 변환 (LLM function calling용)
-
-        약어(AI, HTTP, LLM 등)도 올바르게 처리:
-        - OverseasStockMarketDataNode → overseas_stock_market_data
-        - AIAgentNode → ai_agent
-        - HTTPRequestNode → http_request
-        - LLMModelNode → llm_model
-        """
         import re
         name = name.replace("Node", "")
-        # 1단계: 약어 뒤에 소문자 단어가 오는 경계 (HTTPRequest → HTTP_Request)
         s1 = re.sub(r'(.)([A-Z][a-z]+)', r'\1_\2', name)
-        # 2단계: 소문자/숫자 뒤에 대문자가 오는 경계 (stockMarket → stock_Market)
         return re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', s1).lower()
 
     @classmethod
     def as_tool_schema(cls, locale: str = "en") -> Dict[str, Any]:
-        """
-        이 노드를 AI Tool로 사용할 때의 스키마.
-
-        AI Agent가 LLM에 Tool 목록을 전달할 때 사용합니다.
-        노드의 설정 가능한 필드(FieldSchema)를 Tool 파라미터로 변환하고,
-        `i18n:` 접두어 문자열은 지정된 locale 의 실제 번역값으로 해석됩니다.
-
-        Args:
-            locale: 번역 locale (기본값 "en"). LLM 은 영어 description 을
-                선호하므로 AI Agent Tool 호출용에는 "en" 을 권장.
-
-        Returns:
-            dict: {
-                "tool_name": "overseas_stock_market_data",  (LLM function calling용 snake_case)
-                "node_type": "OverseasStockMarketDataNode", (원본 클래스명)
-                "display_name": "Overseas Stock Market Data", (locale 번역)
-                "description": "...",
-                "parameters": {...},  (각 필드 description 이 번역된 자연어)
-                "returns": {...},
-            }
-        """
         field_schemas = cls.get_field_schema()
         parameters = {}
         for field_name, fs in field_schemas.items():
@@ -852,7 +805,6 @@ class BaseNode(BaseModel):
                 param["enum"] = fs.enum_values
             if fs.default is not None:
                 param["default"] = fs.default
-            # object 타입: 내부 스키마 정보 전달 (AI Tool에서 LLM이 올바른 구조를 생성할 수 있도록)
             if hasattr(fs, 'object_schema') and fs.object_schema:
                 param["object_schema"] = fs.object_schema
             if hasattr(fs, 'example') and fs.example is not None:
@@ -861,8 +813,6 @@ class BaseNode(BaseModel):
                 param["expected_type"] = fs.expected_type
             parameters[field_name] = param
 
-        # 출력 포트 → returns
-        # _outputs는 Pydantic에서 ModelPrivateAttr가 될 수 있으므로 인스턴스를 생성하여 접근
         returns = {}
         try:
             temp_instance = cls(id="__tool_schema__", type=cls.__name__)
@@ -884,9 +834,6 @@ class BaseNode(BaseModel):
             "returns": returns,
         }
 
-        # i18n 키 ("i18n:..." prefix) 를 실제 번역값으로 resolve.
-        # LLM 은 번역되지 않은 리터럴 키를 보면 의미를 추론할 수 없으므로,
-        # tool schema export 시점에 locale 기반 번역값으로 대체.
         from programgarden_core.i18n.translator import _translate_i18n_strings
         return _translate_i18n_strings(result, locale)
 
@@ -908,13 +855,11 @@ class PluginNode(BaseNode):
     )
 
     def get_plugin_ref(self) -> str:
-        """플러그인 참조 문자열 반환 (예: RSI@1.2.0)"""
         if self.plugin_version:
             return f"{self.plugin}@{self.plugin_version}"
         return self.plugin
 
     def has_expressions(self) -> bool:
-        """표현식이 포함된 필드가 있는지 확인"""
         from programgarden_core.models.field_binding import is_expression
         return any(is_expression(v) for v in self.fields.values())
 
@@ -954,19 +899,16 @@ class BaseMessagingNode(BaseNode):
 
     category: NodeCategory = NodeCategory.MESSAGING
 
-    # 메시지 템플릿
     template: Optional[str] = Field(
         default=None,
         description="Message template with {{ }} placeholders (e.g., '체결: {{symbol}} {{quantity}}주 @ {{price}}')",
     )
 
-    # Credential 연동 (GenericNodeExecutor가 자동 주입)
     credential_id: Optional[str] = Field(
         default=None,
         description="Credential ID from CredentialRegistry. 해당 credential의 필드들이 노드 필드에 자동 주입됨",
     )
 
-    # Resilience 설정 (Retry/Fallback)
     resilience: ResilienceConfig = Field(
         default_factory=ResilienceConfig,
         description="외부 API 호출 실패 시 재시도 및 실패 처리 설정",
@@ -996,48 +938,9 @@ class BaseMessagingNode(BaseNode):
     ]
     
     async def execute(self, context: Any) -> Dict[str, Any]:
-        """
-        알림 전송 실행 (서브클래스에서 구현 필수)
-
-        Args:
-            context: ExecutionContext with render_template() etc.
-
-        Returns:
-            dict with 'sent': bool, and optional 'message_id', 'error' etc.
-
-        Note:
-            credential_id가 설정되어 있으면 GenericNodeExecutor가 실행 전에
-            credential 값을 노드 필드에 자동 주입합니다.
-            따라서 self.bot_token, self.api_key 등을 바로 사용할 수 있습니다.
-        """
         raise NotImplementedError("Subclass must implement execute()")
 
     def is_retryable_error(self, error: Exception) -> Optional[RetryableError]:
-        """
-        에러가 재시도 가능한지 판단하고, 에러 유형 반환.
-
-        서브클래스에서 오버라이드하여 노드별 에러 판단 로직 구현 가능.
-
-        Args:
-            error: 발생한 예외
-
-        Returns:
-            RetryableError 유형, 또는 None (재시도 불가)
-
-        Example:
-            class MyAPINode(BaseMessagingNode):
-                def is_retryable_error(self, error: Exception) -> Optional[RetryableError]:
-                    # 기본 판단 먼저 수행
-                    base_result = super().is_retryable_error(error)
-                    if base_result:
-                        return base_result
-
-                    # 노드별 추가 판단
-                    if "quota exceeded" in str(error).lower():
-                        return RetryableError.RATE_LIMIT
-
-                    return None
-        """
         error_str = str(error).lower()
 
         if "timeout" in error_str or "timed out" in error_str:
@@ -1053,12 +956,6 @@ class BaseMessagingNode(BaseNode):
 
     @classmethod
     def get_resilience_field_schema(cls) -> Dict[str, FieldSchema]:
-        """
-        Resilience 설정의 UI 필드 스키마.
-
-        Returns:
-            Dict[str, FieldSchema]: 필드명 → 스키마 매핑
-        """
         return {
             "resilience.retry.enabled": FieldSchema(
                 name="resilience.retry.enabled",

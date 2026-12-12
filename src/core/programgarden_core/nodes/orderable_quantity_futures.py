@@ -1,4 +1,3 @@
-"""Read contract-specific futures order capacity without submitting an order."""
 from typing import ClassVar, Dict, List, Literal, Optional
 
 from pydantic import Field
@@ -8,6 +7,7 @@ from programgarden_core.models.field_binding import ExpressionMode, FieldCategor
 
 
 class OverseasFuturesOrderableQuantityNode(BaseNode):
+    """해외선물 주문가능수량 조회 노드"""
     type: Literal["OverseasFuturesOrderableQuantityNode"] = "OverseasFuturesOrderableQuantityNode"
     category: NodeCategory = NodeCategory.ACCOUNT
     description: str = "i18n:nodes.OverseasFuturesOrderableQuantityNode.description"
@@ -38,7 +38,7 @@ class OverseasFuturesOrderableQuantityNode(BaseNode):
         "Queries CIDBQ01400 using the actual contract, side, order type and price.",
         "Uses the same broker account as the workflow; never submits an order.",
         "Zero capacity is a normal result. Missing, partial or mismatched responses remain unavailable.",
-        "Deep validation uses an offline fixture and does not prove real account capacity.",
+        
     ]
     _node_guide: ClassVar[dict] = {
         "input_handling": "Bind symbol as a full {symbol, exchange} object from the runtime contract and price from the matching current quote. Put an ordering edge from every producer. Use query_type=new only for new positions, close for liquidation, total only when explicitly intended.",

@@ -1,4 +1,3 @@
-"""Use the immutable SQLite adjustment audit as a durable, acknowledged outbox."""
 
 import hashlib
 import sqlite3
@@ -22,7 +21,6 @@ def _initialize(conn):
 
 
 def pending_adjustments(tracker, destination, limit=100):
-    """Return oldest unsent records, including after a crash or failed HTTP call."""
     destination = _destination(destination)
     if not tracker.execution_key:
         raise ValueError("Adjustment delivery requires execution-scoped storage")
@@ -43,7 +41,6 @@ def pending_adjustments(tracker, destination, limit=100):
 
 
 def acknowledge_adjustments(tracker, destination, ids):
-    """Acknowledge only server-accepted IDs; preserve every original audit row."""
     destination = _destination(destination)
     if (not tracker.execution_key or not isinstance(ids, (list, tuple)) or len(ids) > 500
             or any(type(value) is not int or value <= 0 for value in ids)):
@@ -58,7 +55,6 @@ def acknowledge_adjustments(tracker, destination, ids):
 
 
 class AdjustmentDelivery:
-    """Replay the audit through a host-supplied authenticated transport."""
 
     def __init__(self, get_tracker, destination, send, *, interval=10):
         _destination(destination)
@@ -85,7 +81,6 @@ class AdjustmentDelivery:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                # Keep the audit for the next attempt; never log payloads or tokens.
                 logger.warning("Adjustment delivery deferred: %s", type(exc).__name__)
 
     async def _run(self):

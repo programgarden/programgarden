@@ -1,25 +1,10 @@
-"""
-CMO (Chande Momentum Oscillator) 플러그인 (pure-Python, stdlib only)
-
-CMO = 100 * (sum(up moves) - sum(down moves)) / (sum(up moves) + sum(down moves))
-over a rolling ``period`` of close-to-close changes. Ranges in [-100, 100]:
-readings above +threshold are overbought, below -threshold are oversold. Unlike RSI,
-CMO uses the *net* momentum over the window without Wilder smoothing.
-
-입력 형식 (ConditionNode와 통일):
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {period, threshold, direction}
-- field_mapping: {close_field, date_field, symbol_field, exchange_field}
-
-pandas-ta/numpy 미사용 — CodeNode stdlib 샌드박스에 그대로 인라인 가능.
-"""
 
 from typing import List, Dict, Any, Optional
 
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
 
-from .._ta_common import sanitize, group_by_symbol
+from .._ta_common import sanitize, group_by_symbol, apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 CMO_SCHEMA = PluginSchema(
@@ -57,6 +42,7 @@ CMO_SCHEMA = PluginSchema(
             "description": "oversold: buy when CMO < -threshold, overbought: sell when CMO > threshold",
             "enum": ["oversold", "overbought"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close"],
@@ -76,17 +62,13 @@ CMO_SCHEMA = PluginSchema(
             "fields.period": "CMO 계산에 사용할 종가 변화 개수",
             "fields.threshold": "과매수/과매도 크기 기준값 (0-100)",
             "fields.direction": "방향 (oversold: CMO<-기준값 매수, overbought: CMO>기준값 매도)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_cmo(closes: List[float], period: int) -> Optional[float]:
-    """Latest CMO over the trailing ``period`` close changes.
-
-    Returns ``None`` when there are too few closes or the window has zero total
-    movement (flat), so the caller can surface an explicit reason.
-    """
     if len(closes) < period + 1:
         return None
     up = 0.0
@@ -104,7 +86,6 @@ def calculate_cmo(closes: List[float], period: int) -> Optional[float]:
 
 
 def calculate_cmo_series(closes: List[float], period: int) -> List[Optional[float]]:
-    """CMO 시계열 aligned to ``closes`` (indices < ``period`` are ``None``)."""
     n = len(closes)
     out: List[Optional[float]] = [None] * n
     if n < period + 1:
@@ -131,7 +112,6 @@ async def cmo_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """CMO 조건 평가 → 표준 6-key 플러그인 결과."""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -145,6 +125,7 @@ async def cmo_condition(
     period = int(fields.get("period", 9))
     threshold = float(fields.get("threshold", 50))
     direction = fields.get("direction", "oversold")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -251,11 +232,21 @@ async def cmo_condition(
         if latest_cmo is None:
             failed.append(sym_dict)
             continue
+        prev_cmo = None
+        _seen = 0
+        for _v in reversed(cmo_series):
+            if _v is not None:
+                _seen += 1
+                if _seen == 2:
+                    prev_cmo = _v
+                    break
         if direction == "overbought":
-            passed_condition = latest_cmo > threshold
+            state_now = latest_cmo > threshold
+            state_prev = (prev_cmo > threshold) if prev_cmo is not None else None
         else:
-            passed_condition = latest_cmo < -threshold
-        (passed if passed_condition else failed).append(sym_dict)
+            state_now = latest_cmo < -threshold
+            state_prev = (prev_cmo < -threshold) if prev_cmo is not None else None
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed,

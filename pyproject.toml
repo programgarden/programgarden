@@ -1,6 +1,6 @@
 [project]
 name = "programgarden"
-version = "3.0.0"
+version = "4.0.0"
 description = "LS증권 API을 메인으로 제작된 노코딩 시스템 트레이딩 DSL 오픈소스"
 authors = [
     {name = "프로그램동산",email = "coding@programgarden.com"}

@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3103 (Overseas Stock day/week/month single-row chart).
-
-g3103 returns a single chart row for the requested period type (day / week /
-month) on a given overseas-stock symbol. The response carries:
-
-    - ``OutBlock`` — input echo of the request fields.
-    - ``OutBlock1`` — list of chart rows (period close / open / high / low /
-      sign / change-vs-prev / volume).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase. Where the
-      Korean spec ends with "등" (etc.), the description states "consume as
-      returned by LS" rather than inventing additional enum values.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3103.py``
-      where present.
-"""
 
 from typing import List, Literal, Optional
 
@@ -29,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3103RequestHeader(BlockRequestHeader):
-    """g3103 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3103ResponseHeader(BlockResponseHeader):
-    """g3103 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3103InBlock(BaseModel):
-    """g3103InBlock — input block for the day/week/month single-row chart query."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -87,7 +63,6 @@ class G3103InBlock(BaseModel):
 
 
 class G3103Request(BaseModel):
-    """g3103 full request envelope (header + body + setup options)."""
 
     header: G3103RequestHeader = Field(
         G3103RequestHeader(
@@ -119,12 +94,6 @@ class G3103Request(BaseModel):
 
 
 class G3103OutBlock(BaseModel):
-    """g3103OutBlock — input echo block.
-
-    LS echoes the InBlock inputs back in OutBlock. Use this only for
-    verification / continuation handling — the actual chart rows live in
-    ``OutBlock1``.
-    """
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -165,13 +134,6 @@ class G3103OutBlock(BaseModel):
 
 
 class G3103OutBlock1(BaseModel):
-    """g3103OutBlock1 — chart row for the requested period.
-
-    Decimal scale, currency unit, and time ordering of consecutive rows are
-    not declared in the source available to this codebase — consume as
-    returned by LS. The ``floatpoint`` field describes the decimal-place
-    convention LS uses for the price string.
-    """
 
     chedate: str = Field(
         default="",
@@ -250,7 +212,6 @@ class G3103OutBlock1(BaseModel):
 
 
 class G3103Response(BaseModel):
-    """g3103 full response envelope."""
 
     header: Optional[G3103ResponseHeader] = Field(
         None,
@@ -292,7 +253,6 @@ class G3103Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

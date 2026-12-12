@@ -1,13 +1,3 @@
-"""
-VolatilityPositionSizing (변동성 기반 포지션 사이징) 플러그인
-
-변동성 역비례 포지션 사이징. 목표 변동성 대비 자동 비중 조절.
-자산별 동일한 위험 기여도를 보장합니다.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {target_volatility, vol_lookback, max_position_pct, min_position_pct, scaling_method}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -87,7 +77,6 @@ VOLATILITY_POSITION_SIZING_SCHEMA = PluginSchema(
 
 
 def _calculate_realized_volatility(prices: List[float], lookback: int) -> float:
-    """실현 변동성 계산 (연율화)"""
     if len(prices) < lookback + 1:
         return 0.0
 
@@ -102,8 +91,8 @@ def _calculate_realized_volatility(prices: List[float], lookback: int) -> float:
     mean_r = sum(returns) / len(returns)
     variance = sum((r - mean_r) ** 2 for r in returns) / (len(returns) - 1)
     daily_vol = variance ** 0.5
-    annual_vol = daily_vol * (252 ** 0.5)  # 연율화
-    return annual_vol * 100  # 퍼센트
+    annual_vol = daily_vol * (252 ** 0.5)
+    return annual_vol * 100
 
 
 async def volatility_position_sizing_condition(
@@ -113,7 +102,6 @@ async def volatility_position_sizing_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """변동성 기반 포지션 사이징 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -133,7 +121,6 @@ async def volatility_position_sizing_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -153,7 +140,6 @@ async def volatility_position_sizing_condition(
     passed, failed, symbol_results, values = [], [], [], []
     vol_data = []
 
-    # 1단계: 각 종목의 변동성 계산
     for sym_info in symbols:
         symbol = sym_info.get("symbol", "") if isinstance(sym_info, dict) else str(sym_info)
         exchange = sym_info.get("exchange", "UNKNOWN") if isinstance(sym_info, dict) else "UNKNOWN"
@@ -176,9 +162,7 @@ async def volatility_position_sizing_condition(
             "result": False, "analysis": {"error": "No valid volatility data"},
         }
 
-    # 2단계: 포지션 비중 계산
     if scaling_method == "inverse_vol":
-        # 변동성 역수 비례 배분
         inv_vols = [1.0 / v["volatility"] for v in vol_data]
         total_inv_vol = sum(inv_vols)
         for i, vd in enumerate(vol_data):
@@ -186,26 +170,22 @@ async def volatility_position_sizing_condition(
             vd["position_pct"] = max(min_pos, min(max_pos, round(raw_weight, 2)))
 
     elif scaling_method == "vol_target":
-        # 목표 변동성 대비 비중
         for vd in vol_data:
             raw_weight = target_vol / vd["volatility"] * (100.0 / len(vol_data))
             vd["position_pct"] = max(min_pos, min(max_pos, round(raw_weight, 2)))
 
-    else:  # equal_risk
-        # 동일 위험 기여도
+    else:
         inv_vols = [1.0 / v["volatility"] for v in vol_data]
         total_inv_vol = sum(inv_vols)
         for i, vd in enumerate(vol_data):
             raw_weight = (inv_vols[i] / total_inv_vol * 100) if total_inv_vol > 0 else (100.0 / len(vol_data))
             vd["position_pct"] = max(min_pos, min(max_pos, round(raw_weight, 2)))
 
-    # 3단계: 결과 정리
     for vd in vol_data:
         symbol = vd["symbol"]
         exchange = vd["exchange"]
         sym_dict = {"symbol": symbol, "exchange": exchange}
 
-        # 모든 종목이 passed (포지션 사이징 결과 제공)
         passed.append(sym_dict)
 
         symbol_results.append({

@@ -1,36 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1511 (업종현재가 / sector current quote).
-
-t1511 returns a single-shot snapshot for a given sector/index code: current
-index value, previous-day index, change/percent change, intraday volume and
-trading value, open/high/low + 52-week / year-to-date high/low milestones,
-the four leading sub-indices for the sector, and the rising / falling /
-limit-up / limit-down / unchanged constituent counts.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``upcode`` examples ('001' KOSPI composite, '101' KOSPI200, '501'
-      KRX100, '301' KOSDAQ composite) mirror LS sample script verbatim;
-      the full sector code table is NOT enumerated in the available
-      source — additional sector codes exist beyond these four.
-    - ``sign`` 5-way direction ('1'..'5') mirrors LS conventions used in
-      neighbouring TRs (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락); not
-      re-asserted per-field here when delegated to ``firsign`` / ``secsign``
-      / ``thrsign`` / ``forsign`` (sub-index direction codes).
-    - Decimal scale of ``pricejisu`` / ``jniljisu`` / sub-index values is
-      10.2 (LS scale), declared by LS Securities on 2026-06-13 (field width
-      7.2→10.2). The currency unit of ``value`` / ``valuechange`` /
-      ``jnilvalue`` is still NOT declared in the available source — consume
-      as returned by LS.
-    - ``opentime`` / ``hightime`` / ``lowtime`` are HHMMSS-style timestamps
-      per LS convention; format not asserted beyond what source declares.
-    - Constituent-count fields (``highjo`` / ``upjo`` / ``unchgjo`` /
-      ``lowjo`` / ``downjo``) are population counts of stocks within the
-      sector; the membership criterion (cap floor / liquidity) is NOT
-      declared in the available source.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -41,17 +8,14 @@ from ...models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1511RequestHeader(BlockRequestHeader):
-    """t1511 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1511ResponseHeader(BlockResponseHeader):
-    """t1511 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1511InBlock(BaseModel):
-    """t1511InBlock — input block for the sector current-quote query."""
 
     upcode: str = Field(
         ...,
@@ -67,7 +31,6 @@ class T1511InBlock(BaseModel):
 
 
 class T1511Request(BaseModel):
-    """t1511 request envelope."""
 
     header: T1511RequestHeader = T1511RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -87,7 +50,6 @@ class T1511Request(BaseModel):
 
 
 class T1511OutBlock(BaseModel):
-    """t1511OutBlock — sector current-quote snapshot block."""
 
     gubun: str = Field(
         default="",
@@ -482,7 +444,6 @@ class T1511OutBlock(BaseModel):
 
 
 class T1511Response(BaseModel):
-    """t1511 response envelope."""
 
     header: Optional[T1511ResponseHeader] = None
     block: Optional[T1511OutBlock] = Field(

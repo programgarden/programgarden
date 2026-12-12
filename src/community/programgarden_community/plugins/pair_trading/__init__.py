@@ -1,29 +1,3 @@
-"""
-PairTrading (페어 트레이딩) 플러그인
-
-2종목 스프레드 Z-Score 기반 평균회귀 매매신호 생성.
-CorrelationAnalysis와 차별: 상관계수 측정이 아닌 진입/청산 신호 생성.
-
-입력 형식:
-- data: 플랫 배열 (2종목 데이터 포함)
-- fields: {symbol_a, symbol_b, lookback, entry_z, exit_z, spread_method, correlation_min}
-
-※ 다중 종목 플러그인 - ConditionNode auto-iterate 제약 → NodeRunner 테스트 권장
-
-상태(strategy_state) 경로 — 2026-09-12 수정
---------------------------------------------------------------------------------
-마지막 신호를 ``pair_{symbol_a}_{symbol_b}`` 키에 저장한다(값 str → 트래커 'string'
-타입으로 그대로 왕복). **write-only 이력**이다 — 이 플러그인은 되읽지 않는다.
-
-2026-09-12 이전에는 실제 트래커 ``programgarden.database.workflow_risk_tracker.
-WorkflowRiskTracker`` 에 없는 ``set_state`` 를 불렀고 ``except: pass`` 가 그
-AttributeError 를 삼켜 **한 번도 저장되지 않았다**(data 기반 분기는 예전부터 context 를
-넘겼으므로 라이브에서도 같은 경로였다 — 코드 대조 기준). 이제 실제 이름
-``save_state`` 를 동기 호출하고, 실패는 삼키지 않고 logger.warning 으로 남긴다.
-``load_state``/``save_state``/``delete_state`` 셋이 전부 없는 트래커 변종이면 크래시
-대신 **무상태로 강등**한다(저장 생략). ``state`` feature 없이 만들어진 실제 트래커는
-save_state 가 False 를 돌려주며 warning 만 남는다. dry_run 에서는 트래커가 뜨지 않는다.
-"""
 
 import logging
 import math
@@ -34,7 +8,6 @@ from programgarden_core.registry.plugin_registry import PluginCategory, ProductT
 logger = logging.getLogger(__name__)
 
 
-# risk_features 선언 (페어 상태 추적)
 risk_features: Set[str] = {"state"}
 
 PAIR_TRADING_SCHEMA = PluginSchema(
@@ -127,7 +100,6 @@ PAIR_TRADING_SCHEMA = PluginSchema(
 
 
 def _pearson_correlation(x: List[float], y: List[float]) -> float:
-    """피어슨 상관계수"""
     n = len(x)
     if n < 2 or n != len(y):
         return 0.0
@@ -142,7 +114,6 @@ def _pearson_correlation(x: List[float], y: List[float]) -> float:
 
 
 def _calculate_spread(price_a: float, price_b: float, method: str) -> Optional[float]:
-    """스프레드 계산"""
     if price_b <= 0:
         return None
     if method == "ratio":
@@ -151,7 +122,7 @@ def _calculate_spread(price_a: float, price_b: float, method: str) -> Optional[f
         if price_a <= 0:
             return None
         return math.log(price_a / price_b)
-    else:  # difference
+    else:
         return price_a - price_b
 
 
@@ -163,7 +134,6 @@ async def pair_trading_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """페어 트레이딩 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -186,7 +156,6 @@ async def pair_trading_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -201,7 +170,6 @@ async def pair_trading_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # symbol_a/b가 비어있으면 데이터에서 자동 결정 (처음 2종목)
     all_syms = list(symbol_data_map.keys())
     if not symbol_a and len(all_syms) >= 1:
         symbol_a = all_syms[0]
@@ -216,7 +184,6 @@ async def pair_trading_condition(
             "analysis": {"error": "Need exactly 2 different symbols for pair trading"},
         }
 
-    # 날짜별 종가 맵
     def _price_by_date(sym: str) -> Dict[str, float]:
         rows = symbol_data_map.get(sym, [])
         price_map = {}
@@ -251,7 +218,6 @@ async def pair_trading_condition(
             "analysis": {"error": f"Insufficient common data: need {lookback}, got {len(common_dates)}"},
         }
 
-    # 수익률 기반 상관계수
     pa_list = [prices_a[d] for d in common_dates]
     pb_list = [prices_b[d] for d in common_dates]
 
@@ -284,7 +250,6 @@ async def pair_trading_condition(
             },
         }
 
-    # 스프레드 계산 + Z-Score
     recent_dates = common_dates[-lookback:]
     spreads = []
     for d in recent_dates:
@@ -308,20 +273,14 @@ async def pair_trading_condition(
     z_score = (current_spread - mean_spread) / std_spread if std_spread > 0 else 0.0
     z_score = round(z_score, 4)
 
-    # 신호 생성
     signal = None
     if z_score > entry_z:
-        signal = "short_a_long_b"  # A 고평가, B 저평가
+        signal = "short_a_long_b"
     elif z_score < -entry_z:
-        signal = "long_a_short_b"  # A 저평가, B 고평가
+        signal = "long_a_short_b"
     elif abs(z_score) < exit_z:
         signal = "exit"
 
-    # state 저장 — 마지막 신호 이력(write-only: 이 플러그인은 되읽지 않는다).
-    # 메서드 이름·호출 규약은 **실제 트래커**(WorkflowRiskTracker)에 맞춘다 —
-    # load_state / save_state / delete_state, 전부 동기. 종전의 set_state 는 실제 클래스에
-    # 없는 이름이라 except 가 AttributeError 를 삼켜 **한 번도 저장되지 않았다**.
-    # 셋이 전부 있을 때만 켜고, 다른 트래커 변종이면 무상태로 강등한다(모듈 docstring 참조).
     _tracker = getattr(context, "risk_tracker", None) if context else None
     has_state = _tracker is not None and all(
         hasattr(_tracker, name) for name in ("load_state", "save_state", "delete_state")
@@ -337,7 +296,6 @@ async def pair_trading_condition(
         except Exception as e:
             logger.warning(f"PairTrading: 상태 저장 실패 ({state_key}): {e}")
 
-    # 결과 구성
     exchange_a = symbol_exchange_map.get(symbol_a, "UNKNOWN")
     exchange_b = symbol_exchange_map.get(symbol_b, "UNKNOWN")
 
@@ -368,7 +326,6 @@ async def pair_trading_condition(
         },
     ]
 
-    # 스프레드 시계열
     spread_time_series = []
     for i, d in enumerate(recent_dates):
         if i < len(spreads):

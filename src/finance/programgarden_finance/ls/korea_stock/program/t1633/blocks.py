@@ -1,47 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1633 (Korea Stock Program Trading Period Trend).
-
-t1633 returns daily / weekly / monthly program-trading flow (KP200 jisu,
-sign, change, total / arbitrage / non-arbitrage buy, sell, net-buy, and
-volume) over an [fdate, tdate] period for the KOSPI exchange
-(``gubun='0'``) or KOSDAQ market (``gubun='1'``).
-
-Key design notes:
-
-- ``T1633Response.cont_block`` — continuation marker only (date + idx).
-  Carries no market data of its own. Use ``cont_block.date`` in the next
-  request's ``date`` field when ``tr_cont='Y'``. Unlike t1632 which pages
-  by date + time, t1633 pages by **date alone** — there is no ``time``
-  cursor.
-- ``T1633Response.block`` — Object Array of period-bucketed rows
-  (one row per day / week / month depending on ``gubun3``). The LS
-  public spec documents only the per-row field schema. The meaning of
-  an individual row, the ordering of the array, and any server-side
-  arithmetic identity between fields (e.g., between ``tot1`` / ``tot2``
-  / ``tot3``) are not documented by LS — consume the array as reported.
-- ``gubun`` encoding: ``'0'`` = KOSPI exchange (거래소), ``'1'`` = KOSDAQ.
-  This matches t1632 but is **OPPOSITE of t1631** which uses ``'1'`` for
-  거래소 and ``'2'`` for KOSDAQ. Do not copy-paste t1631 inputs verbatim
-  into this TR.
-- ``gubun2`` / ``gubun3`` enum domains differ from t1632:
-    - t1632 fixes both at ``Literal['1']``.
-    - t1633 ``gubun2`` accepts ``'0'`` (수치) and ``'1'`` (누적).
-    - t1633 ``gubun3`` accepts ``'1'`` (일), ``'2'`` (주), ``'3'`` (월).
-- ``gubun4`` is unique to t1633 (Default ``'0'`` vs ``'1'`` 직전대비증감).
-- ``fdate`` / ``tdate`` are required period bounds (YYYYMMDD, 8 numeric
-  digits) — enforced via ``pattern=r"^\\d{8}$"`` to reject typos and
-  non-numeric inputs immediately.
-- First request must send ``date=' '`` (single space) per the LS official
-  example payload — modelled as the default value.
-- The ``sign`` row field is modelled as ``str``. The LS public spec
-  does not publish an enum mapping for this field — consume the raw
-  value as reported by LS.
-- Inferred formulas, units, or row ordering that are not in the LS public
-  spec are intentionally omitted — consume every value as reported by LS.
-
-Field descriptions follow LS official spec wording verbatim. Korean field
-labels (한글명) are appended in parentheses so AI chatbots can map between
-English descriptions and Korean LS documentation.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -52,31 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1633RequestHeader(BlockRequestHeader):
-    """t1633 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1633ResponseHeader(BlockResponseHeader):
-    """t1633 response header. Carries continuation flags (``tr_cont`` / ``tr_cont_key``)."""
     pass
 
 
 class T1633InBlock(BaseModel):
-    """t1633InBlock — input block for period-based program-trading trend query.
-
-    Selects the market (``gubun``: 거래소 vs KOSDAQ), the amount/quantity
-    mode (``gubun1``), the value-vs-cumulative mode (``gubun2``), the
-    period unit (``gubun3``: daily / weekly / monthly), the period bounds
-    (``fdate`` / ``tdate``), the prior-period change flag (``gubun4``),
-    the continuation date cursor (``date``), and the exchange filter
-    (``exchgubun``).
-
-    WARNING: ``gubun`` encoding matches t1632 ('0' = KOSPI exchange,
-    '1' = KOSDAQ) but is **OPPOSITE of t1631** ('1' = KOSPI exchange,
-    '2' = KOSDAQ). ``gubun2`` and ``gubun3`` enum domains also differ
-    from t1632 (which fixes both at ``Literal['1']``) — see field
-    descriptions for details.
-    """
 
     gubun: Literal["0", "1"] = Field(
         ...,
@@ -182,7 +121,6 @@ class T1633InBlock(BaseModel):
 
 
 class T1633Request(BaseModel):
-    """t1633 full request envelope (header + body + setup options)."""
 
     header: T1633RequestHeader = T1633RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -199,19 +137,9 @@ class T1633Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t1633",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T1633OutBlock(BaseModel):
-    """t1633OutBlock — continuation marker for tr_cont paging.
-
-    Unlike ``T1631OutBlock`` (which carries market-wide order aggregates),
-    this block is a **pagination cursor only**. Pass ``date`` into the
-    next request's ``T1633InBlock.date`` field when ``tr_cont='Y'``.
-
-    Has only 2 fields (``date`` + ``idx``) — fewer than t1632's 4-field
-    cont block (which adds ``time`` + ``ex_gubun``).
-    """
 
     date: str = Field(
         default="",
@@ -237,21 +165,6 @@ class T1633OutBlock(BaseModel):
 
 
 class T1633OutBlock1(BaseModel):
-    """t1633OutBlock1 — period-bucketed program-trading trend rows.
-
-    Object Array. The LS public spec documents only the per-row field
-    schema. The meaning of an individual row, the ordering of the array,
-    and any server-side arithmetic identity between fields (e.g., between
-    ``tot1`` / ``tot2`` / ``tot3``, or between ``cha1`` / ``cha2`` /
-    ``cha3``, or between ``bcha1`` / ``bcha2`` / ``bcha3``) are not
-    documented by LS — consume the array as reported.
-
-    Differs from ``T1632OutBlock1``:
-      - uses ``date`` instead of ``time``;
-      - uses ``jisu`` instead of ``k200jisu``;
-      - has no BASIS field (``k200basis``);
-      - has an additional ``volume`` field.
-    """
 
     date: str = Field(
         default="",
@@ -356,7 +269,6 @@ class T1633OutBlock1(BaseModel):
 
 
 class T1633Response(BaseModel):
-    """t1633 full API response envelope."""
 
     header: Optional[T1633ResponseHeader] = None
     cont_block: Optional[T1633OutBlock] = Field(

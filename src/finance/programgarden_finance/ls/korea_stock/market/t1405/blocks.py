@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1405 (투자경고/매매정지/정리매매조회 / restriction flags screen).
-
-t1405 lists Korean stock issues currently flagged under one of nine
-restriction categories: 투자경고 (investment warning), 매매정지 (trading
-suspension), 정리매매 (delisting trading), 투자주의 (caution), 투자위험
-(risk), 위험예고 (risk warning), 단기과열지정 (short-term overheating),
-이상급등종목 (abnormal surge), 상장주식수부족 (listed-share shortage).
-Pagination is via ``cts_shcode``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``date`` / ``edate`` (designation / release date) format and
-      ``cts_shcode`` token format are NOT declared in the available
-      source; consume as returned by LS.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -26,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1405RequestHeader(BlockRequestHeader):
-    """t1405 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1405ResponseHeader(BlockResponseHeader):
-    """t1405 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1405InBlock(BaseModel):
-    """t1405InBlock — input block for the restriction flags screen."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -66,7 +45,6 @@ class T1405InBlock(BaseModel):
 
 
 class T1405Request(BaseModel):
-    """t1405 request envelope."""
 
     header: T1405RequestHeader = T1405RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -86,7 +64,6 @@ class T1405Request(BaseModel):
 
 
 class T1405OutBlock(BaseModel):
-    """t1405OutBlock — continuation block (echoes ``cts_shcode``)."""
 
     cts_shcode: str = Field(
         ...,
@@ -97,7 +74,6 @@ class T1405OutBlock(BaseModel):
 
 
 class T1405OutBlock1(BaseModel):
-    """t1405OutBlock1 — per-issue restriction row."""
 
     hname: str = Field(
         ...,
@@ -156,7 +132,6 @@ class T1405OutBlock1(BaseModel):
 
 
 class T1405Response(BaseModel):
-    """t1405 response envelope."""
 
     header: Optional[T1405ResponseHeader]
     cont_block: Optional[T1405OutBlock] = Field(

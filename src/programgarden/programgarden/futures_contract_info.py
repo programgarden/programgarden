@@ -1,8 +1,3 @@
-"""Strict o3105 detail projection shared by live nodes and offline replay.
-
-Request fields follow finance/example/overseas_futureoption/run_o3105.py.
-No current quote is needed to read valid static contract metadata.
-"""
 from datetime import UTC, datetime
 import math
 
@@ -25,7 +20,7 @@ NUMBER_FIELDS = {"initial_margin": "OpngMgn", "maintenance_margin": "MntncMgn",
 
 
 class FuturesContractEvidenceError(ValueError):
-    """Safe-to-display contract evidence error without broker payloads or secrets."""
+    """"""
 
 
 def build_contract_info_request(config):
@@ -80,12 +75,3 @@ def read_contract_info(response, config, *, observed_at=None):
     return {"value": value, "verified": True, "missing_fields": sorted(k for k, v in value.items() if v is None), "error": None}
 
 
-def synthetic_contract_info(config, *, observed_at=None):
-    """Legacy deep-check shape only; replay instead requires raw recorded evidence."""
-    from programgarden_finance.ls.overseas_futureoption.market.o3105.blocks import O3105OutBlock, O3105Response
-    request = build_contract_info_request(config)
-    response = O3105Response(status_code=200, rsp_cd="00000", rsp_msg="Synthetic deep-check identity", block=O3105OutBlock(
-        Symbol=request.symbol, ExchCd=config["symbol"]["exchange"].strip(),
-    ))
-    # Unknown dates/margins intentionally stay unknown; do not manufacture rollover permission.
-    return read_contract_info(response, config, observed_at=observed_at)

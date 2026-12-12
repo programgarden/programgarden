@@ -23,11 +23,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrFOCCQ33600(TRAccnoAbstract):
-    """
-    LS증권 OpenAPI FOCCQ33600 주식 계좌 기간별 수익률 상세 API용 클래스입니다.
-
-    계좌의 일별/주별/월별 수익률 상세 내역을 조회합니다.
-    """
 
     def __init__(
         self,

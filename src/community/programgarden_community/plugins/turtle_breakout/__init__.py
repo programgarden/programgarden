@@ -1,20 +1,8 @@
-"""
-Turtle Breakout (터틀 브레이크아웃) 플러그인
-
-Richard Dennis & William Eckhardt (1983) 터틀 트레이딩 시스템.
-돈치안 채널 돌파 진입 + ATR 기반 스탑/포지션 사이징.
-
-시스템 1: 20일 고가 돌파 진입, 10일 저가 돌파 청산
-시스템 2: 55일 고가 돌파 진입, 20일 저가 돌파 청산
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {system, entry_period, exit_period, atr_period, stop_atr_multiple, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 TURTLE_BREAKOUT_SCHEMA = PluginSchema(
@@ -37,7 +25,7 @@ TURTLE_BREAKOUT_SCHEMA = PluginSchema(
             "default": 20,
             "title": "Entry Period",
             "description": "Donchian channel period for entry signal (overrides system default)",
-            "ge": 10,
+            "ge": 1,
             "le": 100,
         },
         "exit_period": {
@@ -45,7 +33,7 @@ TURTLE_BREAKOUT_SCHEMA = PluginSchema(
             "default": 10,
             "title": "Exit Period",
             "description": "Donchian channel period for exit signal (overrides system default)",
-            "ge": 5,
+            "ge": 1,
             "le": 50,
         },
         "atr_period": {
@@ -53,7 +41,7 @@ TURTLE_BREAKOUT_SCHEMA = PluginSchema(
             "default": 20,
             "title": "ATR Period",
             "description": "ATR period for N (noise) calculation used in stop and sizing",
-            "ge": 10,
+            "ge": 1,
             "le": 50,
         },
         "stop_atr_multiple": {
@@ -77,6 +65,7 @@ TURTLE_BREAKOUT_SCHEMA = PluginSchema(
             "title": "Filter Last Signal",
             "description": "System 1 original rule: skip entry if previous trade in this direction was profitable",
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low"],
@@ -102,13 +91,13 @@ TURTLE_BREAKOUT_SCHEMA = PluginSchema(
             "fields.stop_atr_multiple": "스탑 ATR 배수 (기본 2N)",
             "fields.direction": "매매 방향 (long/short/both)",
             "fields.filter_last_signal": "직전 수익 신호 필터 (시스템1 원본 규칙)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], period: int) -> Optional[float]:
-    """Wilder's ATR 계산"""
     if len(highs) < period + 1:
         return None
 
@@ -132,14 +121,12 @@ def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], p
 
 
 def _donchian_high(highs: List[float], period: int) -> Optional[float]:
-    """돈치안 채널 고점"""
     if len(highs) < period:
         return None
     return max(highs[-period:])
 
 
 def _donchian_low(lows: List[float], period: int) -> Optional[float]:
-    """돈치안 채널 저점"""
     if len(lows) < period:
         return None
     return min(lows[-period:])
@@ -153,10 +140,8 @@ def _detect_entry_exit(
     exit_period: int,
     direction: str,
 ) -> tuple:
-    """현재 바의 진입/청산 신호 감지"""
     current_close = closes[-1]
 
-    # 현재 바 제외한 이전 bars로 채널 계산
     prev_highs = highs[-entry_period - 1:-1]
     prev_lows = lows[-entry_period - 1:-1]
 
@@ -193,7 +178,6 @@ async def turtle_breakout_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """터틀 브레이크아웃 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -204,7 +188,6 @@ async def turtle_breakout_condition(
     open_field = mapping.get("open_field", "open")
     volume_field = mapping.get("volume_field", "volume")
 
-    # 시스템 프리셋 기반 기본값
     system = fields.get("system", "system1")
     system_defaults = {
         "system1": {"entry_period": 20, "exit_period": 10},
@@ -215,7 +198,20 @@ async def turtle_breakout_condition(
     exit_period = fields.get("exit_period", defaults["exit_period"])
     atr_period = fields.get("atr_period", 20)
     stop_atr_multiple = fields.get("stop_atr_multiple", 2.0)
+    trigger = fields.get("trigger", "state")
     direction = fields.get("direction", "both")
+
+    bad_periods = {name: value for name, value in (("entry_period", entry_period), ("exit_period", exit_period),
+                                                   ("atr_period", atr_period))
+                   if isinstance(value, bool) or not isinstance(value, int) or value < 1}
+    if bad_periods:
+        return {
+            "passed_symbols": [], "failed_symbols": [],
+            "symbol_results": [], "values": [],
+            "result": False,
+            "analysis": {"error": "invalid_period", "invalid_periods": bad_periods,
+                         "reason": "TurtleBreakout periods must be whole numbers of bars, at least 1"},
+        }
 
     if not data or not isinstance(data, list):
         return {
@@ -225,7 +221,6 @@ async def turtle_breakout_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -290,13 +285,11 @@ async def turtle_breakout_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 현재 신호 계산
         atr_value = _calculate_atr(highs, lows, closes, atr_period)
         entry_signal, exit_signal, ch_high, ch_low, ex_high, ex_low = _detect_entry_exit(
             closes, highs, lows, entry_period, exit_period, direction
         )
 
-        # 스탑 가격
         stop_price = None
         if atr_value and entry_signal != "none":
             if entry_signal == "long_entry":
@@ -304,14 +297,18 @@ async def turtle_breakout_condition(
             else:
                 stop_price = round(closes[-1] + stop_atr_multiple * atr_value, 4)
 
-        # 시계열 생성
         ts_start = max(entry_period + 1, exit_period + 1)
         time_series = []
+        span = max(entry_period, exit_period) + 1
+        windowed = (all(isinstance(p, int) and p >= 0 for p in (entry_period, exit_period))
+                    and len(highs) == len(rows_sorted) and len(lows) == len(rows_sorted)
+                    and len(closes) == len(rows_sorted))
         for i in range(ts_start, len(rows_sorted)):
             row = rows_sorted[i]
-            bar_closes = closes[:i + 1]
-            bar_highs = highs[:i + 1]
-            bar_lows = lows[:i + 1]
+            lo = max(0, i + 1 - span) if windowed else 0
+            bar_closes = closes[lo:i + 1]
+            bar_highs = highs[lo:i + 1]
+            bar_lows = lows[lo:i + 1]
 
             bar_entry, bar_exit, bar_ch_high, bar_ch_low, _, _ = _detect_entry_exit(
                 bar_closes, bar_highs, bar_lows, entry_period, exit_period, direction
@@ -343,8 +340,18 @@ async def turtle_breakout_condition(
             "current_close": closes[-1],
         })
 
-        has_signal = entry_signal != "none"
-        (passed if has_signal else failed).append(sym_dict)
+        state_now = entry_signal != "none"
+        state_prev = None
+        if len(closes) >= 2:
+            prev_entry, _, _, _, _, _ = _detect_entry_exit(
+                closes[:-1], highs[:-1], lows[:-1], entry_period, exit_period, direction
+            )
+            state_prev = prev_entry != "none"
+
+        if apply_trigger(state_now, state_prev, trigger):
+            passed.append(sym_dict)
+        else:
+            failed.append(sym_dict)
 
     return {
         "passed_symbols": passed,

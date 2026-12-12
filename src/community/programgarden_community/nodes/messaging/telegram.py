@@ -1,19 +1,3 @@
-"""
-ProgramGarden Community - TelegramNode
-
-텔레그램 봇 API를 통한 메시지 전송 노드.
-
-사용 예시:
-    {
-        "id": "telegram",
-        "type": "TelegramNode",
-        "credential_id": "telegram-bot-001",
-        "template": "🎯 체결: {{symbol}} {{quantity}}주 @ {{price}}"
-    }
-    
-    credential "telegram-bot-001":
-        {"bot_token": "123456:ABC...", "chat_id": "123456789"}
-"""
 
 from typing import Literal, List, Optional, Dict, Any, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -47,9 +31,6 @@ class TelegramNode(BaseMessagingNode):
     
     type: Literal["TelegramNode"] = "TelegramNode"
 
-    # 연결(자격증명) 선언 — 챗봇/편집기/검증기 공용. 텔레그램 봇 토큰은 발송에 필요하다.
-    # missing="ask" (오너 결정 2026-09-28): 봇 토큰이 없으면 챗봇이 먼저 등록을 묻고,
-    # 사용자가 "봇 없이 진행" 이라고 명시할 때만 초안으로 저장한다("draft" 의 조용한 자동 초안과 구분).
     _connection: ClassVar[Dict[str, Any]] = {
         "purpose": "notify",
         "need": "run",
@@ -59,9 +40,8 @@ class TelegramNode(BaseMessagingNode):
         "missing": "ask",
     }
 
-    description: str = "Send Telegram messages using a registered bot token and receiving chat ID; the chatbot asks the user to register the bot before build and only saves a key-free draft when the user says to proceed without it."
+    description: str = "Send Telegram messages using a registered bot token and receiving chat ID; register the bot before running."
     
-    # 노드 아이콘 (텔레그램 로고)
     _img_url: ClassVar[str] = "https://upload.wikimedia.org/wikipedia/commons/8/82/Telegram_logo.svg"
 
     _usage: ClassVar[Dict[str, Any]] = {
@@ -214,11 +194,9 @@ class TelegramNode(BaseMessagingNode):
         ],
     }
 
-    # credential에서 자동 주입됨 (exclude=True로 UI/스키마에서 제외)
     bot_token: Optional[str] = Field(default=None, exclude=True, repr=False)
     chat_id: Optional[str] = Field(default=None, exclude=True, repr=False)
     
-    # BaseNotificationNode의 _outputs 확장
     _outputs: List[OutputPort] = [
         OutputPort(
             name="sent",
@@ -237,21 +215,13 @@ class TelegramNode(BaseMessagingNode):
     _version: ClassVar[str] = "1.1.0"
     _updated_at: ClassVar[str] = "2026-09-28"
     _change_note: ClassVar[Optional[str]] = (
-        "connection.missing='ask' — chatbot asks the user to register the Telegram bot before build"
+        "connection.missing='ask' — the Telegram bot must be registered before running"
     )
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
-        """
-        TelegramNode 필드 스키마 정의
-        
-        expression_mode:
-        - template: BOTH (고정값 또는 {{ }} 표현식 모두 사용 가능)
-        - credential_id: FIXED_ONLY (고정값만 허용)
-        """
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, ExpressionMode, UIComponent
         return {
-            # === PARAMETERS: 핵심 설정 ===
             "template": FieldSchema(
                 name="template",
                 type=FieldType.STRING,
@@ -280,28 +250,9 @@ class TelegramNode(BaseMessagingNode):
         }
     
     async def execute(self, context: Any) -> Dict[str, Any]:
-        """
-        텔레그램 메시지 전송
-        
-        Note:
-            credential_id가 설정되어 있으면 GenericNodeExecutor가 실행 전에
-            bot_token, chat_id를 자동 주입합니다.
-        
-        Returns:
-            {
-                "sent": True/False,
-                "message_id": "12345" (성공 시),
-                "error": "..." (실패 시)
-            }
-        """
         import aiohttp
 
-        # Direct node invocation must also avoid sending validation messages.
-        if getattr(context, "is_deep_validate", False) is True or getattr(context, "is_dry_run", False) is True:
-            return {"sent": False, "message_id": "", "simulation_skipped": True,
-                    "live_delivery_verified": False}
 
-        # 1. 필수 필드 검증 (credential에서 자동 주입되어 있어야 함)
         if not self.bot_token:
             return {"sent": False, "error": "bot_token is required (set credential_id)"}
         
@@ -309,9 +260,7 @@ class TelegramNode(BaseMessagingNode):
             return {"sent": False, "error": "chat_id is required (set credential_id)"}
         
         try:
-            # 2. 메시지 준비 (template이 있으면 사용, 없으면 기본 메시지)
             if self.template:
-                # render_template이 있으면 사용, 없으면 그냥 template 사용
                 if hasattr(context, "render_template"):
                     event_data = getattr(context, "event_data", {}) or {}
                     message = context.render_template(self.template, event_data)
@@ -320,11 +269,9 @@ class TelegramNode(BaseMessagingNode):
             else:
                 message = "ProgramGarden notification"
             
-            # 빈 메시지 방지
             if not message or not message.strip():
                 message = "ProgramGarden notification"
             
-            # 3. Telegram API 호출
             url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
             payload = {
                 "chat_id": self.chat_id,

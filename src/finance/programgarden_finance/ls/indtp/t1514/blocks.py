@@ -1,62 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1514 (업종기간별추이 / sector period trend).
-
-t1514 returns a **time series** for one market sector / index: for each
-period (daily / weekly / monthly) it reports the sector index OHLC, the
-previous-day change, traded volume / value, the market-breadth counts
-(advancing / unchanged / declining / limit-up / limit-down issue counts),
-foreign & institutional net-buy volume, the trading weight and the sector
-dividend yield. Pagination is via the ``cts_date`` continuation cursor.
-
-REST endpoint: ``POST /indtp/market-data`` (``KOREA_STOCK_INDTP_URL``),
-shared with the other 업종(sector) TRs (t1511 / t1516).
-
-The response carries:
-    - ``t1514OutBlock`` (``block``) — continuation cursor only (``cts_date``).
-      Set on the response **only when more data is available**; feed it back
-      into ``T1514InBlock.cts_date`` on the next request.
-    - ``t1514OutBlock1`` (``block1``) — list of period rows (one per date).
-
-AI-chatbot field-disambiguation note (IMPORTANT — read before mapping fields):
-    Several fields whose Korean labels look price-like are actually
-    **market-breadth issue counts for the sector, NOT prices**:
-        - ``high`` (상승)  = number of *advancing* issues in the sector
-        - ``unchg`` (보합) = number of *unchanged* issues
-        - ``low`` (하락)   = number of *declining* issues
-        - ``up`` (상한)    = number of *limit-up* issues
-        - ``down`` (하한)  = number of *limit-down* issues
-        - ``totjo`` (종목수) = total number of issues in the sector
-    The sector's actual index level / OHLC lives in ``jisu`` (현재/종가
-    지수), ``openjisu`` (시가), ``highjisu`` (고가), ``lowjisu`` (저가) —
-    note the ``...jisu`` suffix. Do **not** confuse ``high``/``low`` (counts)
-    with ``highjisu``/``lowjisu`` (index high/low).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English; the Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` direction code ('1'..'5') mirrors the LS convention used in
-      neighbouring sector TRs (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락).
-    - ``gubun1`` is declared "미사용항목 (unused)" by LS — send a single space.
-    - ``gubun2`` period-type maps 1=일(daily) / 2=주(weekly) / 3=월(monthly);
-      the LS source also lists a "분" (period) type whose numeric code is NOT
-      enumerated in the available source — not guessed here (no-inference).
-    - The distinction between ``value1`` (거래대금1) and ``value2``
-      (거래대금2), and the currency unit of both, are NOT declared in the
-      available source; consume as returned by LS.
-    - ``rate`` (거래비중) meaning depends on the request's ``rate_gbn``
-      (1=거래량비중 / 2=거래대금비중) — see that field.
-    - ``frgsvolume`` (외인순매수) / ``orgsvolume`` (기관순매수) sign
-      convention (positive = net buy / negative = net sell) is NOT declared
-      in the available source; consume as returned by LS.
-    - ``diff_vol`` (거래증가율) baseline (vs prior day vs average vs session)
-      is NOT declared in the available source.
-    - Decimal scale of the ``...jisu`` index fields and the time ordering of
-      ``OutBlock1`` rows are NOT declared in the available source; consume as
-      returned by LS.
-    - OutBlock1 ``examples`` are the literal values from the LS REST sample
-      response (upcode '001', date 20230605).
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -67,17 +8,14 @@ from ...models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1514RequestHeader(BlockRequestHeader):
-    """t1514 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1514ResponseHeader(BlockResponseHeader):
-    """t1514 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1514InBlock(BaseModel):
-    """t1514InBlock — input block for the sector period-trend query."""
 
     upcode: str = Field(
         ...,
@@ -136,7 +74,6 @@ class T1514InBlock(BaseModel):
 
 
 class T1514Request(BaseModel):
-    """t1514 request envelope."""
 
     header: T1514RequestHeader = T1514RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -156,7 +93,6 @@ class T1514Request(BaseModel):
 
 
 class T1514OutBlock(BaseModel):
-    """t1514OutBlock — continuation cursor block (present only when more data exists)."""
 
     cts_date: str = Field(
         default="",
@@ -171,7 +107,6 @@ class T1514OutBlock(BaseModel):
 
 
 class T1514OutBlock1(BaseModel):
-    """t1514OutBlock1 — one period row in the sector trend series."""
 
     date: str = Field(
         default="",
@@ -320,7 +255,6 @@ class T1514OutBlock1(BaseModel):
 
 
 class T1514Response(BaseModel):
-    """t1514 response envelope."""
 
     header: Optional[T1514ResponseHeader] = None
     block: Optional[T1514OutBlock] = Field(

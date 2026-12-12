@@ -1,4 +1,3 @@
-"""Immediate, explicit time-window checks for scheduled and pre-order gates."""
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, ClassVar, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -6,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from programgarden_core.nodes.base import BaseNode, InputPort, NodeCategory, OutputPort
+from programgarden_core.weekday import CANONICAL_WEEKDAYS, normalize_weekdays
 
 
 class SessionWindow(BaseModel):
@@ -43,7 +43,7 @@ class SessionGateNode(BaseNode):
     windows: list[SessionWindow] = Field(..., min_length=1, description='i18n:nodes.SessionGateNode.windows')
     days: list[Literal['mon','tue','wed','thu','fri','sat','sun']] = Field(..., min_length=1, description='i18n:nodes.SessionGateNode.days')
     closed_dates: list[str] = Field(default_factory=list, description='i18n:nodes.SessionGateNode.closed_dates')
-    exchange_calendar: Literal['XNYS', 'XNAS', 'XHKG'] | None = Field(default=None, description='i18n:nodes.SessionGateNode.exchange_calendar')
+    exchange_calendar: Literal['XNYS', 'XNAS', 'XHKG', 'XKRX'] | None = Field(default=None, description='i18n:nodes.SessionGateNode.exchange_calendar')
 
     _inputs: list[InputPort] = [InputPort(name='trigger',type='signal',required=False,description='i18n:nodes.SessionGateNode.trigger')]
     _outputs: list[OutputPort] = [OutputPort(name=k,type=t,description=d) for k,t,d in [
@@ -53,21 +53,21 @@ class SessionGateNode(BaseNode):
         ('local_time','string','i18n:nodes.SessionGateNode.local_time'),
         ('reason','string','i18n:nodes.SessionGateNode.reason'),
     ]]
-    _change_note: ClassVar[str] = 'Add the XHKG cash-session intersection, including lunch breaks; this is not a derivatives calendar.'
-    _version: ClassVar[str] = '1.2.0'
-    _updated_at: ClassVar[str] = '2026-10-03'
+    _change_note: ClassVar[str] = 'Add the XKRX (Korea Exchange) cash session in Asia/Seoul (09:00-15:30 KST, no lunch break); XNYS/XNAS/XHKG unchanged.'
+    _version: ClassVar[str] = '1.3.0'
+    _updated_at: ClassVar[str] = '2026-10-26'
     _usage: ClassVar[dict[str,Any]] = {
         'when_to_use':['Check a market-local order window immediately before submission.','Handle overnight sessions, breaks and daylight-saving time.'],
         'when_not_to_use':['Live trading halts or new emergency closures must be observed.','Wait until opening: use TradingHoursFilterNode.'],
         'typical_scenarios':['ScheduleNode -> SessionGateNode -> IfNode(allowed) -> strategy','Reservation -> SessionGateNode -> IfNode(allowed) -> OrderNode'],
     }
-    _features: ClassVar[list[str]] = ['No credentials or network.', 'Optional exchange_calendar XNYS/XNAS/XHKG intersects user windows with scheduled holidays, breaks and early closes; XHKG is the cash calendar, not all futures sessions; missing/broken calendar data blocks entry. Default null preserves explicit-window behavior.','No sleeping and no dry-run bypass.','IANA timezone/DST and opening-weekday semantics.','Explicit IfNode controls downstream work.','Output is a pure function of the evaluation instant and the configuration (windows are start-inclusive and end-exclusive, plus days, closed_dates and the IANA timezone); replay evaluates it at the scenario as_of.','Two frames at the same instant produce the same allowed value; an outside-window scenario must sit at an instant outside the window.','allowed skips nothing by itself; bind it to an IfNode and hang the order chain on the IfNode true edge.']
+    _features: ClassVar[list[str]] = ['No credentials or network.', 'Optional exchange_calendar XNYS/XNAS/XHKG/XKRX intersects user windows with scheduled holidays, breaks, late opens and early closes; XHKG is the Hong Kong cash calendar (with a lunch break) and XKRX the Korea cash calendar in Asia/Seoul (09:00-15:30 KST, no lunch break), not derivatives sessions; missing/broken calendar data blocks entry. Default null preserves explicit-window behavior.','No sleeping.','IANA timezone/DST and opening-weekday semantics.','Explicit IfNode controls downstream work.','Output is a pure function of the evaluation instant and the configuration (windows are start-inclusive and end-exclusive, plus days, closed_dates and the IANA timezone).','allowed skips nothing by itself; bind it to an IfNode and hang the order chain on the IfNode true edge.']
     _anti_patterns: ClassVar[list[dict[str,str]]] = [{'pattern':'Connect directly to an order and assume an ordinary edge checks allowed.','reason':'Edges sequence execution; false output does not automatically skip successors.','alternative':'Bind allowed to IfNode and use its true edge.'}]
     _node_guide: ClassVar[dict[str,Any]] = {
         'input_handling':'Configure timezone, windows, days and optional closed_dates. No current-time override is accepted from workflow data.',
         'output_consumption':'Bind nodes.session.allowed to an explicit IfNode; local_date can anchor completed-bar calculations.',
         'common_combinations':['ScheduleNode, IfNode, CodeNode, SQLiteNode, OrderNode'],
-        'pitfalls':['For US regular-session requests set exchange_calendar=XNAS or XNYS on BOTH initial and final gates. Weekdays alone do not handle holidays or early closes.', 'Calendar rules do not observe live halts or new emergency closures; use a live market-state source when required.','Recheck near the order: earlier success does not stay valid indefinitely.','Independent workflows still require independent order guards.'],
+        'pitfalls':['For a regular-session request set exchange_calendar on BOTH initial and final gates: XNAS/XNYS (US), XHKG (Hong Kong cash) or XKRX (Korea cash, Asia/Seoul). Weekdays alone do not handle holidays or late/early opens.', 'Calendar rules do not observe live halts or new emergency closures; use a live market-state source when required.','Recheck near the order: earlier success does not stay valid indefinitely.','Independent workflows still require independent order guards.'],
     }
     _examples: ClassVar[list[dict[str, Any]]] = [
         {
@@ -111,6 +111,11 @@ class SessionGateNode(BaseNode):
                 raise ValueError('Closed date must be YYYY-MM-DD')
         return values
 
+    @field_validator('days', mode='before')
+    @classmethod
+    def normalize_days(cls, values):
+        return normalize_weekdays(values)
+
     @classmethod
     def get_field_schema(cls):
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, ExpressionMode
@@ -119,16 +124,20 @@ class SessionGateNode(BaseNode):
                 category=FieldCategory.PARAMETERS,expression_mode=ExpressionMode.FIXED_ONLY,
                 **({'array_item_type':FieldType.OBJECT if name=='windows' else FieldType.STRING} if kind==FieldType.ARRAY else {}))
                 for name,kind in [('timezone',FieldType.STRING),('windows',FieldType.ARRAY),('days',FieldType.ARRAY),('closed_dates',FieldType.ARRAY)]}
+        fields['days'] = FieldSchema(
+            name='days', type=FieldType.ARRAY, description=descriptions['days'], required=True,
+            array_item_type=FieldType.STRING, enum_values=list(CANONICAL_WEEKDAYS),
+            category=FieldCategory.PARAMETERS, expression_mode=ExpressionMode.FIXED_ONLY,
+        )
         fields['exchange_calendar'] = FieldSchema(
             name='exchange_calendar', type=FieldType.STRING,
             description=cls.model_fields['exchange_calendar'].description, required=False,
-            enum_values=['XNYS', 'XNAS', 'XHKG'], category=FieldCategory.PARAMETERS,
+            enum_values=['XNYS', 'XNAS', 'XHKG', 'XKRX'], category=FieldCategory.PARAMETERS,
             expression_mode=ExpressionMode.FIXED_ONLY,
         )
         return fields
 
     def evaluate_at(self, instant: datetime) -> dict[str, Any]:
-        """Pure time decision; the executable node always supplies the real clock."""
         if instant.tzinfo is None or instant.utcoffset() is None:
             raise ValueError('Session clock must include timezone')
         local=instant.astimezone(ZoneInfo(self.timezone))
@@ -150,7 +159,6 @@ class SessionGateNode(BaseNode):
                 if not scheduled_session_open(self.exchange_calendar, instant):
                     matched, reason = None, 'outside_exchange_session'
             except Exception:
-                # A broken/missing calendar must never fall back to weekdays.
                 matched, reason = None, 'calendar_unavailable'
         return {'allowed':matched is not None,'local_date':local.date().isoformat(),'session_date':matched or '',
                 'local_time':local.isoformat(),'reason':reason}

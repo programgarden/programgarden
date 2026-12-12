@@ -1,13 +1,3 @@
-"""
-SharpeRatioMonitor (샤프비율 모니터) 플러그인
-
-실시간 샤프비율 추적 + 임계치 알림.
-Sharpe = (mean(excess_return) / std(excess_return)) × sqrt(252)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {lookback, risk_free_rate, threshold, direction}
-"""
 
 import math
 from typing import List, Dict, Any, Optional
@@ -65,7 +55,6 @@ SHARPE_RATIO_MONITOR_SCHEMA = PluginSchema(
 
 
 def calculate_sharpe(prices: List[float], lookback: int = 60, risk_free_rate: float = 0.04) -> Dict[str, Optional[float]]:
-    """샤프비율 계산"""
     if len(prices) < lookback + 1:
         return {"sharpe_ratio": None, "annualized_return": None, "annualized_volatility": None}
 

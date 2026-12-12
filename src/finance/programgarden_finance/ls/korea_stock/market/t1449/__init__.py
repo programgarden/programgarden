@@ -20,13 +20,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1449(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t1449 가격대별매매비중조회 클래스입니다.
-
-    특정 종목의 가격대별 매매비중(현재가 요약 + 가격대별 체결가/비중/매수비율)을
-    조회합니다. LS spec 상 연속조회 cursor가 없는 단발성 TR이므로
-    ``occurs_req`` 는 제공되지 않습니다.
-    """
 
     def __init__(self, request_data: T1449Request):
         super().__init__(

@@ -21,13 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1410(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1410 초저유동성조회 클래스입니다.
-
-    시장구분(전체/코스피/코스닥)별 초저유동성 종목(한글명, 현재가, 전일대비,
-    등락률, 누적거래량, 종목코드)을 조회합니다.
-    ``cts_shcode`` cursor 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1410Request):
         super().__init__(
@@ -96,7 +89,6 @@ class TrT1410(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1410Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1410Response]:
-        """동기 방식으로 초저유동성 종목 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1410Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1410 response missing continuation data")
@@ -106,7 +98,6 @@ class TrT1410(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1410Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1410Response]:
-        """비동기 방식으로 초저유동성 종목 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1410Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1410 response missing continuation data")

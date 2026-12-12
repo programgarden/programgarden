@@ -1,49 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI GSH (Overseas Stock Real-time Orderbook).
-
-GSH is a Real-time WebSocket TR that pushes 10-level bid/ask orderbook
-updates for overseas-stock symbols (US markets — NYSE / NASDAQ / AMEX).
-The ``GSHRealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + ``tr_key`` — exchange-prefixed symbol such as ``"81SOXL"``
-padded to 18 characters); the ``GSHRealResponseBody`` carries the per-update
-orderbook push payload.
-
-⚠️ LS API constraint observed in this codebase (overseas-stock only):
-    - Per-level prices (``offerho1``..``offerho10`` / ``bidho1``..``bidho10``)
-      are populated normally.
-    - Level-1 remaining quantities (``offerrem1`` / ``bidrem1``) actually
-      carry the *aggregate* total quantity (same as ``totofferrem`` /
-      ``totbidrem``) — LS does not split level-1 separately.
-    - Per-level remaining quantities for levels 2..10 (``offerrem2`` …
-      ``offerrem10`` / ``bidrem2`` … ``bidrem10``) are always 0.
-    - Per-level order-counts (``offerno1``..``offerno10`` /
-      ``bidno1``..``bidno10``) and aggregate count totals (``totoffercnt``
-      / ``totbidcnt``) are always 0.
-    - Aggregate quantity totals (``totofferrem`` / ``totbidrem``) are the
-      only reliably populated quantity values.
-    - This constraint applies to overseas-stock only — overseas-futures
-      (OVH / WOH) and Korea-stock (H1_ / HA_) populate per-level fields
-      normally.
-    - Phase-0 capture, 2026-10-15 03:16 KST (AAPL / NASDAQ, US regular
-      session, live key, read-only): all 15 GSH messages matched the shape
-      above, and one ``g3106`` snapshot taken at the same time did too
-      (quantity only at level 1, equal to the side total; levels 2..10 and all
-      counts 0). Do not rely on ``g3106`` for per-level quantities either.
-      This is one symbol at one moment; other symbols and sessions are not yet
-      confirmed.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - The "always 0" notes mirror existing in-codebase observations and
-      are preserved verbatim — they are observed behaviour, not inferred.
-    - Decimal scale and currency unit are NOT declared in the available
-      source — examples use illustrative values only.
-    - ``examples`` for ``tr_key`` come from
-      ``src/finance/example/overseas_stock/real_GSH.py`` ("81SOXL"); response
-      examples mirror typical LS WS orderbook-push payload shapes (with
-      level-2..10 quantities / counts forced to 0 per the API constraint).
-"""
 
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -53,22 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class GSHRealRequestHeader(BlockRealRequestHeader):
-    """GSH real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class GSHRealResponseHeader(BlockRealResponseHeader):
-    """GSH real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class GSHRealRequestBody(BaseModel):
-    """GSHRealRequestBody — WebSocket subscription envelope for orderbook push.
-
-    ``tr_key`` is the LS-internal 18-character key combining exchange code
-    and ticker; if shorter, it is right-padded with spaces by the validator
-    below.
-    """
 
     tr_cd: str = Field(
         default="GSH",
@@ -101,9 +47,6 @@ class GSHRealRequestBody(BaseModel):
 
 
 class GSHRealRequest(BaseModel):
-    """
-    해외주식 호가 실시간 요청 (Overseas Stock Real-time Orderbook — request envelope).
-    """
     header: GSHRealRequestHeader = Field(
         GSHRealRequestHeader(
             token="",
@@ -123,12 +66,6 @@ class GSHRealRequest(BaseModel):
 
 
 class GSHRealResponseBody(BaseModel):
-    """GSHRealResponseBody — 10-level orderbook push payload for a US overseas stock.
-
-    See module-level docstring for the LS API constraint that forces
-    per-level quantities (levels 2..10) and all per-level / total order-counts
-    to 0 for overseas stock.
-    """
 
     symbol: str = Field(
         ...,
@@ -149,7 +86,6 @@ class GSHRealResponseBody(BaseModel):
         examples=["223015"],
     )
 
-    # Level 1
     offerho1: float = Field(
         ...,
         title="매도호가1 (Ask price — level 1)",
@@ -198,7 +134,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 2
     offerho2: float = Field(
         ...,
         title="매도호가2 (Ask price — level 2)",
@@ -236,7 +171,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 3
     offerho3: float = Field(
         ...,
         title="매도호가3 (Ask price — level 3)",
@@ -274,7 +208,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 4
     offerho4: float = Field(
         ...,
         title="매도호가4 (Ask price — level 4)",
@@ -312,7 +245,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 5
     offerho5: float = Field(
         ...,
         title="매도호가5 (Ask price — level 5)",
@@ -350,7 +282,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 6
     offerho6: float = Field(
         ...,
         title="매도호가6 (Ask price — level 6)",
@@ -388,7 +319,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 7
     offerho7: float = Field(
         ...,
         title="매도호가7 (Ask price — level 7)",
@@ -426,7 +356,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 8
     offerho8: float = Field(
         ...,
         title="매도호가8 (Ask price — level 8)",
@@ -464,7 +393,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 9
     offerho9: float = Field(
         ...,
         title="매도호가9 (Ask price — level 9)",
@@ -502,7 +430,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Level 10
     offerho10: float = Field(
         ...,
         title="매도호가10 (Ask price — level 10)",
@@ -540,7 +467,6 @@ class GSHRealResponseBody(BaseModel):
         examples=[0],
     )
 
-    # Aggregate totals
     totoffercnt: int = Field(
         ...,
         title="매도호가총건수 (Total ask order-count)",
@@ -583,7 +509,6 @@ class GSHRealResponse(BaseModel):
     rsp_msg: str = Field(..., title="응답 메시지 (Response message)")
     error_msg: Optional[str] = Field(None, title="오류 메시지 (Error message)")
     _raw_data: Optional[Response] = PrivateAttr(default=None)
-    """private으로 BaseModel의 직렬화에 포함시키지 않는다"""
 
     @property
     def raw_data(self) -> Optional[Response]:

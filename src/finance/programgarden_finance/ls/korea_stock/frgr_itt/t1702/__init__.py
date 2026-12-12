@@ -19,9 +19,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1702(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t1702 TR명 클래스입니다.
-    """
 
     def __init__(self, request_data: T1702Request):
         super().__init__(

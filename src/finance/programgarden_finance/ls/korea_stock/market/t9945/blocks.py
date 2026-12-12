@@ -1,19 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t9945 (주식마스터 / Korean stock master).
-
-t9945 returns the master list of Korean stock issues for a market division
-(KOSPI / KOSDAQ), with per-issue Korean name, short code, expanded code, ETF
-flag, and NXT venue eligibility. Used to build symbol universes (e.g., the
-WatchlistNode source pool) and resolve short-code → display-name lookups.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``etfchk`` and ``filler`` value semantics are NOT declared in the
-      source available to this codebase; consume as returned by LS.
-    - ``nxt_chk`` enum '1' / '0' is documented in the source.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -24,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T9945RequestHeader(BlockRequestHeader):
-    """t9945 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T9945ResponseHeader(BlockResponseHeader):
-    """t9945 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T9945InBlock(BaseModel):
-    """t9945InBlock — input block for the Korean stock master query."""
 
     gubun: Literal["1", "2"] = Field(
         ...,
@@ -45,7 +26,6 @@ class T9945InBlock(BaseModel):
 
 
 class T9945Request(BaseModel):
-    """t9945 request envelope."""
 
     header: T9945RequestHeader = T9945RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -65,7 +45,6 @@ class T9945Request(BaseModel):
 
 
 class T9945OutBlock(BaseModel):
-    """t9945OutBlock — per-issue master row."""
 
     hname: str = Field(
         ...,
@@ -112,7 +91,6 @@ class T9945OutBlock(BaseModel):
 
 
 class T9945Response(BaseModel):
-    """t9945 response envelope."""
 
     header: Optional[T9945ResponseHeader]
     block: List[T9945OutBlock] = Field(

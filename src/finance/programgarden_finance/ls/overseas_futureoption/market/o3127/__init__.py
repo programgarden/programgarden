@@ -19,20 +19,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3127"
 
 
 class TrO3127(TRRequestAbstract):
-    """
-    LS증권 OpenAPI의 o3127 해외선물 관심종목 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: O3127Request,
     ):
-        """
-        TrO3127 생성자
-
-        Args:
-            request_data (O3127Request): 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,
@@ -62,12 +53,14 @@ class TrO3127(TRRequestAbstract):
         error_msg = ""
         if exc is not None:
             error_msg = str(exc)
-            logger.error(f"o3127 request failed: {exc}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"o3127 request failed: {exc}")
         elif is_error_status:
             error_msg = f"HTTP {status}"
             if resp_json.get("rsp_msg"):
                 error_msg = f"{error_msg}: {resp_json['rsp_msg']}"
-            logger.error(f"o3127 request failed with status: {error_msg}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"o3127 request failed with status: {error_msg}")
 
         result = O3127Response(
             header=header,
@@ -98,7 +91,9 @@ class TrO3127(TRRequestAbstract):
         except Exception as e:
             return self._build_response(None, None, None, e)
 
-    async def req_async(self) -> O3127Response:
+    async def req_async(self, session=None) -> O3127Response:
+        if session is not None:
+            return await self._req_async_with_session(session)
         async with aiohttp.ClientSession() as session:
             return await self._req_async_with_session(session)
 

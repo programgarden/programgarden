@@ -19,9 +19,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1638(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t1638 종목별잔량/사전공시 클래스입니다.
-    """
 
     def __init__(self, request_data: T1638Request):
         super().__init__(

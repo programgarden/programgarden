@@ -18,20 +18,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3106"
 
 
 class TrO3106(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI의 o3106 해외선물 현재가(호가) 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: O3106Request,
     ):
-        """
-        TrO3106 생성자
-
-        Args:
-            request_data (O3106Request): 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,

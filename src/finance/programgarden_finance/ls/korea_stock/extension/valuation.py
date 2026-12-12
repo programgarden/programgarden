@@ -1,4 +1,3 @@
-"""Complete domestic position observations on an explicit average-cost basis."""
 
 import asyncio
 from datetime import datetime, timezone
@@ -10,7 +9,7 @@ from ..accno.t0424.blocks import T0424InBlock, T0424Response
 
 
 class DomesticPositionEvidenceUnavailable(ValueError):
-    """A partial or ambiguous response cannot become a current account snapshot."""
+    """"""
 
 
 def observed_amount(row, field):
@@ -27,7 +26,6 @@ def observed_amount(row, field):
 
 
 def position_evidence(rows, observed_at):
-    """Whitelisted rows; missing costs do not erase an observed holding quantity."""
     positions = {}
     earned, lost = Decimal(0), Decimal(0)
     amounts_complete = True
@@ -58,8 +56,6 @@ def position_evidence(rows, observed_at):
         sellable = int(sellable) if (sellable is not None and sellable >= 0
                                      and sellable == sellable.to_integral_value()) else None
         ratio = observed_amount(row, "PnlRat")
-        # The average-cost request returned a fraction in both the owner example
-        # and a nonzero live observation. Require matching amount evidence too.
         rate = ratio * 100 if (ratio is not None and pnl is not None and purchase is not None
                               and abs(ratio - pnl / purchase) <= Decimal("0.000001")) else None
         positions[symbol] = {
@@ -95,11 +91,6 @@ def position_evidence(rows, observed_at):
 
 
 async def collect_domestic_position_evidence(accno_client):
-    """Use the exact owner example, bounded pagination and no rejection retries.
-
-    OutBlock2 is entirely unavailable and never supplies any value here.
-    Header continuation is copied onto the same authenticated request instance.
-    """
     request = CSPAQ12300InBlock1(RecCnt=1, BalCreTp="0", CmsnAppTpCode="0",
                                D2balBaseQryTp="0", UprcTpCode="0")
     tr = accno_client.cspaq12300(body=request)
@@ -131,7 +122,6 @@ async def collect_domestic_position_evidence(accno_client):
 
 
 async def collect_domestic_trading_positions(accno_client):
-    """Preserve the existing t0424 BEP/fill/cost request, reading every page."""
     request = T0424InBlock(prcgb="2", chegb="2", dangb="0", charge="1")
     tr = accno_client.t0424(body=request)
     rows, cursors, symbols = [], set(), set()

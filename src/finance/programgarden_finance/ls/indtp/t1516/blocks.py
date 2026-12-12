@@ -1,37 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1516 (업종별종목시세 / per-sector stock list).
-
-t1516 returns the constituent stock list for a given sector / index,
-together with the sector index summary (continuation cursor + index value
-+ change). Pagination is via ``shcode`` (last constituent's short code on
-the previous page).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``gubun`` 3-way (1=KOSPI 업종 / 2=KOSDAQ 업종 / 3=섹터지수) is
-      LS-source-declared verbatim.
-    - ``upcode`` accepts both standard market sector codes (e.g. '001'
-      KOSPI composite, '301' KOSDAQ composite) and theme/sector codes
-      depending on ``gubun``; full code table not enumerated in source.
-    - ``sign`` 5-way direction ('1'..'5') mirrors LS convention used in
-      neighbouring TRs (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락).
-    - Decimal scale of ``pricejisu`` and currency unit of
-      ``total`` (시가총액) / ``value`` (거래대금) are NOT declared in the
-      available source — consume as returned by LS.
-    - ``frgsvolume`` (외인순매수) / ``orgsvolume`` (기관순매수) sign
-      convention (positive = net buy / negative = net sell) NOT
-      declared in source — consume as returned by LS.
-    - ``diff_vol`` (거래증가율) baseline (vs prior day vs average vs
-      session) NOT declared in source.
-    - ``sojinrate`` (소진율) baseline (foreign-ownership consumption
-      rate; vs cap floor / vs total listed) NOT declared in source.
-    - ``perx`` is current-period PER as published by LS; computation
-      window not declared.
-    - Time ordering of OutBlock1 rows not declared; consume as returned
-      by LS.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -42,17 +8,14 @@ from ...models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1516RequestHeader(BlockRequestHeader):
-    """t1516 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1516ResponseHeader(BlockResponseHeader):
-    """t1516 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1516InBlock(BaseModel):
-    """t1516InBlock — input block for the per-sector stock list query."""
 
     upcode: str = Field(
         ...,
@@ -80,7 +43,6 @@ class T1516InBlock(BaseModel):
 
 
 class T1516Request(BaseModel):
-    """t1516 request envelope."""
 
     header: T1516RequestHeader = T1516RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -100,7 +62,6 @@ class T1516Request(BaseModel):
 
 
 class T1516OutBlock(BaseModel):
-    """t1516OutBlock — sector-summary continuation block."""
 
     shcode: str = Field(
         default="",
@@ -135,7 +96,6 @@ class T1516OutBlock(BaseModel):
 
 
 class T1516OutBlock1(BaseModel):
-    """t1516OutBlock1 — per-stock row within the sector."""
 
     hname: str = Field(
         default="",
@@ -248,7 +208,6 @@ class T1516OutBlock1(BaseModel):
 
 
 class T1516Response(BaseModel):
-    """t1516 response envelope."""
 
     header: Optional[T1516ResponseHeader] = None
     cont_block: Optional[T1516OutBlock] = Field(

@@ -21,14 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1452(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1452 거래량상위 클래스입니다.
-
-    시장구분, 등락률/가격/거래량 필터 조건으로
-    거래량 상위 종목의 현재가, 등락률, 누적거래량, 회전율, 전일비를 조회합니다.
-
-    idx 기반 연속조회를 지원합니다 (한 번에 약 40건).
-    """
 
     def __init__(
         self,
@@ -103,18 +95,6 @@ class TrT1452(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1452Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1452Response]:
-        """
-        동기 방식으로 거래량상위 전체를 연속조회합니다.
-
-        idx 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1452Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1452Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1452 response missing continuation data")
@@ -125,18 +105,6 @@ class TrT1452(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1452Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1452Response]:
-        """
-        비동기 방식으로 거래량상위 전체를 연속조회합니다.
-
-        idx 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1452Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1452Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1452 response missing continuation data")

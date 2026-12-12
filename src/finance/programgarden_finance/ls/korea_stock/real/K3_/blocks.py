@@ -1,18 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI K3_ (KOSDAQ per-trade tick stream).
-
-K3_ is a Real-time WebSocket TR that pushes per-trade tick data for
-KOSDAQ-listed stocks.  Field structure is identical to S3_ (KOSPI
-per-trade tick) — only the listing market differs.
-
-The ``K3_RealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + ``tr_key`` — 6-digit short symbol code); the
-``K3_RealResponseBody`` carries the per-tick push payload.
-
-Field source policy: identical to S3_ (see that module's docstring for
-the full policy).  ``examples`` for ``tr_key`` and ``shcode`` mirror the
-example script (``src/finance/example/korea_stock/real_K3_.py`` uses
-``"293490"``).
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -22,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class K3_RealRequestHeader(BlockRealRequestHeader):
-    """K3_ real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class K3_RealResponseHeader(BlockRealResponseHeader):
-    """K3_ real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class K3_RealRequestBody(BaseModel):
-    """K3_RealRequestBody — WebSocket subscription envelope for KOSDAQ per-trade tick push."""
 
     tr_cd: str = Field(
         default="K3_",
@@ -50,7 +32,6 @@ class K3_RealRequestBody(BaseModel):
 
 
 class K3_RealRequest(BaseModel):
-    """KOSDAQ 체결(K3_) 실시간 시세 등록/해제 요청."""
     header: K3_RealRequestHeader = Field(
         K3_RealRequestHeader(token="", tr_type="3"),
         title="요청 헤더 (Request header)",
@@ -64,7 +45,6 @@ class K3_RealRequest(BaseModel):
 
 
 class K3_RealResponseBody(BaseModel):
-    """K3_RealResponseBody — KOSDAQ per-trade tick push payload (27 fields)."""
 
     chetime: str = Field(
         ...,
@@ -249,10 +229,6 @@ class K3_RealResponseBody(BaseModel):
 
 
 class K3_RealResponse(BaseModel):
-    """KOSDAQ 체결(K3_) 실시간 응답.
-
-    Complete response model for K3_ real-time KOSDAQ per-trade tick data.
-    """
     header: Optional[K3_RealResponseHeader]
     body: Optional[K3_RealResponseBody]
 

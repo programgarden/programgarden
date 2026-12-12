@@ -1,7 +1,3 @@
-"""LLM Provider - LiteLLM 통합 래퍼.
-
-단일 클래스로 OpenAI, Anthropic, Azure OpenAI, Ollama 등 100+ 모델 지원.
-"""
 
 from __future__ import annotations
 
@@ -22,16 +18,10 @@ from .llm_errors import (
 logger = logging.getLogger("programgarden.providers.llm")
 
 
-# litellm infers the API from the model name. A bare Gemini name ("gemini-2.5-flash")
-# routes to Vertex AI (GCP credentials) instead of the Google AI Studio key that the
-# llm_google credential holds, and bare DeepSeek names ("deepseek-chat") are not routed
-# at all ("LLM Provider NOT provided"). The credential already names the API, so prefix
-# those two providers. OpenAI/Anthropic names keep their current routing.
 _LITELLM_MODEL_PREFIX = {"gemini": "gemini", "deepseek": "deepseek"}
 
 
 def litellm_model(provider: str | None, model: str) -> str:
-    """Model string handed to litellm for ``provider`` (prefix only when missing)."""
     prefix = _LITELLM_MODEL_PREFIX.get((provider or "").strip().lower())
     if prefix and model and "/" not in model:
         return f"{prefix}/{model}"
@@ -40,14 +30,13 @@ def litellm_model(provider: str | None, model: str) -> str:
 
 @dataclass
 class LLMConfig:
-    """LLMModelNode connection 출력에서 생성되는 설정."""
 
-    provider: str  # "openai" | "anthropic" | "azure" | "ollama"
-    model: str  # litellm 형식 ("gpt-4o", "azure/deploy", "ollama/llama3")
+    provider: str
+    model: str
     api_key: str | None = None
     base_url: str | None = None
-    organization: str | None = None  # OpenAI
-    api_version: str | None = None  # Azure
+    organization: str | None = None
+    api_version: str | None = None
     temperature: float = 0.7
     max_tokens: int = 1000
     seed: int | None = None
@@ -56,7 +45,6 @@ class LLMConfig:
 
 @dataclass
 class LLMResponse:
-    """LLM 호출 결과."""
 
     content: str
     model: str
@@ -70,17 +58,12 @@ class LLMResponse:
 
 
 class LLMProvider:
-    """LiteLLM 기반 통합 LLM Provider.
-
-    모든 벤더(OpenAI, Anthropic, Azure, Ollama)를 단일 인터페이스로 지원.
-    """
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
 
     @classmethod
     def from_connection(cls, conn: dict[str, Any]) -> LLMProvider:
-        """LLMModelNode의 connection dict에서 Provider 생성."""
         return cls(
             LLMConfig(
                 provider=conn.get("provider", "openai"),
@@ -102,7 +85,6 @@ class LLMProvider:
         tools: list[dict] | None = None,
         **kwargs: Any,
     ) -> LLMResponse:
-        """비스트리밍 LLM 호출."""
         import litellm
 
         params = self._build_params(messages, tools, **kwargs)
@@ -121,7 +103,6 @@ class LLMProvider:
         tools: list[dict] | None = None,
         **kwargs: Any,
     ) -> LLMResponse:
-        """스트리밍 LLM 호출."""
         import litellm
 
         params = self._build_params(messages, tools, **kwargs)
@@ -170,14 +151,11 @@ class LLMProvider:
 
         content = "".join(collected_content)
 
-        # 스트리밍에서는 usage가 마지막 chunk에 올 수 있음
         usage = getattr(raw_response, "usage", None) if raw_response else None
         input_tokens = getattr(usage, "prompt_tokens", 0) if usage else 0
         output_tokens = getattr(usage, "completion_tokens", 0) if usage else 0
 
-        # usage 정보가 없는 경우 (스트리밍 중단 등) 출력 토큰 추정
         if output_tokens == 0 and collected_content:
-            # 대략 4자 = 1토큰으로 추정 (정확하지 않지만 0보다 나음)
             estimated_tokens = max(1, len(content) // 4)
             output_tokens = estimated_tokens
             logger.warning(
@@ -206,13 +184,6 @@ class LLMProvider:
         max_retries: int = 2,
         **kwargs: Any,
     ) -> tuple[BaseModel, LLMResponse]:
-        """구조화 출력 (JSON mode + Pydantic 검증).
-
-        instructor 없이 직접 구현:
-        1. response_model의 JSON schema를 시스템 프롬프트에 주입
-        2. LLM에 JSON 출력 요청
-        3. Pydantic으로 검증 (실패 시 에러 피드백 후 재시도)
-        """
         import json
 
         schema = response_model.model_json_schema()
@@ -222,7 +193,6 @@ class LLMProvider:
             "JSON 외의 텍스트는 출력하지 마세요."
         )
 
-        # 메시지 복사 후 시스템 프롬프트에 스키마 지시 추가
         augmented = list(messages)
         if augmented and augmented[0].get("role") == "system":
             augmented[0] = {**augmented[0], "content": augmented[0]["content"] + schema_instruction}
@@ -234,7 +204,6 @@ class LLMProvider:
             response = await self.chat(augmented, **kwargs)
 
             text = response.content.strip()
-            # ```json ... ``` 블록 추출
             if "```json" in text:
                 start = text.index("```json") + len("```json")
                 end = text.index("```", start)
@@ -261,7 +230,6 @@ class LLMProvider:
             except Exception as e:
                 last_error = e
                 if attempt < max_retries:
-                    # 에러 피드백을 메시지에 추가하여 재시도
                     augmented.append({"role": "assistant", "content": response.content})
                     augmented.append({
                         "role": "user",
@@ -270,9 +238,6 @@ class LLMProvider:
 
         raise ValueError(f"Structured output 파싱 실패 ({max_retries + 1}회 시도): {last_error}")
 
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
 
     def _build_params(
         self,
@@ -280,7 +245,6 @@ class LLMProvider:
         tools: list[dict] | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """litellm.acompletion 파라미터 빌드."""
         cfg = self.config
 
         params: dict[str, Any] = {
@@ -307,7 +271,6 @@ class LLMProvider:
         return params
 
     def _parse_response(self, response: Any) -> LLMResponse:
-        """litellm 응답을 LLMResponse로 변환."""
         choice = response.choices[0]
         message = choice.message
         usage = response.usage
@@ -347,7 +310,6 @@ class LLMProvider:
     def _calc_cost(
         self, model: str, input_tokens: int, output_tokens: int
     ) -> float:
-        """비용 계산 (litellm.completion_cost 활용, 실패 시 0)."""
         try:
             import litellm
 
@@ -365,7 +327,6 @@ class LLMProvider:
             return 0.0
 
     def _convert_error(self, exc: Exception) -> Exception:
-        """litellm 예외를 커스텀 LLM 에러로 변환."""
         import litellm
 
         provider = self.config.provider

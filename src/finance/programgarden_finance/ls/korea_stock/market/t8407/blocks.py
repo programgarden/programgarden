@@ -1,22 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t8407 (API용주식멀티현재가조회 / multi-symbol stock current quote).
-
-t8407 returns a current-price snapshot (price, sign, change, volume, top-of-book
-quote, OHLC, daily limits) for up to ``nrec`` Korean stock symbols in a single
-request. The input ``shcode`` is a concatenation of multiple 6-digit short codes
-(e.g., ``"005930000660373220"`` = three symbols joined contiguously).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English, with the Korean label appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale and currency unit are NOT declared in the source
-      available to this codebase; consume as returned by LS.
-    - ``volume`` and ``cvolume`` are typically share counts; ``value`` per
-      LS source label is in 백만원 (millions of KRW), preserved verbatim.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t8407.py``.
-"""
 
 from typing import Literal, Optional
 
@@ -27,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T8407RequestHeader(BlockRequestHeader):
-    """t8407 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T8407ResponseHeader(BlockResponseHeader):
-    """t8407 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T8407InBlock(BaseModel):
-    """t8407InBlock — input block for the multi-symbol current quote query."""
 
     nrec: int = Field(
         default=0,
@@ -59,7 +37,6 @@ class T8407InBlock(BaseModel):
 
 
 class T8407OutBlock1(BaseModel):
-    """t8407OutBlock1 — per-symbol current quote row (one entry per requested symbol)."""
 
     shcode: str = Field(
         default="",
@@ -200,7 +177,6 @@ class T8407OutBlock1(BaseModel):
 
 
 class T8407Request(BaseModel):
-    """t8407 request envelope."""
 
     header: T8407RequestHeader = T8407RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -221,7 +197,6 @@ class T8407Request(BaseModel):
 
 
 class T8407Response(BaseModel):
-    """t8407 response envelope."""
 
     header: Optional[T8407ResponseHeader] = None
     block: list[T8407OutBlock1] = []

@@ -1,23 +1,3 @@
-"""
-ProgramGarden Community - PerformanceReportNode (quantstats)
-
-백테스트/실계좌 수익 시계열(equity/returns/prices)로부터 성과·리스크 지표를
-산출하는 분석 노드. quantstats 백엔드(perf extra), matplotlib Agg(헤드리스) 강제.
-
-- heavy import(quantstats/pandas/matplotlib)는 execute() 내부 lazy → base(no-extras)
-  격리 유지(모듈 top-level 에 heavy import 없음).
-- 미설치/부분설치 extra → MissingDependencyError(무음 no-op 금지, install hint 동봉).
-- <3 관측치 → metrics=None + summary.error.reason="insufficient_data"(dry_run 안전).
-- NaN/inf → None sanitize(JSON 직렬화 가능).
-
-사용 예시:
-    {
-        "id": "perf",
-        "type": "PerformanceReportNode",
-        "data": "{{ nodes.backtest.equity_curve }}",
-        "data_kind": "equity"
-    }
-"""
 
 import logging
 from typing import Optional, List, Literal, Dict, Any, ClassVar
@@ -33,7 +13,7 @@ from programgarden_core.nodes.base import (
 )
 from programgarden_core.exceptions import MissingDependencyError
 
-try:  # FieldSchema는 타입힌트/스키마용 — 런타임 heavy 아님
+try:
     from typing import TYPE_CHECKING
     if TYPE_CHECKING:
         from programgarden_core.models.field_binding import FieldSchema
@@ -177,7 +157,6 @@ class PerformanceReportNode(BaseNode):
         ],
     }
 
-    # === PARAMETERS ===
     data: Any = Field(
         default_factory=list,
         description="i18n:fields.PerformanceReportNode.data",
@@ -291,7 +270,6 @@ class PerformanceReportNode(BaseNode):
             ),
         }
 
-    # ---- helpers ----
     @staticmethod
     def _finite(x: Any, digits: int = 4) -> Optional[float]:
         import math
@@ -305,7 +283,6 @@ class PerformanceReportNode(BaseNode):
 
     @staticmethod
     def _extract(rows: Any, value_field: str):
-        """rows(list of number|dict) → (dates, values). 숫자 실패 시 건너뜀."""
         import math
         dates: List[Any] = []
         vals: List[float] = []
@@ -333,9 +310,8 @@ class PerformanceReportNode(BaseNode):
         return dates, vals
 
     def _load_qs(self):
-        """quantstats + pandas lazy import (Agg 강제, 부분설치 구분)."""
         import os
-        os.environ.setdefault("MPLBACKEND", "Agg")  # headless — import 전
+        os.environ.setdefault("MPLBACKEND", "Agg")
         try:
             import pandas as pd  # noqa
             import quantstats as qs  # noqa
@@ -356,11 +332,9 @@ class PerformanceReportNode(BaseNode):
         return pd, qs
 
     def _build_returns(self, pd, rows: Any):
-        """rows → pandas 수익률 Series(DatetimeIndex). data_kind 반영."""
         dates, vals = self._extract(rows, self.value_field)
         if len(vals) < 2:
             return None, len(vals)
-        # DatetimeIndex 구성 (drawdown 계열 quantstats 요구)
         idx = None
         if all(d is not None for d in dates) and len(dates) == len(vals):
             try:
@@ -374,7 +348,7 @@ class PerformanceReportNode(BaseNode):
         series = pd.Series(vals, index=idx).sort_index()
         if self.data_kind == "returns":
             returns = series
-        else:  # equity / prices
+        else:
             returns = series.pct_change().dropna()
         return returns, len(vals)
 
@@ -402,7 +376,7 @@ class PerformanceReportNode(BaseNode):
         def _safe(fn, *a, **kw):
             try:
                 return self._finite(fn(*a, **kw))
-            except Exception as e:  # noqa: BLE001 — 지표 실패는 None(무음 NaN 금지)
+            except Exception as e:
                 logger.debug("metric %s failed: %s", getattr(fn, "__name__", fn), e)
                 return None
 
@@ -415,12 +389,10 @@ class PerformanceReportNode(BaseNode):
             "calmar": _safe(qs.stats.calmar, returns),
         }
 
-        # 벤치마크 → beta/alpha (인덱스 정렬)
         if self.benchmark:
             b_dates, b_vals = self._extract(self.benchmark, self.value_field)
             if len(b_vals) >= 2:
                 nmin = min(len(returns), len(b_vals))
-                # 동일 인덱스로 정렬(위치 기준) — 교차 정렬 실패 방지
                 bench_ret = pd.Series(b_vals[:nmin], index=returns.index[:nmin])
                 if self.data_kind != "returns":
                     bench_ret = bench_ret.pct_change().dropna()
@@ -434,7 +406,6 @@ class PerformanceReportNode(BaseNode):
                     metrics["beta"] = None
                     metrics["alpha"] = None
 
-        # drawdown series
         drawdown_series: List[Dict[str, Any]] = []
         try:
             dd = qs.stats.to_drawdown_series(returns)
@@ -450,7 +421,6 @@ class PerformanceReportNode(BaseNode):
         except Exception as e:  # noqa: BLE001
             logger.debug("drawdown series failed: %s", e)
 
-        # human report
         lines = ["Performance Report"]
         for k, v in metrics.items():
             lines.append(f"  {k}: {v if v is not None else 'n/a'}")

@@ -26,11 +26,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrCDPCQ04700(TRAccnoAbstract):
-    """
-    LS증권 OpenAPI CDPCQ04700 계좌 거래내역 API용 클래스입니다.
-
-    계좌의 기간별 거래내역을 조회합니다.
-    """
 
     def __init__(
         self,
@@ -83,7 +78,7 @@ class TrCDPCQ04700(TRAccnoAbstract):
                                            CDPCQ04700OutBlock5), start=1):
                 key = f"CDPCQ04700OutBlock{index}"
                 if key not in resp_json:
-                    continue  # A model default is not an explicitly returned block.
+                    continue
                 raw = resp_json[key]
                 try:
                     if index == 3:
@@ -96,7 +91,6 @@ class TrCDPCQ04700(TRAccnoAbstract):
                         parsed = model.model_validate(raw) if raw is not None else None
                     parsed_blocks[f"block{index}"] = parsed
                 except (ValueError, TypeError):
-                    # Never include raw account fields from a ValidationError.
                     parse_error = f"Malformed {key} response"
                     parsed_blocks = {}
                     break
@@ -107,7 +101,6 @@ class TrCDPCQ04700(TRAccnoAbstract):
             logger.error("CDPCQ04700 request failed: %s", type(exc).__name__)
         elif is_error_status:
             error_msg = f"HTTP {status}"
-            # The original message remains available on the private response.
             logger.error("CDPCQ04700 request failed with HTTP %s", status)
         elif parse_error:
             error_msg = parse_error

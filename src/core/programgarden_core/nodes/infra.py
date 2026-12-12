@@ -1,13 +1,3 @@
-"""
-ProgramGarden Core - Infra Nodes
-
-Infrastructure nodes:
-- StartNode: Workflow entry point
-- ThrottleNode: Data flow control
-- SplitNode: Split list into individual items (item-based execution)
-- AggregateNode: Aggregate individual items into a list
-- IfNode: Conditional branching (if/else)
-"""
 
 from typing import Optional, List, Literal, Dict, TYPE_CHECKING, ClassVar, Any
 from pydantic import Field
@@ -34,7 +24,6 @@ class StartNode(BaseNode):
     category: NodeCategory = NodeCategory.INFRA
     description: str = "i18n:nodes.StartNode.description"
     
-    # CDN 기반 노드 아이콘 URL (TODO: 실제 CDN URL로 교체)
     _img_url: ClassVar[str] = ""
 
     _inputs: List[InputPort] = []
@@ -67,8 +56,8 @@ class StartNode(BaseNode):
         "Produces a simple trigger signal that flows through main edges",
         "Always completes instantly and never fails",
         "Exactly one StartNode per workflow; a graph rooted at a ScheduleNode is rejected (MISSING_START_NODE)",
-        "Emits no subsequent event: a StartNode-only workflow runs once and cannot carry a duplicate or events scenario",
-        "The start port is a bare trigger signal; an output contract cannot assert a data type on it",
+        
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -169,7 +158,6 @@ class StartNode(BaseNode):
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
-        """StartNode has no configurable fields."""
         return {}
 
 
@@ -191,7 +179,6 @@ class ThrottleNode(BaseNode):
     
     _img_url: ClassVar[str] = ""
     
-    # ThrottleNode specific config
     mode: Literal["skip", "latest"] = Field(
         default="latest",
         description="Cooldown mode: skip (ignore) or latest (keep newest)"
@@ -390,7 +377,6 @@ class SplitNode(BaseNode):
 
     _img_url: ClassVar[str] = ""
 
-    # SplitNode specific config
     parallel: bool = Field(
         default=False,
         description="Execute all items in parallel (default: sequential)"
@@ -630,10 +616,6 @@ class SplitNode(BaseNode):
                 example=True,
                 expected_type="bool",
             ),
-            # `array` 는 분리할 배열의 명시 소스다. 엔진(_execute_split_branch)이 1순위로
-            # 읽는다(상류 엣지보다 우선). 상류가 여러 배열을 출력할 때(계좌:
-            # held_symbols/positions/open_orders) **필수** — 없으면 정적 검증이 반려한다.
-            # 카탈로그가 이걸 노출해야 챗봇이 `{{ nodes.X.held_symbols }}` 로 바인딩한다.
             "array": FieldSchema(
                 name="array",
                 type=FieldType.ARRAY,
@@ -663,7 +645,6 @@ class AggregateNode(BaseNode):
 
     _img_url: ClassVar[str] = ""
 
-    # AggregateNode specific config
     mode: Literal["collect", "filter", "sum", "avg", "min", "max", "count", "first", "last"] = Field(
         default="collect",
         description="Aggregation mode"
@@ -925,7 +906,6 @@ class IfNode(BaseNode):
 
     _img_url: ClassVar[str] = ""
 
-    # 비교 연산 필드
     left: Any = Field(default=None, description="왼쪽 피연산자 (표현식 바인딩 가능)")
     operator: Literal[
         "==", "!=", ">", ">=", "<", "<=",

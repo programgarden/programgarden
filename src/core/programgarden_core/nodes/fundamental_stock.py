@@ -1,13 +1,3 @@
-"""
-ProgramGarden Core - Stock Fundamental Node
-
-해외주식 종목정보(펀더멘털) 조회:
-- OverseasStockFundamentalNode: g3104 API 기반 종목정보 조회
-
-Item-based execution:
-- Input: 단일 symbol (SplitNode에서 분리된 아이템)
-- Output: 단일 value (해당 종목의 펀더멘털 데이터)
-"""
 
 from typing import Any, List, Literal, Dict, ClassVar, Optional, TYPE_CHECKING
 from pydantic import Field
@@ -46,13 +36,10 @@ class OverseasStockFundamentalNode(BaseNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.STOCK
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 단일 종목 (Item-based execution)
     symbol: Optional[Dict[str, str]] = Field(
         default=None,
         description="Single symbol entry with exchange and symbol code",
     )
-    # symbols (복수) — executor 폴백 입력(config.get("symbols")). 선언 누락으로
-    # R5(unknown_node_field)가 정상 워크플로우를 오탐하던 이원화 정리 (⑭ count 동형).
     symbols: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="Symbol list [{exchange, symbol}] — manual list or list binding; upstream array input takes precedence",

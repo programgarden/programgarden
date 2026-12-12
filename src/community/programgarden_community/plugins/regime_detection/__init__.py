@@ -1,13 +1,3 @@
-"""
-RegimeDetection (시장 상태 분류) 플러그인
-
-MA 기울기 + ADX + 변동성 백분위로 시장 상태(bull/bear/sideways) 분류.
-IfNode 분기와 결합하면 적응형 전략 구축 가능.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {ma_period, adx_period, adx_threshold, vol_lookback}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -80,7 +70,6 @@ REGIME_DETECTION_SCHEMA = PluginSchema(
 
 
 def _calculate_sma(prices: List[float], period: int) -> List[float]:
-    """단순 이동평균 시계열"""
     if len(prices) < period:
         return []
     result = []
@@ -91,7 +80,6 @@ def _calculate_sma(prices: List[float], period: int) -> List[float]:
 
 
 def _calculate_adx(highs: List[float], lows: List[float], closes: List[float], period: int = 14) -> List[float]:
-    """ADX 시계열 계산"""
     if len(highs) < period + 1:
         return []
 
@@ -118,7 +106,6 @@ def _calculate_adx(highs: List[float], lows: List[float], closes: List[float], p
     if len(tr_list) < period:
         return []
 
-    # Wilder smoothing
     atr = sum(tr_list[:period]) / period
     plus_dm_smooth = sum(plus_dm_list[:period]) / period
     minus_dm_smooth = sum(minus_dm_list[:period]) / period
@@ -149,7 +136,6 @@ def _calculate_adx(highs: List[float], lows: List[float], closes: List[float], p
 
 
 def _calculate_volatility_percentile(prices: List[float], lookback: int) -> float:
-    """현재 변동성의 백분위 (0~100)"""
     if len(prices) < lookback + 1:
         return 50.0
 
@@ -157,7 +143,6 @@ def _calculate_volatility_percentile(prices: List[float], lookback: int) -> floa
     if len(returns) < lookback:
         return 50.0
 
-    # 20일 롤링 변동성들의 백분위
     vol_window = 20
     if len(returns) < vol_window + 1:
         return 50.0
@@ -184,7 +169,6 @@ async def regime_detection_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """시장 상태 분류 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -205,7 +189,6 @@ async def regime_detection_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -249,21 +232,17 @@ async def regime_detection_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 1) MA 기울기 (최근 5일 MA 변화율)
         ma_series = _calculate_sma(closes, ma_period)
         if len(ma_series) >= 5:
             ma_slope = (ma_series[-1] - ma_series[-5]) / ma_series[-5] * 100 if ma_series[-5] > 0 else 0
         else:
             ma_slope = 0
 
-        # 2) ADX
         adx_series = _calculate_adx(highs, lows, closes, adx_period)
         current_adx = adx_series[-1] if adx_series else 0
 
-        # 3) 변동성 백분위
         vol_percentile = _calculate_volatility_percentile(closes, vol_lookback)
 
-        # 레짐 분류
         is_trending = current_adx >= adx_threshold
         trend_direction = "up" if ma_slope > 0 else "down"
 
@@ -279,7 +258,6 @@ async def regime_detection_condition(
 
         confidence = round(confidence, 1)
 
-        # passed = bull 또는 bear (추세가 있는 상태)
         if regime in ("bull", "bear"):
             passed.append(sym_dict)
         else:
@@ -292,7 +270,6 @@ async def regime_detection_condition(
             "vol_percentile": vol_percentile,
         })
 
-        # time_series
         time_series = []
         if rows_sorted:
             last_row = rows_sorted[-1]

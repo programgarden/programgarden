@@ -57,12 +57,6 @@ class OverseasFutureoption(BaseOverseasFutureoption):
         max_backoff=60.0,
         reregister_account_events_on_reconnect: bool = True,
     ):
-        """Return the shared real-time client for this token manager.
-
-        The instance is cached per token manager; options apply only when the
-        first call creates it. ``reregister_account_events_on_reconnect``
-        re-sends active account (order event) registrations after a reconnect.
-        """
         key = id(self.token_manager)
         cached = OverseasFutureoption._real_instances.get(key)
         if cached is not None:

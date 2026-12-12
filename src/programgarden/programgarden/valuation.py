@@ -1,4 +1,3 @@
-"""Currency-scoped open workflow valuation, independent of realized trades."""
 
 from dataclasses import asdict, is_dataclass
 from decimal import Decimal, InvalidOperation
@@ -42,7 +41,6 @@ def workflow_valuation_snapshot(result, account_positions, observed_at, product)
                 return None
             if not values[key].is_finite() or (key != "pnl_amount" and values[key] <= 0):
                 return None
-        # Valuation is an estimate from the workflow's own retained cost basis.
         pnl = values["pnl_amount"]
         if abs(pnl - (values["current_price"] - values["avg_price"]) * values["quantity"]) > Decimal("0.0001"):
             return None

@@ -1,19 +1,3 @@
-"""
-ElderRay (엘더 레이) 플러그인
-
-Bull Power = High - EMA(close, period)
-Bear Power = Low - EMA(close, period)
-EMA 방향 + Bull/Bear Power 조합으로 매매 신호.
-
-매수 신호: EMA 상승 + Bear Power 음수에서 상승 (과매도에서 반등)
-매도 신호: EMA 하락 + Bull Power 양수에서 하락 (과매수에서 하락)
-
-참고: Alexander Elder (1993), "Trading for a Living"
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {ema_period, signal_mode}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -68,7 +52,6 @@ ELDER_RAY_SCHEMA = PluginSchema(
 
 
 def _calc_ema_series(closes: List[float], period: int) -> List[float]:
-    """EMA 시계열 계산"""
     if len(closes) < period:
         return []
     k = 2.0 / (period + 1)
@@ -84,18 +67,6 @@ def calculate_elder_ray_series(
     closes: List[float],
     ema_period: int = 13,
 ) -> List[Dict[str, Any]]:
-    """
-    Elder Ray 시계열 계산
-
-    Args:
-        highs: 고가 리스트
-        lows: 저가 리스트
-        closes: 종가 리스트
-        ema_period: EMA 기간
-
-    Returns:
-        [{"bull_power": float, "bear_power": float, "ema": float, "ema_direction": str}, ...]
-    """
     if len(closes) < ema_period + 1:
         return []
 
@@ -103,7 +74,6 @@ def calculate_elder_ray_series(
     if not ema_vals:
         return []
 
-    # ema_vals[0]는 closes[ema_period-1]에 해당
     ema_start = ema_period - 1
     results = []
 
@@ -118,7 +88,6 @@ def calculate_elder_ray_series(
         bull_power = highs[close_idx] - ema_cur
         bear_power = lows[close_idx] - ema_cur
 
-        # EMA 방향
         if ema_cur > ema_prev * 1.0001:
             ema_direction = "up"
         elif ema_cur < ema_prev * 0.9999:
@@ -140,16 +109,6 @@ def _determine_signal(
     series: List[Dict[str, Any]],
     signal_mode: str,
 ) -> str:
-    """
-    Elder Ray 신호 결정
-
-    Args:
-        series: Elder Ray 시계열 (최소 2개 필요)
-        signal_mode: "conservative" or "aggressive"
-
-    Returns:
-        "buy" / "sell" / "neutral"
-    """
     if len(series) < 2:
         return "neutral"
 
@@ -157,25 +116,21 @@ def _determine_signal(
     prev = series[-2]
 
     if signal_mode == "conservative":
-        # 매수: EMA 상승 + Bear Power 음수에서 상승 (과매도 반등)
         buy_signal = (
             current["ema_direction"] == "up"
             and current["bear_power"] < 0
             and current["bear_power"] > prev["bear_power"]
         )
-        # 매도: EMA 하락 + Bull Power 양수에서 하락 (과매수 하락)
         sell_signal = (
             current["ema_direction"] == "down"
             and current["bull_power"] > 0
             and current["bull_power"] < prev["bull_power"]
         )
-    else:  # aggressive
-        # 매수: Bear Power가 음수에서 양수로, 또는 Bull Power 상승
+    else:
         buy_signal = (
             current["bear_power"] > prev["bear_power"]
             and current["ema_direction"] != "down"
         )
-        # 매도: Bull Power가 양수에서 음수로, 또는 Bear Power 하락
         sell_signal = (
             current["bull_power"] < prev["bull_power"]
             and current["ema_direction"] != "up"
@@ -194,18 +149,6 @@ async def elder_ray_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Elder Ray 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {ema_period, signal_mode}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        표준 플러그인 결과
-    """
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -254,7 +197,7 @@ async def elder_ray_condition(
         ]
 
     passed, failed, symbol_results, values = [], [], [], []
-    min_required = ema_period + 2  # EMA 안정화 + 이전값 비교
+    min_required = ema_period + 2
 
     for sym_info in target_symbols:
         symbol = sym_info["symbol"]
@@ -311,8 +254,7 @@ async def elder_ray_condition(
 
         current_signal = _determine_signal(er_series, signal_mode)
 
-        # time_series 생성
-        start_idx = ema_period  # ema_vals[1]부터 er_series 시작 (index ema_period)
+        start_idx = ema_period
         time_series = []
         for i, er_val in enumerate(er_series):
             row_idx = start_idx + i
@@ -320,8 +262,7 @@ async def elder_ray_condition(
                 break
             original_row = rows_sorted[row_idx]
 
-            # 개별 신호
-            ts_signal = _determine_signal(er_series[:i + 1], signal_mode) if i > 0 else "neutral"
+            ts_signal = _determine_signal(er_series[i - 1:i + 1], signal_mode) if i > 0 else "neutral"
 
             time_series.append({
                 date_field: original_row.get(date_field, ""),

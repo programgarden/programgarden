@@ -1,38 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI TC2 (Overseas Futures Order Response — confirm / reject).
-
-TC2 is a Real-time WebSocket TR that pushes the exchange-side response
-to overseas-futures order requests (confirmation or rejection that
-follows the LS-side ACK pushed via TC1). The ``TC2RealRequestBody``
-carries the WebSocket subscription envelope (``tr_cd`` + optional
-``tr_key``); the ``TC2RealResponseBody`` carries the per-event push
-payload (order metadata, prices, quantity, and rejection reason fields
-for HO03 events).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Code classifiers documented in the in-source Korean comments
-      (``s_b_ccd``, ``ordr_ccd``, ``ordr_typ_cd``, ``svc_id``) are listed
-      verbatim. The ``ordr_typ_cd`` ``Literal["1", "2", "3", "4"]``
-      annotation is preserved from source and widened by ``""``, the value
-      observed on cancel confirmations (2026-10-15 paper capture).
-    - Observed payload differences from the guide (LS paper overseas
-      futures, 2026-10-15, ``tests/fixtures/tc_frames_paper_futures_20261015.json``):
-      the user id arrives as ``user_id`` (guide ``userid``). Both names are
-      accepted; before this, every TC2 frame failed validation and listeners
-      received ``body=None``.
-    - Unlike TC1 (where ``ordr_prc`` / ``cndt_ordr_prc`` are float and
-      ``ordr_q`` is int), TC2 declares all of them as ``str`` in source —
-      preserved verbatim. Stringified-numeric scale not declared.
-    - Rejection-reason code mapping (``rfsl_cd`` / ``text``) is not
-      enumerated in the available source — described as "consume as
-      returned by LS".
-    - Account number placeholders use ``"12345678901"`` per safety policy.
-    - ``examples`` for ``tr_key`` reflect the example script which omits
-      it; response examples mirror typical LS WS payload shapes.
-"""
 
 from typing import Literal, Optional
 from pydantic import AliasChoices, BaseModel, Field, PrivateAttr
@@ -42,12 +7,10 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class TC2RealRequestHeader(BlockRealRequestHeader):
-    """TC2 real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class TC2RealResponseHeader(BlockRealResponseHeader):
-    """TC2 real-time response header. Adds the response-side ``tr_cd`` echo."""
     tr_cd: str = Field(
         ...,
         title="거래 CD (TR code)",
@@ -57,10 +20,6 @@ class TC2RealResponseHeader(BlockRealResponseHeader):
 
 
 class TC2RealRequestBody(BaseModel):
-    """TC2RealRequestBody — WebSocket subscription envelope for order-response push.
-
-    TC2 is typically subscribed account-wide; ``tr_key`` is optional.
-    """
 
     tr_cd: str = Field(
         default="TC2",
@@ -81,9 +40,6 @@ class TC2RealRequestBody(BaseModel):
 
 
 class TC2RealRequest(BaseModel):
-    """
-    해외선물 주문응답 실시간 요청 (Overseas Futures Order Response — request envelope).
-    """
     header: TC2RealRequestHeader = Field(
         TC2RealRequestHeader(
             token="",
@@ -103,14 +59,6 @@ class TC2RealRequest(BaseModel):
 
 
 class TC2RealResponseBody(BaseModel):
-    """TC2RealResponseBody — order-response push payload (confirm / reject).
-
-    Carries WS line metadata, service-ID classifier (HO02 = confirm,
-    HO03 = reject), order identifiers, account / symbol, side / new-modify-
-    cancel classifier, order-type enum, prices (string), quantity (string),
-    order time, exchange-side confirmation quantity, and rejection-reason
-    fields populated for HO03 events.
-    """
 
     lineseq: str = Field(
         ...,
@@ -197,10 +145,7 @@ class TC2RealResponseBody(BaseModel):
         ...,
         title="주문유형코드 (Order-type code)",
         description=(
-            "Order-type code. '1' = market (시장가), '2' = limit (지정가), "
-            "'3' = Stop Market, '4' = Stop Limit. Observed blank ('') on the "
-            "HO02 confirmation of a cancel (ordr_ccd '3'; LS paper overseas "
-            "futures, 2026-10-15), so a blank value is accepted."
+            "Order-type code. '1' = market (시장가), '2' = limit (지정가), '3' = Stop Market, '4' = Stop Limit."
         ),
         examples=["1", "2", "3", "4", ""],
     )
@@ -293,12 +238,7 @@ class TC2RealResponseBody(BaseModel):
         validation_alias=AliasChoices("userid", "user_id"),
         title="사용자ID (User ID)",
         description=(
-            "LS user ID associated with the order. The guide names this field "
-            "``userid``; LS paper overseas futures TC2 frames observed on "
-            "2026-10-15 send ``user_id`` instead. Both spellings are read into "
-            "this attribute, and an absent value is kept as '' so that an "
-            "identity field no consumer needs cannot drop the whole event. It "
-            "carries the LS login id: never log or forward it."
+            "LS user ID associated with the order. The guide names this field ``userid``; Both spellings are read into this attribute, and an absent value is kept as '' so that an identity field no consumer needs cannot drop the whole event. It carries the LS login id: never log or forward it."
         ),
         examples=["USER01"],
     )

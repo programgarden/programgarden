@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3123 (Overseas futures/options intraday bar query).
-
-o3123 returns intraday OHLCV bars (N-minute candles, or 30-second when ncnt=0)
-for one overseas futures or options contract. The response uses a two-block
-structure: OutBlock holds the continuation cursor; OutBlock1 holds the bar list.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale: NOT declared in source; documented accordingly.
-    - Time zone of bar timestamps: NOT declared in source; documented as
-      "local exchange time" per source field names (현지시간); consume as returned by LS.
-    - Time ordering of OutBlock1 list rows: consume as returned by LS.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3123.py``
-      (mktgb='F', shcode='ADZ25', ncnt=1, readcnt=20) plus neutral placeholders.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3123RequestHeader(BlockRequestHeader):
-    """o3123 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3123ResponseHeader(BlockResponseHeader):
-    """o3123 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3123InBlock(BaseModel):
-    """o3123InBlock — input block for the overseas futures/options intraday bar query."""
 
     mktgb: str = Field(
         ...,
@@ -86,7 +66,6 @@ class O3123InBlock(BaseModel):
 
 
 class O3123Request(BaseModel):
-    """o3123 full request envelope (header + body + setup options)."""
 
     header: O3123RequestHeader = Field(
         O3123RequestHeader(
@@ -118,7 +97,6 @@ class O3123Request(BaseModel):
 
 
 class O3123OutBlock(BaseModel):
-    """o3123OutBlock — continuation control and metadata block."""
 
     shcode: str = Field(
         default="",
@@ -162,11 +140,6 @@ class O3123OutBlock(BaseModel):
 
 
 class O3123OutBlock1(BaseModel):
-    """o3123OutBlock1 — one intraday bar record.
-
-    Decimal scale is not declared in the source available to this codebase.
-    Time ordering: consume as returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -219,7 +192,6 @@ class O3123OutBlock1(BaseModel):
 
 
 class O3123Response(BaseModel):
-    """o3123 full response envelope."""
 
     header: Optional[O3123ResponseHeader] = Field(
         None,
@@ -264,7 +236,6 @@ class O3123Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

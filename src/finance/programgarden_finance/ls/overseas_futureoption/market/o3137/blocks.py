@@ -1,19 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3137 (Overseas futures/options N-tick bar query).
-
-o3137 returns N-tick OHLCV bars for one overseas futures or options contract.
-The response uses a two-block structure: OutBlock holds summary and continuation
-fields; OutBlock1 holds the bar list.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale: NOT declared in source; documented accordingly.
-    - Time zone of bar timestamps: NOT declared in source; consume as returned by LS.
-    - Time ordering of OutBlock1 list rows: consume as returned by LS.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3137.py``
-      (mktgb='F', shcode='ADM23', ncnt=1, qrycnt=20) plus neutral placeholder values.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -24,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3137RequestHeader(BlockRequestHeader):
-    """o3137 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3137ResponseHeader(BlockResponseHeader):
-    """o3137 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3137InBlock(BaseModel):
-    """o3137InBlock — input block for the overseas futures/options N-tick bar query."""
 
     mktgb: Literal["F", "O"] = Field(
         ...,
@@ -85,7 +66,6 @@ class O3137InBlock(BaseModel):
 
 
 class O3137Request(BaseModel):
-    """o3137 full request envelope (header + body + setup options)."""
 
     header: O3137RequestHeader = Field(
         O3137RequestHeader(
@@ -117,7 +97,6 @@ class O3137Request(BaseModel):
 
 
 class O3137OutBlock(BaseModel):
-    """o3137OutBlock — summary and continuation control block."""
 
     shcode: str = Field(
         default="",
@@ -152,11 +131,6 @@ class O3137OutBlock(BaseModel):
 
 
 class O3137OutBlock1(BaseModel):
-    """o3137OutBlock1 — one N-tick bar record.
-
-    Decimal scale is not declared in the source available to this codebase.
-    Time ordering: consume as returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -209,7 +183,6 @@ class O3137OutBlock1(BaseModel):
 
 
 class O3137Response(BaseModel):
-    """o3137 full response envelope."""
 
     header: Optional[O3137ResponseHeader] = Field(
         None,
@@ -249,7 +222,6 @@ class O3137Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

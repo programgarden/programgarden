@@ -1,14 +1,3 @@
-"""
-HammerShootingStar (망치/유성형) 플러그인
-
-긴 아래꼬리의 망치형(하락 후 반전)과 긴 위꼬리의 유성형(상승 후 반전).
-- hammer: 긴 아래꼬리 (매수 반전)
-- shooting_star: 긴 위꼬리 (매도 반전)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, open, high, low, close, ...}, ...]
-- fields: {pattern, shadow_ratio, body_position}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -69,7 +58,6 @@ HAMMER_SHOOTING_STAR_SCHEMA = PluginSchema(
 
 
 def detect_hammer(candle: Dict[str, float], shadow_ratio: float = 2.0, body_position: float = 0.3) -> Dict[str, Any]:
-    """망치형: 몸통이 상단에, 긴 아래꼬리"""
     o, h, l, c = candle["open"], candle["high"], candle["low"], candle["close"]
     total_range = h - l
     if total_range <= 0:
@@ -82,13 +70,11 @@ def detect_hammer(candle: Dict[str, float], shadow_ratio: float = 2.0, body_posi
     upper_shadow = h - body_top
 
     if body == 0:
-        body = total_range * 0.01  # 도지에 가까운 경우
+        body = total_range * 0.01
 
-    # 아래꼬리가 몸통의 shadow_ratio 배 이상
     if lower_shadow / body < shadow_ratio:
         return {"detected": False, "confidence": 0, "details": f"Lower shadow ratio {lower_shadow/body:.1f} < {shadow_ratio}"}
 
-    # 몸통이 전체 범위 상단 body_position% 이내
     body_pos = (body_top - l) / total_range
     if body_pos < (1 - body_position):
         return {"detected": False, "confidence": 0, "details": f"Body not in upper {body_position*100}%"}
@@ -104,7 +90,6 @@ def detect_hammer(candle: Dict[str, float], shadow_ratio: float = 2.0, body_posi
 
 
 def detect_shooting_star(candle: Dict[str, float], shadow_ratio: float = 2.0, body_position: float = 0.3) -> Dict[str, Any]:
-    """유성형: 몸통이 하단에, 긴 위꼬리"""
     o, h, l, c = candle["open"], candle["high"], candle["low"], candle["close"]
     total_range = h - l
     if total_range <= 0:
@@ -141,7 +126,6 @@ async def hammer_shooting_star_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Hammer/ShootingStar 조건 평가"""
     mapping = field_mapping or {}
     open_field = mapping.get("open_field", "open")
     high_field = mapping.get("high_field", "high")
@@ -232,7 +216,6 @@ async def hammer_shooting_star_condition(
 
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-        # 마지막 캔들 결과
         if rows_sorted:
             try:
                 last_candle = {

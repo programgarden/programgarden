@@ -1,22 +1,8 @@
-"""
-ConnorsRSI 플러그인
-
-3가지 컴포넌트의 가중 평균으로 극단적 단기 과매수/과매도 포착.
-1. RSI(period) - 전통 RSI (기본 3일)
-2. Streak RSI - 연속 상승/하락일수의 RSI (기본 2일)
-3. Percentile Rank - 최근 수익률의 백분위 순위 (기본 100일)
-ConnorsRSI = (RSI + StreakRSI + PctRank) / 3
-
-참고: Larry Connors & Cesar Alvarez (2008), "Short Term Trading Strategies That Work"
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {rsi_period, streak_period, pct_rank_period, threshold, direction, exit_threshold}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 CONNORS_RSI_SCHEMA = PluginSchema(
@@ -25,7 +11,7 @@ CONNORS_RSI_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Composite RSI combining classic RSI, Streak RSI (consecutive up/down days RSI), and Percentile Rank. Identifies extreme short-term overbought/oversold conditions. Based on Connors & Alvarez (2008).",
-    products=[ProductType.OVERSEAS_STOCK],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
     fields_schema={
         "rsi_period": {
             "type": "int",
@@ -74,6 +60,7 @@ CONNORS_RSI_SCHEMA = PluginSchema(
             "ge": 50.0,
             "le": 99.0,
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close"],
@@ -97,13 +84,13 @@ CONNORS_RSI_SCHEMA = PluginSchema(
             "fields.threshold": "진입 임계값",
             "fields.direction": "방향 (below: 과매도 매수, above: 과매수 매도)",
             "fields.exit_threshold": "청산 임계값",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def _calc_rsi(closes: List[float], period: int) -> Optional[float]:
-    """Wilder RSI 계산 (마지막 값)"""
     if len(closes) < period + 1:
         return None
 
@@ -131,7 +118,6 @@ def _calc_rsi(closes: List[float], period: int) -> Optional[float]:
 
 
 def _calc_streak(closes: List[float]) -> int:
-    """연속 상승/하락일수 계산 (양수=연속상승, 음수=연속하락)"""
     if len(closes) < 2:
         return 0
     streak = 0
@@ -149,8 +135,25 @@ def _calc_streak(closes: List[float]) -> int:
     return streak
 
 
+def _streak_ending_at(closes: List[float], end: int) -> int:
+    if end < 2:
+        return 0
+    streak = 0
+    for i in range(end - 1, 0, -1):
+        if closes[i] > closes[i - 1]:
+            if streak < 0:
+                break
+            streak += 1
+        elif closes[i] < closes[i - 1]:
+            if streak > 0:
+                break
+            streak -= 1
+        else:
+            break
+    return streak
+
+
 def _calc_percentile_rank(returns: List[float]) -> float:
-    """현재 수익률의 백분위 순위 (0~100)"""
     if len(returns) < 2:
         return 50.0
     current = returns[-1]
@@ -164,32 +167,20 @@ def calculate_connors_rsi(
     streak_period: int = 2,
     pct_rank_period: int = 100,
 ) -> Optional[Dict[str, Any]]:
-    """
-    ConnorsRSI 계산
-
-    Returns:
-        {"connors_rsi": float, "rsi_component": float, "streak_rsi_component": float, "pct_rank_component": float}
-        또는 None (데이터 부족)
-    """
     min_required = max(rsi_period, streak_period, pct_rank_period) + 2
     if len(closes) < min_required:
         return None
 
-    # Component 1: RSI(rsi_period)
     rsi_val = _calc_rsi(closes, rsi_period)
     if rsi_val is None:
         return None
 
-    # Component 2: Streak RSI
     streak = _calc_streak(closes)
-    # streak을 수치로 변환하여 RSI 계산
-    streak_series = [float(streak)] * (streak_period + 1)  # dummy for min required
-    # 실제로는 streak 값의 시계열을 RSI로 계산
+    streak_series = [float(streak)] * (streak_period + 1)
     streak_rsi = _calc_streak_rsi(closes, streak_period)
     if streak_rsi is None:
         return None
 
-    # Component 3: Percentile Rank
     if len(closes) < pct_rank_period + 1:
         return None
 
@@ -212,19 +203,14 @@ def calculate_connors_rsi(
 
 
 def _calc_streak_rsi(closes: List[float], streak_period: int) -> Optional[float]:
-    """
-    연속 상승/하락일수 시계열의 RSI 계산
-    """
     if len(closes) < streak_period + 3:
         return None
 
-    # 연속일수 시계열 생성
     streak_series = []
     for i in range(1, len(closes) + 1):
-        s = _calc_streak(closes[:i])
+        s = _streak_ending_at(closes, i)
         streak_series.append(float(s))
 
-    # streak_series의 RSI 계산
     if len(streak_series) < streak_period + 1:
         return None
 
@@ -257,18 +243,6 @@ async def connors_rsi_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    ConnorsRSI 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {rsi_period, streak_period, pct_rank_period, threshold, direction, exit_threshold}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        표준 플러그인 결과
-    """
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -282,6 +256,7 @@ async def connors_rsi_condition(
     pct_rank_period = fields.get("pct_rank_period", 100)
     threshold = fields.get("threshold", 10.0)
     direction = fields.get("direction", "below")
+    trigger = fields.get("trigger", "state")
     exit_threshold = fields.get("exit_threshold", 70.0)
 
     if not data or not isinstance(data, list):
@@ -369,7 +344,6 @@ async def connors_rsi_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # time_series: 최근 포인트들
         time_series = []
         ts_start = max(min_required, len(rows_sorted) - 10)
         for i in range(ts_start, len(rows_sorted)):
@@ -398,14 +372,17 @@ async def connors_rsi_condition(
             "current_price": closes[-1],
         })
 
-        # 조건 평가
         crsi = crsi_result["connors_rsi"]
+        prev_crsi_result = calculate_connors_rsi(closes[:-1], rsi_period, streak_period, pct_rank_period) if len(closes) >= 2 else None
+        prev_crsi = prev_crsi_result["connors_rsi"] if prev_crsi_result else None
         if direction == "below":
-            passed_condition = crsi < threshold
-        else:  # above
-            passed_condition = crsi > (100.0 - threshold)
+            state_now = crsi < threshold
+            state_prev = (prev_crsi < threshold) if prev_crsi is not None else None
+        else:
+            state_now = crsi > (100.0 - threshold)
+            state_prev = (prev_crsi > (100.0 - threshold)) if prev_crsi is not None else None
 
-        (passed if passed_condition else failed).append(sym_dict)
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed,

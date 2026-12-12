@@ -1,32 +1,3 @@
-"""
-CorrelationGuard (상관관계 가드) 플러그인
-
-포트폴리오 상관관계 모니터링. 상관도가 임계치를 초과하면
-regime 전환(히스테리시스) 및 포지션 축소를 추천합니다.
-
-입력 형식:
-- data: 플랫 배열 (2개 이상 종목 데이터 포함)
-- fields: {lookback, correlation_threshold, recovery_threshold, action, reduce_by_pct, method}
-
-상태(strategy_state)·이벤트 경로 — 2026-09-12 수정
---------------------------------------------------------------------------------
-히스테리시스의 '이전 regime' 은 ``correlation_guard_regime`` 키에서 되읽고(값 str →
-트래커 'string' 타입으로 그대로 왕복), 매 사이클 현재 regime 을 다시 저장한다. 트리거
-시 ``high_correlation`` 위험 이벤트를 남긴다. 키는 노드별로 나뉘지 않는다 — 같은
-워크플로우에 CorrelationGuard 노드를 둘 이상 두면 regime 을 공유한다.
-
-2026-09-12 이전에는 실제 트래커 ``programgarden.database.workflow_risk_tracker.
-WorkflowRiskTracker`` 에 없는 ``get_state``/``set_state``/``record_event`` 를 불렀고
-``except: pass`` 가 그 AttributeError 를 삼켰다 → prev_regime 은 언제나 "normal"
-(경계 구간 recovery_threshold < avg < correlation_threshold 의 '이전 상태 유지' 가
-사실상 '항상 normal'), 이벤트는 한 건도 남지 않았다(data 기반 분기는 예전부터 context
-를 넘겼으므로 라이브에서도 같은 경로였다 — 코드 대조 기준). 이제 실제 이름
-``load_state``/``save_state``/``record_risk_event(event_type, severity, symbol, exchange,
-details, node_id)`` 를 동기 호출하고, 실패는 삼키지 않고 logger.warning 으로 남긴다.
-``load_state``/``save_state``/``delete_state`` 셋이 전부 없는 트래커 변종이면 크래시
-대신 **무상태로 강등**한다(prev_regime="normal", 저장·이벤트 생략). dry_run 에서는
-트래커가 뜨지 않는다.
-"""
 
 import logging
 from typing import List, Dict, Any, Optional, Set
@@ -36,7 +7,6 @@ from programgarden_core.registry.plugin_registry import PluginCategory, ProductT
 logger = logging.getLogger(__name__)
 
 
-# risk_features 선언
 risk_features: Set[str] = {"state", "events"}
 
 CORRELATION_GUARD_SCHEMA = PluginSchema(
@@ -120,7 +90,6 @@ CORRELATION_GUARD_SCHEMA = PluginSchema(
 
 
 def _pearson_correlation(x: List[float], y: List[float]) -> float:
-    """피어슨 상관계수 계산"""
     n = len(x)
     if n < 2 or n != len(y):
         return 0.0
@@ -139,7 +108,6 @@ def _pearson_correlation(x: List[float], y: List[float]) -> float:
 
 
 def _spearman_correlation(x: List[float], y: List[float]) -> float:
-    """스피어만 순위 상관계수 계산"""
     n = len(x)
     if n < 2 or n != len(y):
         return 0.0
@@ -165,7 +133,6 @@ async def correlation_guard_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """상관관계 가드 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -186,7 +153,6 @@ async def correlation_guard_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -200,7 +166,6 @@ async def correlation_guard_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # 날짜별 종가 맵
     symbol_price_by_date: Dict[str, Dict[str, float]] = {}
     for sym, rows in symbol_data_map.items():
         price_map = {}
@@ -223,7 +188,6 @@ async def correlation_guard_condition(
             "analysis": {"error": "Need at least 2 symbols for correlation guard"},
         }
 
-    # 모든 페어의 상관계수 계산
     pair_correlations = []
     symbol_max_corr: Dict[str, float] = {}
     symbol_correlated_with: Dict[str, str] = {}
@@ -246,7 +210,6 @@ async def correlation_guard_condition(
             prices_a = [symbol_price_by_date[sym_a][d] for d in recent_dates]
             prices_b = [symbol_price_by_date[sym_b][d] for d in recent_dates]
 
-            # 수익률 변환
             returns_a = [
                 (prices_a[k] - prices_a[k - 1]) / prices_a[k - 1]
                 for k in range(1, len(prices_a)) if prices_a[k - 1] > 0
@@ -269,14 +232,12 @@ async def correlation_guard_condition(
                 "correlation": corr,
             })
 
-            # 각 종목별 최대 상관계수 업데이트
             for sym, other in [(sym_a, sym_b), (sym_b, sym_a)]:
                 abs_corr = abs(corr)
                 if sym not in symbol_max_corr or abs_corr > abs(symbol_max_corr[sym]):
                     symbol_max_corr[sym] = corr
                     symbol_correlated_with[sym] = other
 
-    # 평균 상관계수
     if pair_correlations:
         avg_correlation = round(
             sum(abs(p["correlation"]) for p in pair_correlations) / len(pair_correlations), 4
@@ -284,13 +245,6 @@ async def correlation_guard_condition(
     else:
         avg_correlation = 0.0
 
-    # regime 결정 (히스테리시스) — 이전 regime 은 strategy_state 에서 되읽는다.
-    # 메서드 이름·호출 규약은 **실제 트래커**(WorkflowRiskTracker)에 맞춘다: load_state /
-    # save_state / delete_state, record_risk_event(event_type, severity, symbol, exchange,
-    # details, node_id) — 전부 동기. 종전의 get_state/set_state/record_event 는 실제 클래스에
-    # 없는 이름이라 except 가 AttributeError 를 삼켜 prev_regime 이 언제나 "normal" 이었고
-    # 이벤트도 한 건도 남지 않았다. 필요한 메서드가 없는 트래커 변종이면 크래시 대신 그
-    # 경로만 끈다(무상태 강등). 모듈 docstring 참조.
     _tracker = getattr(context, "risk_tracker", None) if context else None
     has_state = _tracker is not None and all(
         hasattr(_tracker, name) for name in ("load_state", "save_state", "delete_state")
@@ -317,11 +271,10 @@ async def correlation_guard_condition(
     elif avg_correlation <= recovery_threshold:
         regime = "normal"
     else:
-        regime = prev_regime  # 히스테리시스: 이전 상태 유지
+        regime = prev_regime
 
     triggered = regime == "high_correlation"
 
-    # state 저장 — 값은 str → 트래커 'string' 타입으로 그대로 왕복한다
     if has_state:
         try:
             if not _tracker.save_state("correlation_guard_regime", regime):
@@ -332,7 +285,6 @@ async def correlation_guard_condition(
         except Exception as e:
             logger.warning(f"CorrelationGuard: 상태 저장 실패 (correlation_guard_regime): {e}")
 
-    # risk_event 기록
     if triggered and has_events:
         try:
             event_id = _tracker.record_risk_event(
@@ -349,11 +301,9 @@ async def correlation_guard_condition(
         except Exception as e:
             logger.warning(f"CorrelationGuard: 위험 이벤트 기록 실패 (high_correlation): {e}")
 
-    # 결과 집계
     passed, failed, symbol_results, values = [], [], [], []
     target_symbols = symbols or [{"symbol": s, "exchange": symbol_exchange_map.get(s, "UNKNOWN")} for s in all_symbols]
 
-    # exit_highest: 가장 높은 상관계수를 가진 종목 찾기
     highest_corr_symbol = None
     if triggered and action == "exit_highest" and symbol_max_corr:
         highest_corr_symbol = max(symbol_max_corr, key=lambda s: abs(symbol_max_corr[s]))

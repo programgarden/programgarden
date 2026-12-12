@@ -1,22 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3101 (Overseas Stock current price snapshot).
-
-g3101 returns a single-row snapshot of the latest market quote for one
-overseas-stock symbol — current price, change vs. previous, OHLC,
-cumulative volume / amount, 52-week range, PER / EPS, etc.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and ``sign`` enum codes are NOT
-      enumerated in the source available to this codebase. Where the
-      Korean spec uses generic phrasing, the description states "consume
-      as returned by LS" rather than inventing additional codes.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3101.py``
-      (delaygb='R', keysymbol='82TSLA', exchcd='82', symbol='TSLA') plus
-      neutral placeholder numerics.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -27,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3101RequestHeader(BlockRequestHeader):
-    """g3101 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3101ResponseHeader(BlockResponseHeader):
-    """g3101 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3101InBlock(BaseModel):
-    """g3101InBlock — input block for the current-price snapshot query."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -73,7 +51,6 @@ class G3101InBlock(BaseModel):
 
 
 class G3101Request(BaseModel):
-    """g3101 full request envelope (header + body + setup options)."""
 
     header: G3101RequestHeader = Field(
         G3101RequestHeader(
@@ -94,7 +71,7 @@ class G3101Request(BaseModel):
     )
     options: SetupOptions = Field(
         SetupOptions(
-            rate_limit_count=3,
+            rate_limit_count=2,
             rate_limit_seconds=1,
             on_rate_limit="wait",
             rate_limit_key="g3101"
@@ -105,12 +82,6 @@ class G3101Request(BaseModel):
 
 
 class G3101OutBlock(BaseModel):
-    """g3101OutBlock — current-price snapshot response.
-
-    Decimal scale and currency unit are not declared in the source
-    available to this codebase. The ``floatpoint`` field describes the
-    decimal-place convention LS uses for the price strings.
-    """
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -302,7 +273,6 @@ class G3101OutBlock(BaseModel):
 
 
 class G3101Response(BaseModel):
-    """g3101 full response envelope."""
 
     header: Optional[G3101ResponseHeader] = Field(
         None,
@@ -339,7 +309,6 @@ class G3101Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

@@ -19,9 +19,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1901(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t1901 ETF현재가(시세)조회 클래스입니다.
-    """
 
     def __init__(self, request_data: T1901Request):
         super().__init__(

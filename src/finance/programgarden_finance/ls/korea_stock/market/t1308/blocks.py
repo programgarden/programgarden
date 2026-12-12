@@ -1,40 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1308 (주식시간대별체결조회챠트 /
-Stock time-bucket trade chart query).
-
-t1308 returns time-bucket trade rows for a Korean stock symbol — trade
-time, current price, previous-day direction code (LS-mapped enum 1=상한 /
-2=상승 / 3=보합 / 4=하한 / 5=하락 per xingAPI reference), magnitude of
-change, percent change, per-row trade quantity, two trade-strength
-indicators (volume-based ``chdegvol`` and count-based ``chdegcnt``),
-volume, sell/buy trade volume and count, and open/high/low prices.
-Unlike t1302 or t1310, this TR has no continuation cursor — the full
-set is returned in one response.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas``
-and ``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` enum mapping IS declared (1=상한 / 2=상승 / 3=보합 /
-      4=하한 / 5=하락) per the LS xingAPI reference and is published
-      verbatim in the field description.
-    - ``exchgubun`` enum (K=KRX / N=NXT / U=통합) is declared by LS and
-      published verbatim.
-    - Sign convention of ``change`` (signed magnitude), the exact
-      structure of ``chetime`` (observed in example response as
-      ``'102700'`` / ``'090030'`` — 6 digits HHMMSS-like), the
-      cumulative-vs-per-bucket semantics of ``volume`` / ``mdvolume`` /
-      ``msvolume`` / ``mdchecnt`` / ``mschecnt`` relative to
-      ``cvolume``, the bucket scope of OHLC fields (per row bucket vs
-      daily aggregate), row time ordering of ``OutBlock1``, the
-      currency unit and decimal scale of price fields, and the
-      structure of ``ex_shcode`` are NOT declared in the LS source
-      available to this codebase; consume as returned by LS.
-    - ``diff`` (LS scale 6.2), ``chdegvol`` (LS scale 8.2), and
-      ``chdegcnt`` (LS scale 8.2) are serialized as JSON strings by LS
-      in example responses (e.g., ``"0.69"``, ``"163.65"``,
-      ``"92.97"``); Pydantic coerces to float.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -45,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1308RequestHeader(BlockRequestHeader):
-    """t1308 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1308ResponseHeader(BlockResponseHeader):
-    """t1308 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1308InBlock(BaseModel):
-    """t1308InBlock — input block for the time-bucket trade chart query."""
 
     shcode: str = Field(
         ...,
@@ -110,7 +70,6 @@ class T1308InBlock(BaseModel):
 
 
 class T1308Request(BaseModel):
-    """t1308 request envelope."""
 
     header: T1308RequestHeader = T1308RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -130,12 +89,6 @@ class T1308Request(BaseModel):
 
 
 class T1308OutBlock(BaseModel):
-    """t1308OutBlock — single response metadata block.
-
-    Carries the exchange-prefixed short code returned by LS. This block
-    is NOT a continuation cursor — t1308 has no LS-declared pagination
-    mechanism. Single-shot TR.
-    """
 
     ex_shcode: str = Field(
         default="",
@@ -150,11 +103,6 @@ class T1308OutBlock(BaseModel):
 
 
 class T1308OutBlock1(BaseModel):
-    """t1308OutBlock1 — one time-bucket trade row.
-
-    Time ordering of rows is NOT declared in the source available to
-    this codebase; consume as returned by LS.
-    """
 
     chetime: str = Field(
         default="",
@@ -326,7 +274,6 @@ class T1308OutBlock1(BaseModel):
 
 
 class T1308Response(BaseModel):
-    """t1308 response envelope."""
 
     header: Optional[T1308ResponseHeader]
     out_block: Optional[T1308OutBlock] = Field(

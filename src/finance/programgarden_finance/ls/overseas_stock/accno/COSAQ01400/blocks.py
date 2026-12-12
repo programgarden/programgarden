@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSAQ01400 (Overseas Stock Reservation-Order History).
-
-COSAQ01400 returns the processing-result history for reservation
-(예약주문) orders placed against an overseas stock account, including
-each reservation's order date, reserved order number, instrument,
-quantity, price-type, status, and any error details (OutBlock2).
-
-Use ``SrtDt`` / ``EndDt`` (YYYYMMDD) to bound the query window. Filter
-by ``BnsTpCode`` (buy/sell), ``RsvOrdCndiCode`` (reservation condition),
-and ``RsvOrdStatCode`` (reservation status) as required.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Field length, currency unit, decimal scale, and complete enum
-      mappings are NOT declared in the source available to this codebase.
-      Where the Korean spec is silent the description states "consume
-      as returned by LS" and does not invent additional values.
-    - ``examples`` come from
-      ``src/finance/example/overseas_stock/run_cosoq01400.py`` where
-      present, plus safe placeholder values
-      (``"12345678901"`` for account numbers — never real accounts).
-"""
 
 from typing import List, Literal, Optional
 
@@ -33,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class COSAQ01400RequestHeader(BlockRequestHeader):
-    """COSAQ01400 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSAQ01400ResponseHeader(BlockResponseHeader):
-    """COSAQ01400 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSAQ01400InBlock1(BaseModel):
-    """COSAQ01400InBlock1 — input block for overseas stock reservation-order history."""
 
     RecCnt: int = Field(
         default=1,
@@ -114,7 +86,6 @@ class COSAQ01400InBlock1(BaseModel):
 
 
 class COSAQ01400Request(BaseModel):
-    """COSAQ01400 full request envelope (header + body + setup options)."""
     header: COSAQ01400RequestHeader = Field(
         COSAQ01400RequestHeader(
             content_type="application/json; charset=utf-8",
@@ -145,11 +116,6 @@ class COSAQ01400Request(BaseModel):
 
 
 class COSAQ01400OutBlock1(BaseModel):
-    """COSAQ01400OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back in OutBlock1. Use this only for
-    verification — the actual reservation rows live in OutBlock2.
-    """
     RecCnt: int = Field(
         default=1,
         title="레코드갯수 (Record count)",
@@ -216,13 +182,6 @@ class COSAQ01400OutBlock1(BaseModel):
 
 
 class COSAQ01400OutBlock2(BaseModel):
-    """COSAQ01400OutBlock2 — per-reservation detail row.
-
-    One record per reservation order matching the query window and
-    filters. Field length, decimal scale, and currency unit are not
-    declared in the source available to this codebase — consume as
-    returned by LS.
-    """
     AcntNo: str = Field(
         default="",
         title="계좌번호 (Account number)",
@@ -361,7 +320,6 @@ class COSAQ01400OutBlock2(BaseModel):
 
 
 class COSAQ01400Response(BaseModel):
-    """COSAQ01400 full response envelope."""
     header: Optional[COSAQ01400ResponseHeader] = Field(
         None,
         title="응답 헤더 (Response header)",
@@ -401,7 +359,6 @@ class COSAQ01400Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

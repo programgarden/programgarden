@@ -1,25 +1,3 @@
-"""
-ProgramGarden Core - Expression Reference
-
-A machine-readable, code-verified reference for the ``{{ }}`` expression
-language evaluated by :mod:`programgarden_core.expression.evaluator`.
-
-Purpose
--------
-The auto-trading chatbot authors workflow JSON whose fields carry ``{{ }}``
-bindings. It reads the exported ``expression_reference()`` dict to learn which
-roots, helpers and namespace functions actually exist, what each one returns,
-and which shapes silently fail. Every *name* in the returned dict is
-**introspected from the running evaluator** (``SafeEvaluator.ALLOWED_BUILTINS``,
-the namespace instances, and ``NodeOutputProxy``) so the reference can never
-drift out of sync with the code; only the human-readable *semantics* text is
-hand-written. ``tests/test_expression_reference.py`` fails the build if a name
-appears in the evaluator but not here, or vice versa, and if any listed example
-does not evaluate.
-
-The reference describes behaviour verified against evaluator.py at core 2.2.0
-(git fedbb29). Line references in the semantics text point at that file.
-"""
 
 from __future__ import annotations
 
@@ -36,29 +14,19 @@ from programgarden_core.expression.evaluator import (
     StatsNamespace,
 )
 
-# ═══════════════════════════════════════════════════════════════════════════
-# Classification of ALLOWED_BUILTINS keys
-# ═══════════════════════════════════════════════════════════════════════════
 
-# Keys in ALLOWED_BUILTINS that are namespace instances (introspected below).
 _NAMESPACE_NAMES = ("date", "finance", "stats", "format", "lst")
 
-# Keys in ALLOWED_BUILTINS that are literal constants, not callables.
 _LITERAL_NAMES = ("True", "False", "None", "null", "true", "false")
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# Hand-written semantics (keyed by the introspected name)
-# ═══════════════════════════════════════════════════════════════════════════
-
-# NodeOutputProxy chain helpers. `nodes.<id>.<listPort>` (a list-valued port)
-# is re-wrapped as a NodeOutputProxy, so these chain. See evaluator.py:419-516.
 _PROXY_HELPERS: Dict[str, Dict[str, str]] = {
     "all": {
         "semantics": (
-            "Return the whole array (evaluator.py:421-423). Also the safe way to "
-            "hand a proxy to len()/sorted()/max()/`in`: a bare NodeOutputProxy has "
-            "no __len__/__iter__ and hangs those, call .all() first."
+            "Return the whole array as a plain list (evaluator.py:421-423). A proxy "
+            "also works with len()/list()/sorted()/`for` directly (its rows); `x in "
+            "proxy` refuses an x that can never equal a row (a text against record "
+            "rows) with an error — compare one field: `.map('symbol').all()`."
         ),
         "example": "{{ nodes.account.positions.all() }}",
     },
@@ -75,8 +43,8 @@ _PROXY_HELPERS: Dict[str, Dict[str, str]] = {
     },
     "count": {
         "semantics": (
-            "len(array) as an int (evaluator.py:435-437). Use `.count() == 0` to "
-            "test emptiness — a proxy is always truthy and has no len()."
+            "len(array) as an int (evaluator.py:435-437); len(proxy) is the same. "
+            "Use `.count() == 0` to test emptiness — a proxy is always truthy."
         ),
         "example": "{{ nodes.account.positions.count() }}",
     },
@@ -125,8 +93,6 @@ _PROXY_HELPERS: Dict[str, Dict[str, str]] = {
     },
 }
 
-# date.* namespace. Live uses the local clock; replay pins the clock to the
-# fixture as_of (see error_behaviour). evaluator.py:137-213.
 _DATE_SEMANTICS: Dict[str, Dict[str, str]] = {
     "today": {
         "semantics": (
@@ -139,8 +105,7 @@ _DATE_SEMANTICS: Dict[str, Dict[str, str]] = {
     },
     "now": {
         "semantics": (
-            "Live: naive local 'YYYY-MM-DDTHH:MM:SS' (19 chars). Replay: the "
-            "fixture as_of, tz-aware, e.g. '2026-01-01T00:15:00+09:00' "
+            "Live: naive local 'YYYY-MM-DDTHH:MM:SS' (19 chars) "
             "(evaluator.py:181-183)."
         ),
         "example": "{{ date.now() }}",
@@ -180,7 +145,6 @@ _DATE_SEMANTICS: Dict[str, Dict[str, str]] = {
     },
 }
 
-# finance.* namespace. evaluator.py:216-254.
 _FINANCE_SEMANTICS: Dict[str, Dict[str, str]] = {
     "pct_change": {
         "semantics": (
@@ -219,9 +183,6 @@ _FINANCE_SEMANTICS: Dict[str, Dict[str, str]] = {
     },
 }
 
-# stats.* namespace. Operates on a PLAIN list only — it does NOT unwrap a
-# NodeOutputProxy (only lst.* do), so pass `.all()` or `.map('f').all()`.
-# evaluator.py:257-293.
 _STATS_SEMANTICS: Dict[str, Dict[str, str]] = {
     "mean": {
         "semantics": "statistics.mean; empty list -> 0.0 (evaluator.py:267-271).",
@@ -249,7 +210,6 @@ _STATS_SEMANTICS: Dict[str, Dict[str, str]] = {
     },
 }
 
-# format.* namespace. evaluator.py:296-316.
 _FORMAT_SEMANTICS: Dict[str, Dict[str, str]] = {
     "pct": {
         "semantics": (
@@ -268,8 +228,6 @@ _FORMAT_SEMANTICS: Dict[str, Dict[str, str]] = {
     },
 }
 
-# lst.* namespace. Named `lst` because `list` is the builtin type-cast;
-# `list.first(...)` fails. lst.* DO unwrap a NodeOutputProxy. evaluator.py:319-353.
 _LIST_SEMANTICS: Dict[str, Dict[str, str]] = {
     "first": {
         "semantics": (
@@ -309,24 +267,23 @@ _NAMESPACE_SEMANTICS = {
     "lst": _LIST_SEMANTICS,
 }
 
-# Builtin functions / math names exposed as bare names. evaluator.py:773-811.
 _BUILTIN_SEMANTICS: Dict[str, Dict[str, str]] = {
     "bool": {"semantics": "Python bool() cast.", "example": "{{ bool(1) }}"},
     "int": {"semantics": "Python int() cast.", "example": "{{ int('5') }}"},
     "float": {"semantics": "Python float() cast.", "example": "{{ float('1.5') }}"},
     "str": {"semantics": "Python str() cast. str(proxy) gives 'NodeOutputProxy([...])'.", "example": "{{ str(42) }}"},
-    "list": {"semantics": "Python list() cast. list(proxy) HANGS (proxy iteration) — use .all().", "example": "{{ list((1, 2)) }}"},
+    "list": {"semantics": "Python list() cast. list(proxy) gives its rows (same as .all()).", "example": "{{ list((1, 2)) }}"},
     "dict": {"semantics": "Python dict() cast.", "example": "{{ dict(a=1) }}"},
-    "tuple": {"semantics": "Python tuple() cast. tuple(proxy) HANGS — use .all().", "example": "{{ tuple([1, 2]) }}"},
+    "tuple": {"semantics": "Python tuple() cast. tuple(proxy) gives its rows as a tuple.", "example": "{{ tuple([1, 2]) }}"},
     "abs": {"semantics": "Absolute value.", "example": "{{ abs(-3) }}"},
-    "min": {"semantics": "Minimum. min(proxy) fails/hangs — pass .all().", "example": "{{ min(3, 1, 2) }}"},
-    "max": {"semantics": "Maximum. max(proxy) fails/hangs — pass .all().", "example": "{{ max(3, 1, 2) }}"},
-    "sum": {"semantics": "Sum of an iterable (the builtin). sum(proxy) fails — pass .all().", "example": "{{ sum([1, 2, 3]) }}"},
+    "min": {"semantics": "Minimum. min(proxy) compares its rows; records are not comparable — pass .map('field').all().", "example": "{{ min(3, 1, 2) }}"},
+    "max": {"semantics": "Maximum. max(proxy) compares its rows; records are not comparable — pass .map('field').all().", "example": "{{ max(3, 1, 2) }}"},
+    "sum": {"semantics": "Sum of an iterable (the builtin). sum(proxy) adds its rows; records cannot be added — use .sum('field').", "example": "{{ sum([1, 2, 3]) }}"},
     "pow": {"semantics": "Power; the exponent must be <= 1000 (DoS guard).", "example": "{{ pow(2, 5) }}"},
     "round": {"semantics": "Python round().", "example": "{{ round(3.14159, 2) }}"},
-    "len": {"semantics": "Length. len(proxy) raises TypeError('no len()') — use .count().", "example": "{{ len([1, 2, 3]) }}"},
+    "len": {"semantics": "Length. len(proxy) == proxy.count().", "example": "{{ len([1, 2, 3]) }}"},
     "range": {"semantics": "range(); capped at 100,000 elements (DoS guard, evaluator.py:845-853).", "example": "{{ list(range(3)) }}"},
-    "sorted": {"semantics": "sorted(); sorted(proxy) hangs — pass .all().", "example": "{{ sorted([3, 1, 2]) }}"},
+    "sorted": {"semantics": "sorted(); sorted(proxy) sorts its rows; records are not comparable — pass .map('field').all().", "example": "{{ sorted([3, 1, 2]) }}"},
     "zip": {"semantics": "zip(); wrap in list(...) to materialize.", "example": "{{ list(zip([1, 2], [3, 4])) }}"},
     "all": {"semantics": "True if every element is truthy.", "example": "{{ all([True, True]) }}"},
     "any": {"semantics": "True if any element is truthy.", "example": "{{ any([False, True]) }}"},
@@ -340,7 +297,6 @@ _BUILTIN_SEMANTICS: Dict[str, Dict[str, str]] = {
     "e": {"semantics": "math.e constant (a bare name, not a call).", "example": "{{ e }}"},
 }
 
-# Literal constants. evaluator.py:826-836.
 _LITERAL_SEMANTICS: Dict[str, Dict[str, str]] = {
     "True": {"semantics": "Python True.", "example": "{{ True }}"},
     "False": {"semantics": "Python False.", "example": "{{ False }}"},
@@ -351,13 +307,7 @@ _LITERAL_SEMANTICS: Dict[str, Dict[str, str]] = {
 }
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# Introspection helpers (names come from the running evaluator, never a list)
-# ═══════════════════════════════════════════════════════════════════════════
-
-
 def _public_methods(obj: Any) -> List[str]:
-    """Public (non-underscore) callable attribute names of ``obj``."""
     return sorted(
         name
         for name in dir(obj)
@@ -366,7 +316,6 @@ def _public_methods(obj: Any) -> List[str]:
 
 
 def _signature_without_self(func: Any) -> str:
-    """``str(inspect.signature(func))`` with a leading ``self`` parameter dropped."""
     try:
         sig = inspect.signature(func)
     except (TypeError, ValueError):
@@ -376,7 +325,6 @@ def _signature_without_self(func: Any) -> str:
 
 
 def _namespace_functions(ns_name: str, instance: Any) -> Dict[str, Dict[str, str]]:
-    """Introspect one namespace instance's public methods, attach semantics."""
     semantics = _NAMESPACE_SEMANTICS[ns_name]
     out: Dict[str, Dict[str, str]] = {}
     for method_name in _public_methods(instance):
@@ -389,7 +337,6 @@ def _namespace_functions(ns_name: str, instance: Any) -> Dict[str, Dict[str, str
 
 
 def _proxy_helpers() -> Dict[str, Dict[str, str]]:
-    """Introspect NodeOutputProxy chain helpers, attach semantics."""
     out: Dict[str, Dict[str, str]] = {}
     for method_name in _public_methods(NodeOutputProxy):
         entry = dict(_PROXY_HELPERS.get(method_name, {}))
@@ -401,7 +348,6 @@ def _proxy_helpers() -> Dict[str, Dict[str, str]]:
 
 
 def _builtins_and_literals() -> Dict[str, Dict[str, Dict[str, str]]]:
-    """Split ALLOWED_BUILTINS keys into builtin functions vs literal constants."""
     builtins_out: Dict[str, Dict[str, str]] = {}
     literals_out: Dict[str, Dict[str, str]] = {}
     for name in sorted(SafeEvaluator.ALLOWED_BUILTINS):
@@ -414,19 +360,7 @@ def _builtins_and_literals() -> Dict[str, Dict[str, Dict[str, str]]]:
     return {"builtins": builtins_out, "literals": literals_out}
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# The reference
-# ═══════════════════════════════════════════════════════════════════════════
-
-
 def expression_reference() -> Dict[str, Any]:
-    """Return the full, code-verified ``{{ }}`` expression reference.
-
-    The returned dict is JSON-serializable. Function/helper/builtin NAME lists
-    are introspected from the evaluator, so this cannot drift; the semantics
-    text and examples are hand-written and covered by
-    ``tests/test_expression_reference.py``.
-    """
     namespaces = {
         ns_name: _namespace_functions(ns_name, SafeEvaluator.ALLOWED_BUILTINS[ns_name])
         for ns_name in _NAMESPACE_NAMES
@@ -454,7 +388,8 @@ def expression_reference() -> Dict[str, Any]:
                 "a whitelist (SafeEvaluator). There is no Jinja engine."
             ),
             "allowed_ast": (
-                "Constant, Name, BinOp, UnaryOp, Compare (chained), BoolOp (and/or), "
+                "Constant, Name, BinOp, UnaryOp, Compare (chained), BoolOp (and/or — "
+                "evaluated as all()/any(), so always True/False, never an operand), "
                 "IfExp (a if c else b), Attribute, Subscript (index only), Call "
                 "(positional + keyword), and List/Dict/Tuple literals "
                 "(evaluator.py:881-996)."
@@ -567,8 +502,8 @@ def expression_reference() -> Dict[str, Any]:
             "helpers": _proxy_helpers(),
             "subscript": {
                 "semantics": (
-                    "proxy[int] -> element or None if out of range (NEVER IndexError, "
-                    "which is why Python's iteration protocol hangs — see pitfalls). "
+                    "proxy[int] -> element or None if out of range (NEVER IndexError). "
+                    "Iteration, len() and `in` read the array itself, so they always end. "
                     "proxy['key'] on dict data -> dict.get. A plain dict/list subscript "
                     "uses raw obj[key] and can raise (evaluator.py:535-542, 957-961)."
                 ),
@@ -634,16 +569,10 @@ def expression_reference() -> Dict[str, Any]:
             "live": (
                 "An expression that fails does NOT abort the node. Per-leaf "
                 "(evaluate_all_bindings, 25 node executors) keeps the literal "
-                "'{{ ... }}' string and logs a warning. In normal/dry_run "
+                "'{{ ... }}' string and logs a warning. In a run "
                 "_resolve_config_expressions a SINGLE failure keeps the WHOLE node "
                 "config literal (executor.py). Downstream nodes then receive the "
                 "literal template text — a silent mis-binding, not a raised error."
-            ),
-            "replay": (
-                "Validation replay (ReplayContext) uses the SAME evaluator but pins "
-                "`date.*` to the fixture as_of (tz-aware) and raises "
-                "ContractViolation('Unresolved mapping: <expr>') on ANY unresolved "
-                "binding — replay never keeps a literal (validation_replay.py)."
             ),
             "static_resolver": (
                 "Before run, the resolver regex-checks only the dotted "
@@ -714,34 +643,36 @@ def expression_reference() -> Dict[str, Any]:
                 "right": "{{ nodes['if'].result }}",
             },
             {
-                "id": "proxy_no_len",
+                "id": "proxy_membership_on_records",
                 "text": (
-                    "A NodeOutputProxy has no len(): `len(nodes.x.positions)` raises "
-                    "TypeError. Use .count(), or len(...all())."
-                ),
-                "wrong": "{{ len(nodes.account.positions) }}",
-                "right": "{{ nodes.account.positions.count() }}",
-            },
-            {
-                "id": "proxy_no_iteration",
-                "text": (
-                    "A NodeOutputProxy has no __iter__/__contains__ and __getitem__ "
-                    "returns None instead of raising IndexError, so `x in proxy`, "
-                    "sorted(proxy), list(proxy), tuple(proxy), max(proxy) HANG "
-                    "FOREVER. Convert with .all() first."
+                    "`'AAPL' in nodes.account.positions` raises an error (record "
+                    "rows never equal a text): write `'AAPL' in "
+                    "nodes.account.positions.map('symbol').all()`. `x in <listPort>` "
+                    "compares x with whole ROWS ({symbol, exchange, ...}), so a text could "
+                    "only be absent — for a not-held check, a re-buy while held."
                 ),
                 "wrong": "{{ 'AAPL' in nodes.account.positions }}",
-                "right": "{{ 'AAPL' in nodes.account.positions.all() }}",
+                "right": "{{ 'AAPL' in nodes.account.positions.map('symbol').all() }}",
             },
             {
                 "id": "proxy_always_truthy",
                 "text": (
-                    "A NodeOutputProxy has no __bool__, so it is ALWAYS truthy even "
+                    "A NodeOutputProxy is ALWAYS truthy (its __bool__ answers True), even "
                     "when empty: `{{ 'yes' if nodes.c.passed_symbols else 'no' }}` is "
                     "'yes' on an empty result. Test emptiness with `.count() == 0`."
                 ),
                 "wrong": "{{ 'yes' if nodes.account.positions else 'no' }}",
                 "right": "{{ 'no' if nodes.account.positions.count() == 0 else 'yes' }}",
+            },
+            {
+                "id": "and_or_return_boolean",
+                "text": (
+                    "and/or give True/False, not an operand; to pick a value write "
+                    "`b if a.count() > 0 else []` (the condition must be a comparison: "
+                    "an empty list is still true)"
+                ),
+                "wrong": "{{ nodes.scan.symbols and nodes.account.positions or [] }}",
+                "right": "{{ nodes.account.positions.all() if nodes.scan.symbols.count() > 0 else [] }}",
             },
             {
                 "id": "date_format_literal",
@@ -800,9 +731,9 @@ def expression_reference() -> Dict[str, Any]:
             {
                 "id": "stats_needs_plain_list",
                 "text": (
-                    "stats.* do NOT unwrap a NodeOutputProxy (only lst.* do). "
-                    "stats.mean(nodes.x.values) hangs/raises — pass .all() or "
-                    ".map('field').all()."
+                    "stats.* do NOT unwrap a NodeOutputProxy (only lst.* do). On an "
+                    "EMPTY port stats.mean(nodes.x.values) raises instead of giving 0.0 "
+                    "(a proxy is always truthy) — pass .all() or .map('field').all()."
                 ),
                 "wrong": "{{ stats.mean(nodes.account.positions.map('pnl')) }}",
                 "right": "{{ stats.mean(nodes.account.positions.map('pnl').all()) }}",

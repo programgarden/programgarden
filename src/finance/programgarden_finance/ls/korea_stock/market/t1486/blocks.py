@@ -1,29 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1486 (시간별예상체결가 / Stock time-bucket expected-conclusion price).
-
-t1486 returns the per-time-bucket expected conclusion (auction-anticipated)
-price stream for a Korean stock symbol. Each row carries the expected
-conclusion price, the previous-day direction code (LS-mapped enum),
-percent change, expected conclusion volume, top-of-book ask/bid prices and
-remaining quantities, and the originating exchange name. Pagination uses
-the ``cts_time`` cursor echoed back in ``T1486OutBlock``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` enum mapping IS declared by LS for t1486
-      (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락) and is documented inline.
-    - Time ordering of ``OutBlock1`` rows, sign convention of ``change``
-      magnitude, the precise structure of the ``cts_time`` cursor, the
-      exact session window the expected-conclusion stream covers (pre-open
-      / closing auction / both), and currency unit of price fields are
-      NOT declared in the source available to this codebase; consume as
-      returned by LS.
-    - ``diff`` (LS scale 6.2) is serialized as a JSON string by LS in
-      example responses (e.g., ``"0.00"``, ``"0.55"``); Pydantic coerces
-      to float.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -34,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1486RequestHeader(BlockRequestHeader):
-    """t1486 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1486ResponseHeader(BlockResponseHeader):
-    """t1486 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1486InBlock(BaseModel):
-    """t1486InBlock — input block for the time-bucket expected-conclusion price query."""
 
     shcode: str = Field(
         ...,
@@ -86,7 +57,6 @@ class T1486InBlock(BaseModel):
 
 
 class T1486Request(BaseModel):
-    """t1486 request envelope."""
 
     header: T1486RequestHeader = T1486RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -106,7 +76,6 @@ class T1486Request(BaseModel):
 
 
 class T1486OutBlock(BaseModel):
-    """t1486OutBlock — continuation block carrying the ``cts_time`` cursor and exchange-keyed code."""
 
     cts_time: str = Field(
         default="",
@@ -131,11 +100,6 @@ class T1486OutBlock(BaseModel):
 
 
 class T1486OutBlock1(BaseModel):
-    """t1486OutBlock1 — one expected-conclusion bucket row.
-
-    Time ordering of rows is NOT declared in the source available to this
-    codebase; consume as returned by LS.
-    """
 
     chetime: str = Field(
         default="",
@@ -252,7 +216,6 @@ class T1486OutBlock1(BaseModel):
 
 
 class T1486Response(BaseModel):
-    """t1486 response envelope."""
 
     header: Optional[T1486ResponseHeader]
     cont_block: Optional[T1486OutBlock] = Field(

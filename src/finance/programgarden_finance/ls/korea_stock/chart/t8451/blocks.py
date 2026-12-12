@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t8451 (Domestic Stock day/week/month/year chart).
-
-t8451 returns OHLCV chart data for a domestic stock symbol at one of four
-period types (daily / weekly / monthly / yearly). The response carries:
-
-    - ``OutBlock`` (``block``) — chart metadata: previous-day OHLCV,
-      today's OHLCV, daily limits, session timing constants, NXT and KRX
-      premarket / aftermarket session timing, and the continuation key (``cts_date``).
-    - ``OutBlock1`` (``block1``) — list of period rows (date, OHLC, volume,
-      value, adjustment-related fields, sign).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase; consume
-      as returned by LS. Domestic stock prices in LS feeds are typically
-      integer KRW per share, but this is not asserted as a contract.
-    - ``cts_date`` is the LS continuation cursor; pass back verbatim on
-      follow-up requests.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t8451.py``.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -33,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T8451RequestHeader(BlockRequestHeader):
-    """t8451 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T8451ResponseHeader(BlockResponseHeader):
-    """t8451 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T8451InBlock(BaseModel):
-    """t8451InBlock — input block for the day/week/month/year chart query."""
 
     shcode: str = Field(
         ...,
@@ -117,7 +89,6 @@ class T8451InBlock(BaseModel):
 
 
 class T8451Request(BaseModel):
-    """t8451 request envelope."""
 
     header: T8451RequestHeader = T8451RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -129,15 +100,15 @@ class T8451Request(BaseModel):
     )
     body: Dict[Literal["t8451InBlock"], T8451InBlock]
     options: SetupOptions = SetupOptions(
-        rate_limit_count=3,
+        rate_limit_count=1,
         rate_limit_seconds=1,
         on_rate_limit="wait",
-        rate_limit_key="t8451"
+        rate_limit_key="t8451",
+        rate_limit_from_reply=True,
     )
 
 
 class T8451OutBlock(BaseModel):
-    """t8451OutBlock — chart metadata block (previous-day / today snapshot, session timing, continuation key)."""
 
     shcode: str = Field(
         ...,
@@ -331,11 +302,6 @@ class T8451OutBlock(BaseModel):
 
 
 class T8451OutBlock1(BaseModel):
-    """t8451OutBlock1 — per-period OHLCV row (occurs).
-
-    Decimal scale and time ordering of rows are NOT declared in the source
-    available to this codebase; consume as returned by LS.
-    """
 
     date: str = Field(
         ...,
@@ -426,7 +392,6 @@ class T8451OutBlock1(BaseModel):
 
 
 class T8451Response(BaseModel):
-    """t8451 response envelope."""
 
     header: Optional[T8451ResponseHeader]
     block: Optional[T8451OutBlock] = Field(

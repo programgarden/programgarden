@@ -20,20 +20,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.order.CIDBT00
 
 
 class TrCIDBT00900(TROrderAbstract):
-    """
-    LS증권 OpenAPI의 CIDBT00900 해외선물 정정주문을 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: CIDBT00900Request,
     ):
-        """
-        TrCIDBT00900 생성자
-
-        Args:
-            request_data (CIDBT00900Request): 해외선물 정정주문을 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,
@@ -49,12 +40,6 @@ class TrCIDBT00900(TROrderAbstract):
         )
 
     async def req_async(self) -> CIDBT00900Response:
-        """
-        비동기적으로 해외선물 정정주문을 요청합니다.
-
-        Returns:
-            CIDBT00900Response: 요청 결과를 포함하는 응답 객체
-        """
 
         return await self._generic.req_async()
 

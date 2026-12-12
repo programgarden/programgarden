@@ -1,33 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPBQ00200 (Cash Account Margin-Rate Order Ability).
-
-CSPBQ00200 returns the per-symbol orderable amount and quantity for a cash
-equity account, broken down by margin-rate buckets. Two response blocks
-are returned:
-    - ``CSPBQ00200OutBlock1`` (block1): echo-back of the input parameters
-      together with the resolved account number.
-    - ``CSPBQ00200OutBlock2`` (block2): account-level cash / substitute
-      collateral, per-bucket orderable amounts (20% / 25% / 30% / 35% /
-      40% / 50% / 60% / 100%-cash buckets and the 미수 (credit) bucket),
-      exchange / KOSDAQ orderable amounts, and the resolved orderable
-      quantity / amount for the requested order scenario.
-
-⚠ Field semantic change (2026-04-11 LS Securities):
-    ``MgnRat100pctOrdAbleAmt`` now exposes the **미수주문가능금액**
-    (orderable amount eligible for 미수 / credit ordering). Until
-    2026-04-10 this same field held the legacy 증거금률 100% 주문가능
-    금액 (100% margin-rate orderable amount). From 2026-04-11 onward, the
-    legacy 증거금률 100% semantic is exposed as ``RcvblUablOrdAbleAmt`` on
-    ``CSPAQ12200`` / ``CSPAQ22200`` only — CSPBQ00200 does not surface that
-    legacy value. Callers needing the 증거금률 100% semantic must call
-    CSPAQ12200 or CSPAQ22200 instead.
-
-Symbol numbering convention: LS CSPB-family TRs use the LS-prefixed format
-(``"A" + 6-digit stock code``), e.g., ``"A005930"`` for Samsung Electronics.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import Literal, Optional
 
@@ -38,22 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPBQ00200RequestHeader(BlockRequestHeader):
-    """CSPBQ00200 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPBQ00200ResponseHeader(BlockResponseHeader):
-    """CSPBQ00200 response header. Standard LS response header schema."""
     pass
 
 
 class CSPBQ00200InBlock1(BaseModel):
-    """CSPBQ00200InBlock1 — input block for cash account margin-rate orderable.
-
-    Targets a single symbol at a candidate order price on a specific side;
-    the response reports orderable amount / quantity per margin-rate bucket
-    for that scenario.
-    """
 
     BnsTpCode: Literal["1", "2"] = Field(
         ...,
@@ -86,7 +48,6 @@ class CSPBQ00200InBlock1(BaseModel):
 
 
 class CSPBQ00200Request(BaseModel):
-    """CSPBQ00200 full request envelope (header + body + setup options)."""
 
     header: CSPBQ00200RequestHeader = CSPBQ00200RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -103,11 +64,9 @@ class CSPBQ00200Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="CSPBQ00200",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class CSPBQ00200OutBlock1(BaseModel):
-    """CSPBQ00200OutBlock1 — input echo-back block."""
 
     RecCnt: int = Field(
         default=0,
@@ -166,15 +125,6 @@ class CSPBQ00200OutBlock1(BaseModel):
 
 
 class CSPBQ00200OutBlock2(BaseModel):
-    """CSPBQ00200OutBlock2 — margin-rate orderable amount and quantity block.
-
-    Returns account-level cash / substitute collateral, per-bucket orderable
-    amounts at every standard margin rate, exchange / KOSDAQ orderable
-    amounts, and the resolved orderable quantity / amount for the scenario.
-
-    See module docstring for the 2026-04-11 semantic change on
-    ``MgnRat100pctOrdAbleAmt``.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -370,7 +320,6 @@ class CSPBQ00200OutBlock2(BaseModel):
 
 
 class CSPBQ00200Response(BaseModel):
-    """CSPBQ00200 full API response envelope."""
 
     header: Optional[CSPBQ00200ResponseHeader] = None
     block1: Optional[CSPBQ00200OutBlock1] = Field(

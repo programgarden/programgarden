@@ -13,23 +13,15 @@ from .blocks import (
 )
 from ....tr_base import TRRequestAbstract
 from ....config import URLS
-from .... import replay_transport as _replay
 import logging
 
 logger = logging.getLogger("programgarden.ls.oauth.generate_token.token")
-
 
 
 _ERROR_BODY_CAP = 300
 
 
 def _failure_from_http(status: int, reason, body_text) -> TokenResponse:
-    """A token request the server ANSWERED with an error status.
-
-    LS puts the reason in a small JSON body (``error_code`` / ``error_description``). Only those
-    two fields are lifted out — never the whole body, which could echo request data. A body that
-    is not JSON is kept as a short excerpt inside ``error_msg``.
-    """
     error_code = error_description = None
     excerpt = ""
     text = (body_text or "").strip()
@@ -57,20 +49,11 @@ def _failure_from_http(status: int, reason, body_text) -> TokenResponse:
     )
 
 class Token(TRRequestAbstract):
-    """
-    접근 토큰을 발급받기 위한 요청을 처리합니다.
-    """
 
     def __init__(
         self,
         request_data: TokenRequest,
     ):
-        """
-        TrG3190 생성자
-
-        Args:
-            request_data (TokenRequest): 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,
@@ -82,20 +65,13 @@ class Token(TRRequestAbstract):
         if not isinstance(self.request_data, TokenRequest):
             raise TrRequestDataNotFoundException()
 
-    def _refused_during_replay(self) -> TokenResponse:
-        _replay.notify_refused("token", URLS.OAUTH_URL)
-        return TokenResponse(header=None, block=None,
-                             error_msg="token issuance is refused while a replay transport is installed")
-
     async def req_async(self) -> TokenResponse:
-        if _replay.active_transport() is not None:
-            return self._refused_during_replay()
         try:
             if self.on_rate_limit == "stop":
                 if self.is_rate_limited():
                     raise ValueError("Rate limit exceeded")
                 await self.record_request_async()
-            else:  # wait
+            else:
                 await self.wait_until_available_async()
 
             async with aiohttp.ClientSession() as session:
@@ -106,8 +82,6 @@ class Token(TRRequestAbstract):
                     timeout=aiohttp.ClientTimeout(total=10)
                 ) as response:
                     if response.status >= 400:
-                        # Read the body BEFORE giving up: LS explains a refusal there
-                        # (error_code / error_description); raise_for_status() throws it away.
                         return _failure_from_http(
                             response.status, response.reason, await response.text()
                         )
@@ -138,8 +112,6 @@ class Token(TRRequestAbstract):
             )
 
     def req(self) -> TokenResponse:
-        if _replay.active_transport() is not None:
-            return self._refused_during_replay()
         try:
             if self.on_rate_limit == "stop":
                 if self.is_rate_limited():
@@ -148,7 +120,6 @@ class Token(TRRequestAbstract):
             else:
                 self.wait_until_available()
 
-            # Set the content type in headers if not already set
             headers = self.request_data.header.model_dump(by_alias=True)
             response = requests.post(
                 url=URLS.OAUTH_URL,

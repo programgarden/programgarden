@@ -1,29 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI HA_ (KOSDAQ 10-level orderbook).
-
-HA_ is a Real-time WebSocket TR that pushes 10-level bid / ask orderbook
-updates for KOSDAQ-listed stocks.  Field structure is identical to H1_
-(KOSPI orderbook) — only the listing market differs.
-
-The ``HA_RealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + ``tr_key`` — 6-digit short symbol code); the
-``HA_RealResponseBody`` carries the per-update orderbook push payload.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - HA_ populates per-level remaining quantities normally, same as H1_.
-    - ``donsigubun`` Korean source for HA_ does not declare an enum
-      (unlike H1_) — falls back to "consume as returned by LS".
-    - ``midsumremgubun`` enum (' '=없음 / '1'=매도 / '2'=매수) is preserved
-      verbatim.
-    - ``alloc_gubun`` (배분적용구분), aggregate count totals and decimal
-      scale of price values are NOT declared in the available source —
-      consume as returned by LS.
-    - ``examples`` for ``tr_key`` and ``shcode`` mirror the example script
-      (``src/finance/example/korea_stock/real_HA_.py`` uses ``"293490"``).
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -33,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class HA_RealRequestHeader(BlockRealRequestHeader):
-    """HA_ real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class HA_RealResponseHeader(BlockRealResponseHeader):
-    """HA_ real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class HA_RealRequestBody(BaseModel):
-    """HA_RealRequestBody — WebSocket subscription envelope for KOSDAQ orderbook push."""
 
     tr_cd: str = Field(
         default="HA_",
@@ -61,7 +32,6 @@ class HA_RealRequestBody(BaseModel):
 
 
 class HA_RealRequest(BaseModel):
-    """KOSDAQ 호가잔량(HA_) 실시간 시세 등록/해제 요청."""
     header: HA_RealRequestHeader = Field(
         HA_RealRequestHeader(token="", tr_type="3"),
         title="요청 헤더 (Request header)",
@@ -75,7 +45,6 @@ class HA_RealRequest(BaseModel):
 
 
 class HA_RealResponseBody(BaseModel):
-    """HA_RealResponseBody — KOSDAQ 10-level orderbook push payload (~50 fields)."""
 
     hotime: str = Field(
         ...,
@@ -402,10 +371,6 @@ class HA_RealResponseBody(BaseModel):
 
 
 class HA_RealResponse(BaseModel):
-    """KOSDAQ 호가잔량(HA_) 실시간 응답.
-
-    Complete response model for HA_ real-time KOSDAQ orderbook data.
-    """
     header: Optional[HA_RealResponseHeader]
     body: Optional[HA_RealResponseBody]
 

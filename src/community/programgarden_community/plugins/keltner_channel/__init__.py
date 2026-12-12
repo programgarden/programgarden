@@ -1,19 +1,8 @@
-"""
-Keltner Channel (켈트너 채널) 플러그인
-
-EMA + ATR 기반 채널. 볼린저밴드와 함께 사용하면 "스퀴즈" 전략 가능.
-- above_upper: 가격이 상단 밴드 위 (강한 상승)
-- below_lower: 가격이 하단 밴드 아래 (강한 하락)
-- squeeze: 볼린저밴드가 켈트너 채널 내부 (변동성 축소)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {ema_period, atr_period, multiplier, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 KELTNER_CHANNEL_SCHEMA = PluginSchema(
@@ -55,6 +44,7 @@ KELTNER_CHANNEL_SCHEMA = PluginSchema(
             "description": "Signal direction",
             "enum": ["above_upper", "below_lower", "squeeze"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low"],
@@ -74,13 +64,13 @@ KELTNER_CHANNEL_SCHEMA = PluginSchema(
             "fields.atr_period": "ATR 기간 (밴드 폭)",
             "fields.multiplier": "ATR 배수",
             "fields.direction": "방향 (above_upper: 상단 돌파, below_lower: 하단 돌파, squeeze: 변동성 축소)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def _ema(values: List[float], period: int) -> List[float]:
-    """EMA 시계열"""
     if len(values) < period:
         return []
     k = 2 / (period + 1)
@@ -91,7 +81,6 @@ def _ema(values: List[float], period: int) -> List[float]:
 
 
 def _atr_series(highs: List[float], lows: List[float], closes: List[float], period: int) -> List[float]:
-    """ATR 시계열"""
     if len(highs) < 2:
         return []
     trs = [highs[0] - lows[0]]
@@ -114,14 +103,12 @@ def calculate_keltner(
     atr_period: int = 10,
     multiplier: float = 1.5,
 ) -> List[Dict[str, float]]:
-    """켈트너 채널 시계열"""
     ema_vals = _ema(closes, ema_period)
     atr_vals = _atr_series(highs, lows, closes, atr_period)
 
     if not ema_vals or not atr_vals:
         return []
 
-    # 두 시리즈의 시작 인덱스 맞추기
     ema_start = ema_period
     atr_start = atr_period
     start = max(ema_start, atr_start)
@@ -149,7 +136,6 @@ async def keltner_channel_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """켈트너 채널 조건 평가"""
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -164,6 +150,7 @@ async def keltner_channel_condition(
     atr_period = fields.get("atr_period", 10)
     multiplier = fields.get("multiplier", 1.5)
     direction = fields.get("direction", "above_upper")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -269,14 +256,19 @@ async def keltner_channel_condition(
             "current_close": current_close,
         })
 
+        prev_kc = kc_series[-2] if len(kc_series) >= 2 else None
+        prev_close = closes[-2] if len(closes) >= 2 else None
         if direction == "above_upper":
-            passed_condition = current_close > current_kc["upper"]
+            state_now = current_close > current_kc["upper"]
+            state_prev = (prev_close > prev_kc["upper"]) if (prev_kc is not None and prev_close is not None) else None
         elif direction == "below_lower":
-            passed_condition = current_close < current_kc["lower"]
-        else:  # squeeze - Bollinger Bands 내부에 있는지 (간이 체크: 가격이 채널 내부)
-            passed_condition = current_kc["lower"] <= current_close <= current_kc["upper"]
+            state_now = current_close < current_kc["lower"]
+            state_prev = (prev_close < prev_kc["lower"]) if (prev_kc is not None and prev_close is not None) else None
+        else:
+            state_now = current_kc["lower"] <= current_close <= current_kc["upper"]
+            state_prev = (prev_kc["lower"] <= prev_close <= prev_kc["upper"]) if (prev_kc is not None and prev_close is not None) else None
 
-        (passed if passed_condition else failed).append(sym_dict)
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed, "failed_symbols": failed,

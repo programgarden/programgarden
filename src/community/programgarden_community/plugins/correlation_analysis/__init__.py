@@ -1,13 +1,3 @@
-"""
-CorrelationAnalysis (상관관계 분석) 플러그인
-
-종목 간 롤링 상관계수 계산. 분산 투자 검증 및 페어 트레이딩 탐색.
-
-입력 형식:
-- data: 플랫 배열 (2개 이상 종목 데이터 포함)
-  [{symbol: "AAPL", date: "20260116", close: 150}, {symbol: "MSFT", ...}, ...]
-- fields: {lookback, threshold, direction, method}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -76,7 +66,6 @@ CORRELATION_ANALYSIS_SCHEMA = PluginSchema(
 
 
 def _pearson_correlation(x: List[float], y: List[float]) -> float:
-    """피어슨 상관계수 계산"""
     n = len(x)
     if n < 2 or n != len(y):
         return 0.0
@@ -95,7 +84,6 @@ def _pearson_correlation(x: List[float], y: List[float]) -> float:
 
 
 def _spearman_correlation(x: List[float], y: List[float]) -> float:
-    """스피어만 순위 상관계수 계산"""
     n = len(x)
     if n < 2 or n != len(y):
         return 0.0
@@ -119,7 +107,6 @@ async def correlation_analysis_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """상관관계 분석 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -138,7 +125,6 @@ async def correlation_analysis_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -152,7 +138,6 @@ async def correlation_analysis_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # 각 종목의 날짜별 종가 맵
     symbol_price_by_date: Dict[str, Dict[str, float]] = {}
     for sym, rows in symbol_data_map.items():
         price_map = {}
@@ -176,7 +161,6 @@ async def correlation_analysis_condition(
             "analysis": {"error": "Need at least 2 symbols for correlation analysis"},
         }
 
-    # 모든 페어의 상관계수 계산
     passed, failed, symbol_results, values = [], [], [], []
     pair_correlations = []
 
@@ -192,12 +176,10 @@ async def correlation_analysis_condition(
             if len(common_dates) < lookback:
                 continue
 
-            # 최근 lookback 기간
             recent_dates = common_dates[-lookback:]
             prices_a = [symbol_price_by_date[sym_a][d] for d in recent_dates]
             prices_b = [symbol_price_by_date[sym_b][d] for d in recent_dates]
 
-            # 수익률로 변환
             returns_a = [(prices_a[k] - prices_a[k - 1]) / prices_a[k - 1] for k in range(1, len(prices_a)) if prices_a[k - 1] > 0]
             returns_b = [(prices_b[k] - prices_b[k - 1]) / prices_b[k - 1] for k in range(1, len(prices_b)) if prices_b[k - 1] > 0]
 
@@ -221,7 +203,6 @@ async def correlation_analysis_condition(
                 "exchange_b": symbol_exchange_map.get(sym_b, "UNKNOWN"),
             })
 
-    # 결과 집계: 각 종목이 threshold 조건을 만족하는 페어가 있는지
     symbol_max_corr: Dict[str, float] = {}
     symbol_best_pair: Dict[str, str] = {}
 

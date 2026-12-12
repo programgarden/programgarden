@@ -22,14 +22,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT0425(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t0425 주식 체결/미체결 API용 클래스입니다.
-
-    종목번호, 체결구분, 매매구분, 정렬순서 조건으로
-    당일 주문별 체결수량, 미체결잔량, 주문상태, 추정수수료 등을 조회합니다.
-
-    cts_ordno 기반 연속조회를 지원합니다.
-    """
 
     def __init__(
         self,
@@ -97,7 +89,6 @@ class TrT0425(TRRequestAbstract, OccursReqAbstract):
             error_msg=error_msg,
         )
         result._orders_block_present = isinstance(resp_json.get("t0425OutBlock1"), list)
-        # Key absence only: a null or malformed block is not an omitted one.
         result._order_blocks_absent = (
             exc is None and not is_error_status and isinstance(original_json, dict)
             and "t0425OutBlock" not in original_json
@@ -123,18 +114,6 @@ class TrT0425(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T0425Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T0425Response]:
-        """
-        동기 방식으로 주식 체결/미체결 전체를 연속조회합니다.
-
-        cts_ordno 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T0425Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T0425Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t0425 response missing continuation data")
@@ -149,18 +128,6 @@ class TrT0425(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T0425Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T0425Response]:
-        """
-        비동기 방식으로 주식 체결/미체결 전체를 연속조회합니다.
-
-        cts_ordno 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T0425Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T0425Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t0425 response missing continuation data")

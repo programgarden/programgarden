@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1640 (Korean Stock Program Trading Comprehensive Query — Mini).
-
-t1640 returns a single snapshot of program-trading aggregates for one
-combination of market (거래소 vs 코스닥) and arbitrage breakdown
-(전체 / 차익 / 비차익) selected by ``gubun``:
-    - Buy / sell / net-buy quantity and amount.
-    - Day-over-day changes (``*diff`` / ``*valdiff``) for each axis.
-    - Basis (KP200 future vs spot) ratio.
-
-Unlike t1631 (which returns a summary block + program-trading row array)
-or t1636 / t1637 (per-symbol queries), t1640 returns exactly one
-``t1640OutBlock`` object — there is **no continuation paging** and no
-list block.
-
-Field descriptions follow LS official spec wording verbatim. Korean
-field labels (한글명) are appended in parentheses so AI chatbots can map
-between English descriptions and Korean LS documentation. Inferred
-formulas, units, baselines for ``*diff`` / ``*valdiff``, or the meaning
-of ``volume`` / ``value`` beyond LS-published wording are intentionally
-omitted — consume every value as reported by LS.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -29,30 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1640RequestHeader(BlockRequestHeader):
-    """t1640 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1640ResponseHeader(BlockResponseHeader):
-    """t1640 response header. No continuation flags — t1640 returns a single snapshot."""
     pass
 
 
 class T1640InBlock(BaseModel):
-    """t1640InBlock — input block for Korean stock program-trading mini snapshot.
-
-    Selects the combined market + arbitrage breakdown via ``gubun`` and
-    the exchange filter via ``exchgubun``. No date / time / cursor inputs
-    — t1640 always returns the most-recent snapshot.
-
-    WARNING: ``gubun`` encoding is COMPLETELY DIFFERENT from every
-    sibling program TR. t1640 uses 2-digit codes that combine the
-    market dimension and the arbitrage dimension into a single field
-    ('11'/'12'/'13' for 거래소 total/arbitrage/non-arbitrage,
-    '21'/'22'/'23' for KOSDAQ total/arbitrage/non-arbitrage). Do NOT
-    copy-paste ``gubun`` from t1631 ('1'/'2'), t1632 / t1633 / t1636 /
-    t1637 ('0'/'1') — they will be rejected as invalid by the Literal.
-    """
 
     gubun: Literal["11", "12", "13", "21", "22", "23"] = Field(
         ...,
@@ -83,7 +46,6 @@ class T1640InBlock(BaseModel):
 
 
 class T1640Request(BaseModel):
-    """t1640 full request envelope (header + body + setup options)."""
 
     header: T1640RequestHeader = T1640RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -100,38 +62,9 @@ class T1640Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t1640",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T1640OutBlock(BaseModel):
-    """t1640OutBlock — single program-trading snapshot.
-
-    Returns one row of buy / sell / net-buy quantity, amount, and their
-    day-over-day changes for the selected market + arbitrage combination
-    (``T1640InBlock.gubun``), plus the basis (KP200 future vs spot) ratio.
-
-    NOTE: ``sundiff`` (Length 8) and ``sunvaldiff`` (Length 12) share the
-    same LS Korean label (순매수증감) per the LS public spec. They are
-    distinct fields with distinct lengths — consume both as reported.
-    The relationship between them is not published by LS; do not derive
-    one from the other.
-
-    LS may serialize numeric fields as zero-padded strings (e.g.,
-    ``"000000786684"`` for 786684.0, ``"-00000000100"`` for -100.0,
-    ``"000.01"`` for 0.01). Pydantic auto-coerces these per the field
-    type (int for long-typed fields, float for double / float-typed fields).
-
-    xingAPI FUNCTION_MAP type/length mapping (ground truth):
-        - long, 8  → int  : offervolume, bidvolume, volume, offerdiff, biddiff, sundiff
-        - float, 6.2 → float : basis
-        - double, 12.0 → float : offervalue, bidvalue, value, offervaldiff, bidvaldiff, sunvaldiff
-
-    NOTE on sibling-TR divergence: t1631 / t1636 declare the same
-    Korean labels (매도금액 / 매수금액 / 순매수금액) as ``long`` (int);
-    t1640 declares them as ``double`` (float). Do not copy-paste type
-    annotations from t1631 / t1636 ``*value`` fields — they will silently
-    mismatch the LS spec for t1640.
-    """
 
     offervolume: int = Field(
         default=0,
@@ -290,7 +223,6 @@ class T1640OutBlock(BaseModel):
 
 
 class T1640Response(BaseModel):
-    """t1640 full API response envelope."""
 
     header: Optional[T1640ResponseHeader] = None
     block: Optional[T1640OutBlock] = Field(

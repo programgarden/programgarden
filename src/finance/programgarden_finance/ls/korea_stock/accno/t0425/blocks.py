@@ -1,26 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t0425 (Korean Stock Order Fill / Unfilled Status).
-
-t0425 returns the current trading day's order activity, with parallel data
-sets for aggregates and per-order details:
-    - ``T0425OutBlock`` (cont_block): account-level aggregates — total order
-      / fill / unfilled quantities, total order amount, total buy / sell
-      fill amounts, estimated fees and taxes.
-    - ``T0425OutBlock1`` (block): per-order rows including fill quantity /
-      price, unfilled remainder, status, original order number, order method,
-      session price type and exchange name.
-
-Filtering on the request side is provided by ``chegb`` (all / filled /
-unfilled), ``medosu`` (all / sell / buy), and ``expcode`` (specific symbol
-or empty for all symbols). ``sortgb`` controls list ordering by order
-number (descending vs. ascending).
-
-Continuation paging uses ``cts_ordno`` — feed the value returned in
-``T0425OutBlock`` back into the next request's ``T0425InBlock.cts_ordno``.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -31,21 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T0425RequestHeader(BlockRequestHeader):
-    """t0425 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T0425ResponseHeader(BlockResponseHeader):
-    """t0425 response header. Carries continuation flags (``tr_cont`` / ``tr_cont_key``)."""
     pass
 
 
 class T0425InBlock(BaseModel):
-    """t0425InBlock — input block for Korean stock order fill / unfilled status.
-
-    Pass ``cts_ordno=""`` on the first call. To page through additional
-    rows, feed back the ``cts_ordno`` returned in ``T0425OutBlock``.
-    """
 
     expcode: str = Field(
         default="",
@@ -97,7 +67,6 @@ class T0425InBlock(BaseModel):
 
 
 class T0425Request(BaseModel):
-    """t0425 full request envelope (header + body + setup options)."""
 
     header: T0425RequestHeader = T0425RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -114,15 +83,9 @@ class T0425Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t0425",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T0425OutBlock(BaseModel):
-    """t0425OutBlock — daily order aggregate + continuation block.
-
-    Returns daily totals across the filtered orders together with the
-    continuation key. ``cts_ordno == ""`` indicates no further pages.
-    """
 
     tqty: int = Field(
         default=0,
@@ -200,12 +163,6 @@ class T0425OutBlock(BaseModel):
 
 
 class T0425OutBlock1(BaseModel):
-    """t0425OutBlock1 — per-order row (fill / unfilled detail).
-
-    Each row describes one order placed during the current trading day, with
-    fill quantity / price, unfilled remainder, status, original order number
-    (for modify / cancel chains), and exchange / venue metadata.
-    """
 
     ordno: int = Field(
         default=0,
@@ -223,11 +180,7 @@ class T0425OutBlock1(BaseModel):
         default="",
         title="구분 (Side)",
         description=(
-            "Buy / sell side indicator. The complete enum mapping is not "
-            "declared in the available LS source — consume as returned by LS. "
-            "The 2026-09-15 live NXT account response returned '매수' for a "
-            "confirmed buy. Numeric '1' (sell) and '2' (buy) are legacy example "
-            "mappings, not an exhaustive wire enum. Preserve unknown values."
+            "Buy / sell side indicator. The complete enum mapping is not declared in the available LS source — consume as returned by LS. Numeric '1' (sell) and '2' (buy) are legacy example mappings, not an exhaustive wire enum. Preserve unknown values."
         ),
         examples=["매수", "1", "2"],
     )
@@ -389,7 +342,6 @@ class T0425OutBlock1(BaseModel):
 
 
 class T0425Response(BaseModel):
-    """t0425 full API response envelope."""
 
     header: Optional[T0425ResponseHeader] = None
     cont_block: Optional[T0425OutBlock] = Field(
@@ -416,8 +368,6 @@ class T0425Response(BaseModel):
 
     _raw_data: Optional[Response] = PrivateAttr(default=None)
     _orders_block_present: bool = PrivateAttr(default=False)
-    # True only when the JSON body had neither t0425OutBlock nor t0425OutBlock1
-    # key. Observed 2026-10-15 for a real account with no orders that day.
     _order_blocks_absent: bool = PrivateAttr(default=False)
 
     @property

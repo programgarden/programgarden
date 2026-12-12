@@ -1,13 +1,3 @@
-"""
-ProgramGarden Core - Stock Historical Data Node
-
-해외주식 과거 데이터 조회:
-- OverseasStockHistoricalDataNode: 해외주식 과거 OHLCV 데이터 조회 (NYSE, NASDAQ, AMEX)
-
-Item-based execution:
-- Input: 단일 symbol (SplitNode에서 분리된 아이템)
-- Output: 단일 value (해당 종목의 과거 OHLCV 데이터)
-"""
 
 from typing import Any, Optional, List, Literal, Dict, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -46,13 +36,10 @@ class OverseasStockHistoricalDataNode(BaseNode):
     _product_scope: ClassVar[ProductScope] = ProductScope.STOCK
     _broker_provider: ClassVar[BrokerProvider] = BrokerProvider.LS
 
-    # 단일 종목 (Item-based execution)
     symbol: Optional[Dict[str, str]] = Field(
         default=None,
         description="Single symbol entry with exchange and symbol code",
     )
-    # symbols (복수) — executor 폴백 입력(config.get("symbols"), 단수 symbol/입력 부재 시).
-    # 선언 누락 + executor 미소비로 리터럴 목록 예제가 빈 ohlcv 로 조용히 죽던 이원화 정리.
     symbols: Optional[List[Dict[str, str]]] = Field(
         default=None,
         description="Symbol list [{exchange, symbol}] — manual literal list; symbol (single) and upstream input take precedence",
@@ -65,10 +52,21 @@ class OverseasStockHistoricalDataNode(BaseNode):
         default="{{ date.today(format='yyyymmdd') }}",
         description="End date (YYYY-MM-DD or {{ date.today(format='yyyymmdd') }})",
     )
-    interval: Literal["1d", "1w", "1M", "1Y", "1m", "5m", "10m", "15m", "30m", "60m"] = Field(
+    bar_unit: Optional[str] = Field(
+        default=None,
+        description="Bar kind: minute, day, week, month, year. Takes precedence over the legacy `interval`.",
+    )
+    bar_size: Optional[int] = Field(
+        default=None,
+        description="Units per bar. minute: 1..720 (LS g3203 makes the N-minute bar directly). day/week/month/year: 1.",
+    )
+    interval: Optional[str] = Field(
         default="1d",
-        description=("Bar size: 1d, 1w, 1M, 1Y read LS g3204; 1m, 5m, 10m, 15m, 30m, 60m read LS g3203 "
-                     "minute bars (one page, newest up to 500 bars)."),
+        description="Deprecated legacy bar string (1d/1w/1M/1Y/1m..60m); accepted for saved workflows and normalized to bar_unit/bar_size. Set bar_unit/bar_size in new workflows.",
+    )
+    max_pages: int = Field(
+        default=10,
+        description="Max LS continuation pages per symbol (each ≤500 bars, TR TPS 1). Raise to reach further back (at most 20; validation refuses more); output coverage marks a bar truncated when the cap is hit.",
     )
     adjust: bool = Field(
         default=False,
@@ -81,8 +79,8 @@ class OverseasStockHistoricalDataNode(BaseNode):
 
     _usage: ClassVar[Dict[str, Any]] = {
         "when_to_use": [
-            "Retrieve daily, weekly, monthly or yearly OHLCV history for a US-listed stock to compute technical indicators or run backtests",
-            "Retrieve 1/5/10/15/30/60-minute bars of a US-listed stock for an intraday indicator (one page of the newest bars)",
+            "Retrieve daily, weekly, monthly or yearly OHLCV history for a US-listed stock to compute technical indicators or run backtests (bar_unit=day/week/month/year, bar_size=1)",
+            "Retrieve N-minute bars of a US-listed stock for an intraday indicator (bar_unit=minute, bar_size=1..720; continuation paging fills the requested range)",
             "Feed time-series data into ConditionNode plugins (RSI, MACD, Bollinger, etc.) that require a `data` list of candles",
             "Use `{{ date.ago(N, format='yyyymmdd') }}` for start_date to get a rolling lookback window without hardcoding dates",
         ],
@@ -99,19 +97,21 @@ class OverseasStockHistoricalDataNode(BaseNode):
     }
     _features: ClassVar[List[str]] = [
         "Returns a list of OHLCV candles in `value.time_series`: [{date, open, high, low, close, volume}, ...]",
-        "Supports intervals: 1d, 1w, 1M, 1Y through LS g3204 and 1m, 5m, 10m, 15m, 30m, 60m through LS g3203",
-        "A minute interval reads ONE g3203 page: the newest up to 500 bars at or before end_date within start_date..end_date; a longer range is not completed by paging",
-        "A minute bar's date is YYYYMMDDHHMMSS in the exchange's local time as LS labels it; pre-market, after-hours and overnight-session bars are included as LS returns them",
+        "Set the bar with two fields: bar_unit (minute / day / week / month / year) and bar_size (a number). minute reads LS g3203; day/week/month/year read LS g3204 with bar_size 1",
+        "bar_unit=minute accepts any bar_size 1..720: LS g3203 makes the N-minute bar directly (e.g. bar_size 2 = 2-minute bars, 45 = 45-minute bars) — no client-side bar merging",
+        "The requested start_date..end_date range is filled by LS continuation paging (each page up to 500 bars, one request per second). max_pages (at most 20) caps the pages per symbol; if the cap is hit before start_date, the output coverage reports truncated=true with a reason",
+        "A minute bar's date is YYYYMMDDHHMMSS in the exchange's local time as LS labels it; pre-market, after-hours and overnight-session bars are included as LS returns them. The time LS puts on a minute bar is the bar's END (a 60-minute bar stamped 10:00 covers 09:00-10:00), so the newest bar can still be forming — drop it before treating bars as closed",
+        "The legacy single `interval` field (1d/1w/1M/1Y/1m..60m) is still accepted on saved workflows and normalized to bar_unit/bar_size; author new workflows with bar_unit/bar_size",
         "start_date / end_date accept YYYYMMDD strings or expression namespace calls: `{{ date.ago(30, format='yyyymmdd') }}`",
         "adjust=True applies split/dividend-adjusted prices for accurate long-term backtesting",
         "is_tool_enabled=True — AI Agent can fetch historical data autonomously for technical analysis",
         "Item-based execution: pair with SplitNode to fetch history for each symbol in a watchlist",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "A recording is {request, as_of, item, output}: a single call sets item to null and a per-symbol-iterated call records {items: {\"EXCHANGE:SYMBOL\": record}}; output keys must be declared ports and row fields must be among the port's documented fields",
-        "On a schedule tick this node re-runs and needs a fresh recording in that tick frame; on a realtime event only nodes downstream of the streaming source re-run",
+        
+        
+        
+        
         "The value port is one row object whose time_series lists bars of exactly {date, open, high, low, close, volume}; the values port is the array of such rows",
-        "This ohlcv_data is not the realtime shape: a *RealMarketDataNode records ohlcv_data as a symbol-keyed object of bar lists, although both are typed ohlcv_data",
+        "This ohlcv_data is not the realtime shape: a *RealMarketDataNode emits ohlcv_data as a symbol-keyed object of bar lists, although both are typed ohlcv_data",
         "A previous close is the close of the corresponding bar in time_series; a change cannot be computed from a single bar",
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
@@ -137,7 +137,7 @@ class OverseasStockHistoricalDataNode(BaseNode):
                     {"id": "start", "type": "StartNode"},
                     {"id": "broker", "type": "OverseasStockBrokerNode", "credential_id": "broker_cred", "paper_trading": False},
                     {'id': 'split', 'type': 'SplitNode', 'array': [{'symbol': 'AAPL', 'exchange': 'NASDAQ'}]},
-                    {"id": "historical", "type": "OverseasStockHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(30, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "interval": "1d", "adjust": False},
+                    {"id": "historical", "type": "OverseasStockHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(30, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "bar_unit": "day", "bar_size": 1, "adjust": False},
                     {"id": "condition", "type": "ConditionNode", "plugin": "RSI", "items": {"from": "{{ item.time_series }}", "extract": {"symbol": "{{ item.symbol }}", "exchange": "{{ item.exchange }}", "date": "{{ row.date }}", "close": "{{ row.close }}"}}, "fields": {"period": 14, "threshold": 30, "direction": "below"}},
                 {'id': 'split_results', 'type': 'AggregateNode', 'mode': 'collect'}],
                 "edges": [
@@ -162,7 +162,7 @@ class OverseasStockHistoricalDataNode(BaseNode):
         },
         {
             "title": "15-minute bars for an intraday RSI",
-            "description": "Fetch the newest 15-minute bars of NVDA (LS g3203, one page of up to 500 bars) and compute RSI on them. Bar dates are YYYYMMDDHHMMSS in exchange local time and include extended-hours bars.",
+            "description": "Fetch 15-minute bars of NVDA (bar_unit=minute, bar_size=15 → LS g3203, continuation paging over the requested range) and compute RSI on them. Bar dates are YYYYMMDDHHMMSS in exchange local time and include extended-hours bars.",
             "workflow_snippet": {
                 "id": "overseas_stock_minute_rsi",
                 "name": "Minute-bar RSI Signal",
@@ -170,7 +170,7 @@ class OverseasStockHistoricalDataNode(BaseNode):
                     {"id": "start", "type": "StartNode"},
                     {"id": "broker", "type": "OverseasStockBrokerNode", "credential_id": "broker_cred", "paper_trading": False},
                     {"id": "split", "type": "SplitNode", "array": [{"symbol": "NVDA", "exchange": "NASDAQ"}]},
-                    {"id": "historical", "type": "OverseasStockHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(5, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "interval": "15m"},
+                    {"id": "historical", "type": "OverseasStockHistoricalDataNode", "symbol": "{{ nodes.split.item }}", "start_date": "{{ date.ago(5, format='yyyymmdd') }}", "end_date": "{{ date.today(format='yyyymmdd') }}", "bar_unit": "minute", "bar_size": 15},
                     {"id": "condition", "type": "ConditionNode", "plugin": "RSI", "items": {"from": "{{ item.time_series }}", "extract": {"symbol": "{{ item.symbol }}", "exchange": "{{ item.exchange }}", "date": "{{ row.date }}", "close": "{{ row.close }}"}}, "fields": {"period": 14, "threshold": 30, "direction": "below"}},
                     {"id": "split_results", "type": "AggregateNode", "mode": "collect"},
                 ],
@@ -200,8 +200,9 @@ class OverseasStockHistoricalDataNode(BaseNode):
         "input_handling": (
             "The `symbol` field takes a single {exchange, symbol} dict — bind to `{{ nodes.split.item }}` in a per-symbol loop. "
             "start_date / end_date accept 'YYYYMMDD' strings or `{{ date.ago(N, format='yyyymmdd') }}` expressions. "
-            "Supported intervals: 1d, 1w, 1M, 1Y through LS g3204; 1m, 5m, 10m, 15m, 30m, 60m through LS g3203 "
-            "(one page of the newest up to 500 bars, date = YYYYMMDDHHMMSS exchange local time)."
+            "Set bar_unit (minute / day / week / month / year) and bar_size: day/week/month/year read LS g3204 with bar_size 1; "
+            "minute reads LS g3203 with bar_size 1..720 (date = YYYYMMDDHHMMSS exchange local time). Continuation paging fills the "
+            "requested range up to max_pages (default 10) pages of ≤500 bars each."
         ),
         "output_consumption": (
             "The `value` port emits a dict: {symbol, exchange, time_series: [{date, open, high, low, close, volume}, ...]}. "
@@ -215,13 +216,15 @@ class OverseasStockHistoricalDataNode(BaseNode):
             "OverseasStockHistoricalDataNode.value → LineChartNode (price chart display)",
         ],
         "pitfalls": [
+            "Per-symbol loop (`symbol: {{ item }}` over an upstream list): after the loop `value` is a LIST, one entry per symbol — a later `nodes.<id>.value.time_series` reads nothing. In a step that runs per symbol read `{{ item.time_series }}`; for every symbol at once read `{{ nodes.<id>.value.flatten('time_series') }}` with `{{ row.symbol }}`",
+            "Several symbols in ONE run (a `symbols` list, no per-symbol loop upstream — e.g. `{{ nodes.account.held_symbols }}`): `value` holds one symbol only and is EMPTY with 2+ symbols. Bind `{{ nodes.<id>.values.flatten('time_series') }}` and read symbol/exchange per bar as `{{ row.symbol }}` / `{{ row.exchange }}` (works for 1..N symbols)",
             "`symbol: {{ item }}` / `{{ nodes.<split>.item }}` resolves only inside a per-symbol loop (auto-iterate over an upstream array, or a SplitNode branch). If the upstream array is empty for this run the node logs `No symbols to fetch` and returns an empty series — normal no-signal, not a defect. A `No symbols provided` WARNING means the symbol source is missing or the binding did not resolve",
             "Access time_series via `{{ nodes.historical.value.time_series }}` — the value port is a dict, not a plain list",
-            "Minute intervals are 1m, 5m, 10m, 15m, 30m and 60m (not 1h or 1min); daily bars are never a substitute for an intraday strategy",
+            "Minute bars use bar_unit=minute with bar_size 1..720 (e.g. 2, 3, 15, 45) — not an '1h' string and not bar_size 0; daily bars are never a substitute for an intraday strategy",
             "Minute bars include every session LS returns: pre-market, after-hours and the overnight session from 20:00 local time of the previous day (a Sunday date can appear); the regular session is 09:30-16:00 exchange local time, so filter by the time part of `date` when a strategy needs the regular session only",
-            "`adjust` has no effect on minute intervals: LS g3203 has no adjusted-price option, minute bars are the prices as traded",
+            "`adjust` has no effect on minute bars: LS g3203 has no adjusted-price option, minute bars are the prices as traded",
             "adjust=False (default) returns unadjusted prices; set True when comparing long-term price levels across splits",
-            "The executor requests one g3204 or g3203 page; it does not expose response-time, continuation-completion or candle-finality evidence (the newest minute bar may still be forming)",
+            "Continuation paging fills start_date..end_date (TR TPS 1, so a long minute range takes several seconds). If max_pages is reached first, the coverage port reports truncated=true with a reason; raise max_pages (at most 20) to go further back",
         ],
     }
 
@@ -239,8 +242,8 @@ class OverseasStockHistoricalDataNode(BaseNode):
                     "symbol": "AAPL",
                     "exchange": "NASDAQ",
                     "time_series": [
-                        {"date": "20260413", "open": 186.10, "high": 188.20, "low": 185.50, "close": 187.45, "volume": 12_345_678},
                         {"date": "20260412", "open": 184.50, "high": 187.00, "low": 184.00, "close": 186.10, "volume": 11_222_333},
+                        {"date": "20260413", "open": 186.10, "high": 188.20, "low": 185.50, "close": 187.45, "volume": 12_345_678},
                     ],
                 },
             ],
@@ -248,7 +251,7 @@ class OverseasStockHistoricalDataNode(BaseNode):
         OutputPort(
             name="values",
             type="array",
-            description="Array form of all fetched series — [{symbol, exchange, time_series: [...]}, ...]",
+            description="Every fetched series [{symbol, exchange, time_series: [...]}, ...] — use it when one run fetches several symbols (value holds one symbol only): {{ nodes.<id>.values.flatten('time_series') }} with row.symbol / row.exchange",
         ),
         OutputPort(
             name="symbols",
@@ -263,17 +266,35 @@ class OverseasStockHistoricalDataNode(BaseNode):
         OutputPort(
             name="interval",
             type="string",
-            description="Candle interval (D / W / M)",
+            description="Canonical bar string echo (e.g. 1d, 1w, 1M, 1Y, 2m, 15m)",
+        ),
+        OutputPort(
+            name="bar_unit",
+            type="string",
+            description="Resolved bar kind (minute / day / week / month / year)",
+        ),
+        OutputPort(
+            name="bar_size",
+            type="integer",
+            description="Resolved number of units per bar",
+        ),
+        OutputPort(
+            name="coverage",
+            type="array",
+            description="Per-symbol coverage [{symbol, exchange, requested_start, requested_end, served_first, served_last, pages, truncated, reason}] — honest continuation result when a requested range is only partly filled — truncated means we stopped early (max_pages / error / repeated cursor); no_earlier_data means LS simply has nothing before served_first (not an error).",
         ),
     ]
 
-    _version: ClassVar[str] = "1.0.0"
-    _updated_at: ClassVar[str] = "2026-05-19"
-    _change_note: ClassVar[Optional[str]] = None
+    _version: ClassVar[str] = "2.0.0"
+    _updated_at: ClassVar[str] = "2026-11-06"
+    _change_note: ClassVar[Optional[str]] = (
+        "Declares values (every series): with several symbols in one run, bind values.flatten('time_series') + row.symbol."
+    )
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, UIComponent, ExpressionMode
+        from programgarden_core.nodes import history_bars
         return {
             "symbol": FieldSchema(
                 name="symbol",
@@ -335,30 +356,46 @@ class OverseasStockHistoricalDataNode(BaseNode):
                 ui_component=UIComponent.CUSTOM_DATE_PICKER,
                 help_text="i18n:fields.OverseasStockHistoricalDataNode.end_date.help_text",
             ),
-            "interval": FieldSchema(
-                name="interval",
+            "bar_unit": FieldSchema(
+                name="bar_unit",
                 type=FieldType.ENUM,
-                display_name="i18n:fieldNames.OverseasStockHistoricalDataNode.interval",
-                description="i18n:fields.OverseasStockHistoricalDataNode.interval",
-                default="1d",
+                display_name="i18n:fieldNames.OverseasStockHistoricalDataNode.bar_unit",
+                description="i18n:fields.OverseasStockHistoricalDataNode.bar_unit",
+                default=history_bars.UNIT_DAY,
                 required=True,
-                enum_values=["1d", "1w", "1M", "1Y", "1m", "5m", "10m", "15m", "30m", "60m"],
-                enum_labels={
-                    "1d": "i18n:enums.interval.1d",
-                    "1w": "i18n:enums.interval.1w",
-                    "1M": "i18n:enums.interval.1M",
-                    "1Y": "i18n:enums.interval.1Y",
-                    "1m": "i18n:enums.interval.1m",
-                    "5m": "i18n:enums.interval.5m",
-                    "10m": "i18n:enums.interval.10m",
-                    "15m": "i18n:enums.interval.15m",
-                    "30m": "i18n:enums.interval.30m",
-                    "60m": "i18n:enums.interval.60m",
-                },
+                enum_values=history_bars.unit_enum_values(history_bars.PRODUCT_STOCK),
+                enum_labels=history_bars.unit_enum_labels(history_bars.PRODUCT_STOCK),
                 category=FieldCategory.PARAMETERS,
                 expression_mode=ExpressionMode.FIXED_ONLY,
-                example="1d",
+                example=history_bars.UNIT_DAY,
                 expected_type="str",
+            ),
+            "bar_size": FieldSchema(
+                name="bar_size",
+                type=FieldType.INTEGER,
+                display_name="i18n:fieldNames.OverseasStockHistoricalDataNode.bar_size",
+                description="i18n:fields.OverseasStockHistoricalDataNode.bar_size",
+                default=1,
+                required=True,
+                min_value=1,
+                max_value=history_bars.MINUTE_SIZE_MAX[history_bars.PRODUCT_STOCK],
+                category=FieldCategory.PARAMETERS,
+                expression_mode=ExpressionMode.FIXED_ONLY,
+                example=1,
+                expected_type="int",
+            ),
+            "max_pages": FieldSchema(
+                name="max_pages",
+                type=FieldType.INTEGER,
+                display_name="i18n:fieldNames.OverseasStockHistoricalDataNode.max_pages",
+                description="i18n:fields.OverseasStockHistoricalDataNode.max_pages",
+                default=10,
+                min_value=1,
+                max_value=20,
+                category=FieldCategory.SETTINGS,
+                expression_mode=ExpressionMode.FIXED_ONLY,
+                example=10,
+                expected_type="int",
             ),
             "adjust": FieldSchema(
                 name="adjust",

@@ -1,36 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI IJ_ (Korea sector / industry index).
-
-IJ_ is a Real-time WebSocket TR that pushes per-tick sector / industry
-index updates for KOSPI / KOSDAQ sector codes.  The
-``IJ_RealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + ``tr_key`` — 3-digit sector code, e.g. ``'001'`` for the
-KOSPI composite); the ``IJ_RealResponseBody`` carries the per-tick
-push payload — index value, prior-day change / sign / rate, advancing /
-declining counts, OHLC index values with their formation times, and
-foreign / institutional net trading volume / value.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - ``sign`` enum (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락) is preserved
-      verbatim — same convention as Phase 4b/c/d/e/g chart and ranking TRs.
-    - Decimal scale of index values, currency unit of trading values, and
-      the time-series / aggregation window of cumulative volume / value
-      are NOT declared in the available source — examples use illustrative
-      values only.  ``value``, ``frgsvalue``, ``orgsvalue`` are labelled
-      "백만원" (million KRW) in the in-codebase Korean source — preserved
-      verbatim.
-    - ``frgsvolume`` / ``orgsvolume`` and ``frgsvalue`` / ``orgsvalue``
-      net-trading sign convention (positive = net buy, negative = net sell)
-      mirrors LS-typical convention but is not source-declared — examples
-      show both polarities + zero, no sign assertion.
-    - ``upcode`` 3-digit sector codes (``'001'`` KOSPI composite,
-      ``'301'`` KOSDAQ composite) are LS-documented; other sector codes
-      may appear — consume as returned.  ``examples`` mirror the example
-      script (``src/finance/example/korea_stock/real_IJ_.py``).
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -40,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class IJ_RealRequestHeader(BlockRealRequestHeader):
-    """IJ_ real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class IJ_RealResponseHeader(BlockRealResponseHeader):
-    """IJ_ real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class IJ_RealRequestBody(BaseModel):
-    """IJ_RealRequestBody — WebSocket subscription envelope for sector index push."""
 
     tr_cd: str = Field(
         default="IJ_",
@@ -72,10 +36,6 @@ class IJ_RealRequestBody(BaseModel):
 
 
 class IJ_RealRequest(BaseModel):
-    """IJ_ (sector index) real-time quote subscription request.
-
-    Use ``tr_type='3'`` to subscribe, ``'4'`` to unsubscribe.
-    """
     header: IJ_RealRequestHeader = Field(
         IJ_RealRequestHeader(token="", tr_type="3"),
         title="요청 헤더 (Request header)",
@@ -89,7 +49,6 @@ class IJ_RealRequest(BaseModel):
 
 
 class IJ_RealResponseBody(BaseModel):
-    """IJ_RealResponseBody — sector index push payload (25 fields)."""
 
     time: str = Field(
         ...,
@@ -266,10 +225,6 @@ class IJ_RealResponseBody(BaseModel):
 
 
 class IJ_RealResponse(BaseModel):
-    """IJ_ (sector index) real-time response.
-
-    Complete response model for IJ_ real-time sector index data.
-    """
     header: Optional[IJ_RealResponseHeader]
     body: Optional[IJ_RealResponseBody]
 

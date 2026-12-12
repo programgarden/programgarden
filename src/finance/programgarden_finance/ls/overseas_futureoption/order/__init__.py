@@ -39,15 +39,6 @@ class Order(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBT00100RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCIDBT00100:
-        """
-        LS openAPI의 CIDBT00100 해외선물 신규주문합니다.
-
-        Args:
-            body (O3103InBlock): 입력 데이터입니다.
-
-        Returns:
-            TrO3103: 주문를 위한 TrO3103 인스턴스
-        """
 
         request_data = CIDBT00100Request(
             body={
@@ -73,15 +64,6 @@ class Order(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBT00900RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCIDBT00900:
-        """
-        LS openAPI의 CIDBT00900 해외선물 정정주문합니다.
-
-        Args:
-            body (CIDBT00900InBlock1): 입력 데이터입니다.
-
-        Returns:
-            TrCIDBT00900: 주문를 위한 TrCIDBT00900 인스턴스
-        """
 
         request_data = CIDBT00900Request(
             body={
@@ -107,15 +89,6 @@ class Order(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBT01000RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCIDBT01000:
-        """
-        LS openAPI의 CIDBT01000 해외선물 취소주문합니다.
-
-        Args:
-            body (CIDBT01000InBlock1): 입력 데이터입니다.
-
-        Returns:
-            TrCIDBT01000: 주문를 위한 TrCIDBT01000 인스턴스
-        """
 
         request_data = CIDBT01000Request(
             body={

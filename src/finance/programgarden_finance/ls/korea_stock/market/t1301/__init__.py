@@ -21,12 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1301(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1301 주식시간대별체결조회 클래스입니다.
-
-    특정 종목의 시간대별 체결 내역을 조회합니다.
-    cts_time 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1301Request):
         super().__init__(
@@ -95,7 +89,6 @@ class TrT1301(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1301Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1301Response]:
-        """동기 방식으로 주식시간대별체결 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1301Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1301 response missing continuation data")
@@ -105,7 +98,6 @@ class TrT1301(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1301Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1301Response]:
-        """비동기 방식으로 주식시간대별체결 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1301Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1301 response missing continuation data")

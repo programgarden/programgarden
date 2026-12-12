@@ -21,13 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1516(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1516 업종별종목시세 클래스입니다.
-
-    업종코드로 해당 업종의 종목별 시세(현재가, 등락률, 거래량, PER, 외인/기관 순매수 등)를 조회합니다.
-
-    shcode 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1516Request):
         super().__init__(
@@ -96,18 +89,6 @@ class TrT1516(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1516Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1516Response]:
-        """
-        동기 방식으로 업종별종목시세 전체를 연속조회합니다.
-
-        shcode 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1516Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1516Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1516 response missing continuation data")
@@ -118,18 +99,6 @@ class TrT1516(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1516Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1516Response]:
-        """
-        비동기 방식으로 업종별종목시세 전체를 연속조회합니다.
-
-        shcode 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1516Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1516Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1516 response missing continuation data")

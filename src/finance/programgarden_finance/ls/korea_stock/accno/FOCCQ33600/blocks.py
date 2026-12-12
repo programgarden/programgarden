@@ -1,27 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI FOCCQ33600 (Account Periodic Return Detail).
-
-FOCCQ33600 returns periodic performance metrics for a stock
-account over a date range, broken down at daily / weekly / monthly
-granularity per ``TermTp``. Three response blocks are returned:
-    - ``FOCCQ33600OutBlock1`` (block1): echo-back of the input parameters.
-    - ``FOCCQ33600OutBlock2`` (block2): account-level summary — display
-      name, total trade contract amount, deposits and withdrawals, average
-      invested principal balance, total invested PnL and total invested
-      return rate.
-    - ``FOCCQ33600OutBlock3`` (block3): per-period rows — base date, opening
-      and closing valuation, average invested principal balance, trade
-      contract amount, securities-equivalent in / out flows, evaluation PnL,
-      period return rate and a benchmark index value.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-
-The SDK routes this TR through the Korean-stock account API. An observed
-response using an overseas-stock credential is documented in
-``docs/observed_broker_responses.md``. Route placement does not establish
-asset coverage; KRW report amounts are not USD-only performance.
-"""
 
 from typing import List, Literal, Optional
 
@@ -32,26 +8,19 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class FOCCQ33600RequestHeader(BlockRequestHeader):
-    """FOCCQ33600 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class FOCCQ33600ResponseHeader(BlockResponseHeader):
-    """FOCCQ33600 response header. Standard LS response header schema."""
     pass
 
 
 class FOCCQ33600InBlock1(BaseModel):
-    """FOCCQ33600InBlock1 — input block for account periodic return detail.
-
-    Specify the date range with ``QrySrtDt`` / ``QryEndDt`` (YYYYMMDD) and
-    the per-row granularity with ``TermTp`` (daily / weekly / monthly).
-    """
 
     RecCnt: int = Field(
         default=1,
         title="Record count",
-        description="The owner-supplied official request example sends 1; the input table omits this field.",
+        description="The official request example sends 1; the input table omits this field.",
         examples=[1],
     )
     QrySrtDt: str = Field(
@@ -78,7 +47,6 @@ class FOCCQ33600InBlock1(BaseModel):
 
 
 class FOCCQ33600Request(BaseModel):
-    """FOCCQ33600 full request envelope (header + body + setup options)."""
 
     header: FOCCQ33600RequestHeader = FOCCQ33600RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -95,11 +63,9 @@ class FOCCQ33600Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="FOCCQ33600",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class FOCCQ33600OutBlock1(BaseModel):
-    """FOCCQ33600OutBlock1 — input echo-back block."""
 
     RecCnt: int = Field(default=0, title="Record count", description="Source length 5.")
     AcntNo: str = Field(default="", title="Account number", description="Sensitive account identifier; source length 20.", repr=False)
@@ -128,12 +94,6 @@ class FOCCQ33600OutBlock1(BaseModel):
 
 
 class FOCCQ33600OutBlock2(BaseModel):
-    """FOCCQ33600OutBlock2 — account-level return summary block.
-
-    Returns aggregate metrics across the requested date range: trade
-    contract amount, total deposits and withdrawals, average invested
-    principal balance, total invested PnL and total invested return rate.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -206,13 +166,6 @@ class FOCCQ33600OutBlock2(BaseModel):
 
 
 class FOCCQ33600OutBlock3(BaseModel):
-    """FOCCQ33600OutBlock3 — per-period return detail row.
-
-    Each row describes one period at the granularity selected by ``TermTp``,
-    with opening / closing valuation, average invested principal balance,
-    trade contract amount, securities-equivalent in / out flows, evaluation
-    PnL, period return rate and a benchmark index value.
-    """
 
     BaseDt: str = Field(
         default="",
@@ -305,7 +258,6 @@ class FOCCQ33600OutBlock3(BaseModel):
 
 
 class FOCCQ33600Response(BaseModel):
-    """FOCCQ33600 full API response envelope."""
 
     header: Optional[FOCCQ33600ResponseHeader] = None
     block1: Optional[FOCCQ33600OutBlock1] = Field(

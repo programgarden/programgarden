@@ -1,16 +1,8 @@
-"""
-CCI (Commodity Channel Index, 상품채널지수) 플러그인
-
-전형적인 가격(TP)의 이동평균으로부터의 편차. +100 이상 과매수, -100 이하 과매도.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {period, threshold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 CCI_SCHEMA = PluginSchema(
@@ -44,6 +36,7 @@ CCI_SCHEMA = PluginSchema(
             "description": "oversold: buy signal, overbought: sell signal",
             "enum": ["oversold", "overbought"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low"],
@@ -60,6 +53,7 @@ CCI_SCHEMA = PluginSchema(
             "fields.period": "CCI 계산 기간",
             "fields.threshold": "과매수/과매도 기준값",
             "fields.direction": "방향 (oversold: 매수, overbought: 매도)",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -71,10 +65,6 @@ def calculate_cci(
     closes: List[float],
     period: int = 20,
 ) -> Optional[float]:
-    """
-    CCI = (TP - SMA(TP)) / (0.015 * Mean Deviation)
-    TP = (High + Low + Close) / 3
-    """
     if len(highs) < period or len(lows) < period or len(closes) < period:
         return None
 
@@ -86,7 +76,6 @@ def calculate_cci(
     recent_tp = tp_values[-period:]
     tp_mean = sum(recent_tp) / period
 
-    # Mean Deviation
     mean_dev = sum(abs(tp - tp_mean) for tp in recent_tp) / period
 
     if mean_dev == 0:
@@ -102,13 +91,15 @@ def calculate_cci_series(
     closes: List[float],
     period: int = 20,
 ) -> List[Dict[str, Any]]:
-    """CCI 시계열 계산"""
     if len(highs) < period:
         return []
 
     results = []
+    windowed = (isinstance(period, int) and period >= 1
+                and len(lows) >= len(highs) and len(closes) >= len(highs))
     for i in range(period, len(highs) + 1):
-        cci = calculate_cci(highs[:i], lows[:i], closes[:i], period)
+        lo = i - period if windowed else 0
+        cci = calculate_cci(highs[lo:i], lows[lo:i], closes[lo:i], period)
         tp = (highs[i - 1] + lows[i - 1] + closes[i - 1]) / 3
         if cci is not None:
             results.append({"cci": cci, "typical_price": round(tp, 4)})
@@ -122,7 +113,6 @@ async def cci_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """CCI 조건 평가"""
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -136,6 +126,7 @@ async def cci_condition(
     period = fields.get("period", 20)
     threshold = fields.get("threshold", 100)
     direction = fields.get("direction", "oversold")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -258,12 +249,15 @@ async def cci_condition(
             "typical_price": cci_series[-1]["typical_price"],
         })
 
+        prev_cci = cci_series[-2]["cci"] if len(cci_series) >= 2 else None
         if direction == "oversold":
-            passed_condition = current_cci <= -threshold
+            state_now = current_cci <= -threshold
+            state_prev = (prev_cci <= -threshold) if prev_cci is not None else None
         else:
-            passed_condition = current_cci >= threshold
+            state_now = current_cci >= threshold
+            state_prev = (prev_cci >= threshold) if prev_cci is not None else None
 
-        if passed_condition:
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

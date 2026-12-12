@@ -21,11 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrCSPAQ12200(TRAccnoAbstract):
-    """
-    LS증권 OpenAPI CSPAQ12200 현물계좌예수금 주문가능금액 총평가조회 API용 클래스입니다.
-
-    계좌의 예수금, 주문가능금액, 증거금, 담보, 정산금 등 종합 자산현황을 조회합니다.
-    """
 
     def __init__(
         self,

@@ -19,9 +19,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1941(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t1941 종목별대차거래일간추이 클래스입니다.
-    """
 
     def __init__(self, request_data: T1941Request):
         super().__init__(

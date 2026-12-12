@@ -1,34 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1488 (예상체결가등락율상위조회 / Top expected-conclusion percent-change screen).
-
-t1488 returns the ranked list of Korean stock issues by expected-conclusion
-(auction-anticipated) percent change versus previous close. Filters include
-market division (KOSPI / KOSDAQ), up/down side, session phase (pre-open /
-post-close / latest-quote), target-exclusion bitmask, volume bucket and an
-expected-price / expected-volume window. Pagination uses the ``idx`` cursor
-echoed back in ``t1488OutBlock``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``jongchk`` (target-exclusion bitmask) — bit values listed in the
-      LS source are mirrored verbatim; LS publishes the bit layout for
-      this TR (e.g., ``0x00000080`` = 관리종목).
-    - The output ``OutBlock1.sign`` (전일대비구분) — LS does NOT declare
-      the enum mapping for t1488 in the source available to this
-      codebase. Consume as returned by LS; do not assume the
-      ``1~5`` mapping used by other LS market TRs.
-    - Sign convention of ``change``, currency unit of price / quote /
-      change fields, decimal scale of ``price``/``offerho``/``bidho``,
-      row ordering within ``OutBlock1``, and meaning of ``cnt``
-      (연속일수) counting window are NOT declared in available source —
-      consume as returned by LS.
-    - ``diff`` (LS scale 6.2) is serialized as a JSON string by LS in
-      the example response (e.g., ``"029.01"``, ``"009.66"``); Pydantic
-      coerces to float.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -39,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1488RequestHeader(BlockRequestHeader):
-    """t1488 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1488ResponseHeader(BlockResponseHeader):
-    """t1488 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1488InBlock(BaseModel):
-    """t1488InBlock — input block for the expected-conclusion percent-change top screen."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -146,7 +112,6 @@ class T1488InBlock(BaseModel):
 
 
 class T1488Request(BaseModel):
-    """t1488 request envelope."""
 
     header: T1488RequestHeader = T1488RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -166,7 +131,6 @@ class T1488Request(BaseModel):
 
 
 class T1488OutBlock(BaseModel):
-    """t1488OutBlock — continuation block carrying the ``idx`` paging cursor."""
 
     idx: int = Field(
         ...,
@@ -181,11 +145,6 @@ class T1488OutBlock(BaseModel):
 
 
 class T1488OutBlock1(BaseModel):
-    """t1488OutBlock1 — one ranked expected-conclusion percent-change row.
-
-    Row ordering within the list is NOT declared in the source available to
-    this codebase; consume as returned by LS.
-    """
 
     hname: str = Field(
         default="",
@@ -314,7 +273,6 @@ class T1488OutBlock1(BaseModel):
 
 
 class T1488Response(BaseModel):
-    """t1488 response envelope."""
 
     header: Optional[T1488ResponseHeader]
     cont_block: Optional[T1488OutBlock] = Field(

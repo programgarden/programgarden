@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CIDEQ00800 (Overseas Futures Daily Open Position Balance).
-
-CIDEQ00800 returns the open (outstanding) position balance for overseas futures/options
-on a specified trading date, including position details, P&L, and monetary evaluations.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      Korean source label is appended in parentheses for AI chatbot Korean↔English mapping.
-    - Field length, decimal scale, currency unit, and complete enum mappings are NOT declared
-      in the source available to this codebase. Where ambiguous, descriptions state
-      "consume as returned by LS."
-    - PnL fields (AbrdFutsEvalPnlAmt, FcurrEvalPnlAmt) include positive, negative, and zero
-      examples as required by plan policy.
-    - No example script is available for this TR. All examples are illustrative safe placeholders
-      consistent with the field semantics described in the LS Korean source comments.
-"""
 
 from typing import List, Literal, Optional
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDEQ00800RequestHeader(BlockRequestHeader):
-    """CIDEQ00800 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDEQ00800ResponseHeader(BlockResponseHeader):
-    """CIDEQ00800 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDEQ00800InBlock1(BaseModel):
-    """CIDEQ00800InBlock1 — input block for overseas futures daily open position balance query."""
 
     RecCnt: int = Field(
         default=1,
@@ -57,7 +37,6 @@ class CIDEQ00800InBlock1(BaseModel):
 
 
 class CIDEQ00800Request(BaseModel):
-    """CIDEQ00800 full request envelope (header + body + setup options)."""
 
     header: CIDEQ00800RequestHeader = Field(
         CIDEQ00800RequestHeader(
@@ -89,11 +68,6 @@ class CIDEQ00800Request(BaseModel):
 
 
 class CIDEQ00800OutBlock1(BaseModel):
-    """CIDEQ00800OutBlock1 — input echo block with account identity.
-
-    LS echoes the request inputs plus the resolved account number and password.
-    The per-position detail rows are in OutBlock2.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -128,12 +102,6 @@ class CIDEQ00800OutBlock1(BaseModel):
 
 
 class CIDEQ00800OutBlock2(BaseModel):
-    """CIDEQ00800OutBlock2 — per-position daily open balance detail row (Occurs).
-
-    One record per open position for the queried trading date. Currency unit,
-    decimal scale, and multiplier are not declared in the source available to
-    this codebase — consume values as returned by LS.
-    """
 
     AcntNo: str = Field(
         default="",
@@ -287,7 +255,6 @@ class CIDEQ00800OutBlock2(BaseModel):
 
 
 class CIDEQ00800Response(BaseModel):
-    """CIDEQ00800 full response envelope."""
 
     header: Optional[CIDEQ00800ResponseHeader] = Field(
         None,
@@ -328,7 +295,6 @@ class CIDEQ00800Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

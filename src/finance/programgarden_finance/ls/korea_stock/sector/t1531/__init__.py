@@ -20,11 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1531(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1531 테마별종목 클래스입니다.
-
-    테마명 또는 테마코드로 전체 테마 리스트 및 평균등락률을 조회합니다.
-    """
 
     def __init__(self, request_data: T1531Request):
         super().__init__(

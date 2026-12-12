@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t8454 ((통합)주식시간대별체결2 / unified per-trade tape).
-
-t8454 returns intraday per-trade rows for a Korean stock symbol across the
-unified KRX/NXT venues, returning the trade time, last price, sign, change,
-trade strength, side-resolved volumes/counts, and the originating exchange
-name. Pagination is via ``cts_time`` (continuation cursor).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English; the Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase; consume
-      as returned by LS.
-    - ``cts_time`` is an opaque LS-defined continuation token; pass back
-      verbatim on follow-up requests.
-"""
 
 from typing import Literal, Optional
 
@@ -26,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T8454RequestHeader(BlockRequestHeader):
-    """t8454 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T8454ResponseHeader(BlockResponseHeader):
-    """t8454 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T8454InBlock(BaseModel):
-    """t8454InBlock — input block for the unified per-trade tape query."""
 
     shcode: str = Field(
         default="",
@@ -81,7 +60,6 @@ class T8454InBlock(BaseModel):
 
 
 class T8454OutBlock(BaseModel):
-    """t8454OutBlock — continuation block (echoes ``cts_time`` and exchange-resolved short code)."""
 
     cts_time: str = Field(
         default="",
@@ -98,11 +76,6 @@ class T8454OutBlock(BaseModel):
 
 
 class T8454OutBlock1(BaseModel):
-    """t8454OutBlock1 — per-trade row for the unified tape.
-
-    Time ordering of rows is NOT declared in the source available to this
-    codebase; consume as returned by LS.
-    """
 
     chetime: str = Field(
         default="",
@@ -201,7 +174,6 @@ class T8454OutBlock1(BaseModel):
 
 
 class T8454Request(BaseModel):
-    """t8454 request envelope."""
 
     header: T8454RequestHeader = T8454RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -222,7 +194,6 @@ class T8454Request(BaseModel):
 
 
 class T8454Response(BaseModel):
-    """t8454 response envelope."""
 
     header: Optional[T8454ResponseHeader] = None
     cont_block: Optional[T8454OutBlock] = None

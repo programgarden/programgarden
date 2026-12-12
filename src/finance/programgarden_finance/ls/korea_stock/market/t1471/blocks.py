@@ -1,23 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1471 (시간대별호가잔량추이 / per-bin bid/ask quantity history).
-
-t1471 returns a per-time-bin history of best bid/ask price + quantity, the
-buy/sell delta, the totals across the visible book, and a derived buy ratio
-for a Korean stock symbol. ``gubun`` controls bin granularity (00 = 30s, 01
-= 1m, 02 = 2m, 03 = 3m, ...). Pagination is via ``time``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``gubun`` covers '00' (30s) and '01'..'NN' (N minutes), but the full
-      enum upper bound is NOT declared in the available source; treat as
-      open-ended LS-defined codes.
-    - ``msrate`` formula (buy / (buy + sell)? buy / total?) is NOT declared
-      in the available source.
-    - ``totsun`` (순매수 — net buy) sign convention is NOT declared.
-    - ``time`` is an opaque LS-defined continuation token.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -28,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1471RequestHeader(BlockRequestHeader):
-    """t1471 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1471ResponseHeader(BlockResponseHeader):
-    """t1471 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1471InBlock(BaseModel):
-    """t1471InBlock — input block for the per-bin bid/ask quantity history query."""
 
     shcode: str = Field(
         ...,
@@ -78,7 +55,6 @@ class T1471InBlock(BaseModel):
 
 
 class T1471Request(BaseModel):
-    """t1471 request envelope."""
 
     header: T1471RequestHeader = T1471RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -98,7 +74,6 @@ class T1471Request(BaseModel):
 
 
 class T1471OutBlock(BaseModel):
-    """t1471OutBlock — continuation block (cursor + current-price snapshot)."""
 
     time: str = Field(
         ...,
@@ -139,7 +114,6 @@ class T1471OutBlock(BaseModel):
 
 
 class T1471OutBlock1(BaseModel):
-    """t1471OutBlock1 — per-time-bin best bid/ask + totals row."""
 
     time: str = Field(
         ...,
@@ -216,7 +190,6 @@ class T1471OutBlock1(BaseModel):
 
 
 class T1471Response(BaseModel):
-    """t1471 response envelope."""
 
     header: Optional[T1471ResponseHeader]
     cont_block: Optional[T1471OutBlock] = Field(

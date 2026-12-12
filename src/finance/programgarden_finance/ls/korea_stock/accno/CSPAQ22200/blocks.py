@@ -1,30 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAQ22200 (Cash Account Deposit / Orderable / Total Valuation v2).
-
-CSPAQ22200 is a sibling of ``CSPAQ12200``: it returns a comprehensive
-asset snapshot for a Korean cash equity account with focus on the credit
-collateral side — credit-collateral order amount, credit collateral
-posted (cash and substitute), credit-set guarantee, original / sub
-collateral totals, post-change collateral ratio, required and shortfall
-collateral amounts, and the sell-side collateralized loan amount.
-
-⚠ Field semantic change (2026-04-11 LS Securities, 12:00 KST):
-    ``MgnRat100pctOrdAbleAmt`` now exposes the **미수주문가능금액**
-    (orderable amount eligible for 미수 / credit ordering); the legacy
-    증거금률 100% 주문가능 금액 semantic was migrated to the newly added
-    ``RcvblUablOrdAbleAmt`` (미수불가주문가능금액). Callers that previously
-    read ``MgnRat100pctOrdAbleAmt`` for 증거금률 100% must migrate to
-    ``RcvblUablOrdAbleAmt``.
-
-Two response blocks are returned:
-    - ``CSPAQ22200OutBlock1`` (block1): minimal echo-back (managing branch
-      number is currently unused).
-    - ``CSPAQ22200OutBlock2`` (block2): the asset / collateral snapshot
-      described above.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import Literal, Optional
 
@@ -35,21 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAQ22200RequestHeader(BlockRequestHeader):
-    """CSPAQ22200 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAQ22200ResponseHeader(BlockResponseHeader):
-    """CSPAQ22200 response header. Standard LS response header schema."""
     pass
 
 
 class CSPAQ22200InBlock1(BaseModel):
-    """CSPAQ22200InBlock1 — input block for cash account deposit / orderable / total valuation v2.
-
-    The single ``BalCreTp`` flag scopes the snapshot to a specific balance
-    creation source.
-    """
 
     BalCreTp: Literal["0", "1", "2", "3", "4", "5", "6"] = Field(
         default="0",
@@ -67,7 +33,6 @@ class CSPAQ22200InBlock1(BaseModel):
 
 
 class CSPAQ22200Request(BaseModel):
-    """CSPAQ22200 full request envelope (header + body + setup options)."""
 
     header: CSPAQ22200RequestHeader = CSPAQ22200RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -83,16 +48,11 @@ class CSPAQ22200Request(BaseModel):
         rate_limit_seconds=1,
         on_rate_limit="wait",
         rate_limit_key="CSPAQ22200",
+        rate_limit_from_reply=True,
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class CSPAQ22200OutBlock1(BaseModel):
-    """CSPAQ22200OutBlock1 — minimal input echo-back block.
-
-    Note: the ``MgmtBrnNo`` field is currently unused upstream and may be
-    returned as an empty string.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -118,17 +78,6 @@ class CSPAQ22200OutBlock1(BaseModel):
 
 
 class CSPAQ22200OutBlock2(BaseModel):
-    """CSPAQ22200OutBlock2 — asset / credit-collateral snapshot block.
-
-    Returns the cash-equity account snapshot with emphasis on the credit
-    collateral side: orderable amounts, credit collateral posted (cash and
-    substitute), credit-set guarantee, sub / original collateral totals,
-    post-change collateral ratio, required and shortfall collateral
-    amounts, and the sell-side collateralized loan.
-
-    See module docstring for the 2026-04-11 semantic migration of
-    ``MgnRat100pctOrdAbleAmt`` and the new ``RcvblUablOrdAbleAmt`` field.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -459,7 +408,6 @@ class CSPAQ22200OutBlock2(BaseModel):
 
 
 class CSPAQ22200Response(BaseModel):
-    """CSPAQ22200 full API response envelope."""
 
     header: Optional[CSPAQ22200ResponseHeader] = None
     block1: Optional[CSPAQ22200OutBlock1] = Field(

@@ -1,15 +1,3 @@
-"""Broker-agnostic LS Securities features.
-
-EN:
-    Hosts WebSocket TRs that do not depend on a specific broker credential
-    type (overseas_stock / overseas_futureoption / korea_stock). Currently
-    exposes the JIF (Market Status) real-time stream.
-
-KO:
-    특정 broker credential 타입에 종속되지 않는 LS증권 공용 기능을
-    모아둔 네임스페이스입니다. 현재는 JIF(장운영정보) 실시간 스트림을
-    제공합니다.
-"""
 
 from typing import Dict
 
@@ -20,19 +8,6 @@ from .real import Real
 
 
 class Common:
-    """Broker-agnostic entry point exposing common real-time TRs.
-
-    EN:
-        Mirrors the OverseasStock/OverseasFutureoption/KoreaStock shape:
-        instances are keyed by ``token_manager`` identity so multiple
-        broker flows share a single WebSocket session.
-
-    KO:
-        OverseasStock/OverseasFutureoption/KoreaStock 와 동일한 구조로,
-        ``token_manager`` 식별자별로 Real 인스턴스를 공유합니다.
-        여러 broker 경로가 단일 WebSocket 세션을 재사용할 수 있도록
-        _real_instances 캐시를 유지합니다.
-    """
 
     _real_instances: Dict[int, "Real"] = {}
 

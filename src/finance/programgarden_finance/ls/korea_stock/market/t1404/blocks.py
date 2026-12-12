@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1404 (관리/불성실/투자유의조회 / supervision flags screen).
-
-t1404 lists Korean stock issues currently flagged under one of four
-supervision categories: 관리종목 (administrative issues), 불성실공시 (disclosure
-violations), 투자유의 (investment caution), or 투자환기 (investment alert).
-Pagination is via ``cts_shcode``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``reason`` text values, ``date``/``edate`` semantics (designation /
-      release date conventions), ``tprice`` reference-date pricing scale,
-      and ``cts_shcode`` token format are NOT declared in the available
-      source; consume as returned by LS.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1404RequestHeader(BlockRequestHeader):
-    """t1404 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1404ResponseHeader(BlockResponseHeader):
-    """t1404 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1404InBlock(BaseModel):
-    """t1404InBlock — input block for the supervision flags screen."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -62,7 +42,6 @@ class T1404InBlock(BaseModel):
 
 
 class T1404Request(BaseModel):
-    """t1404 request envelope."""
 
     header: T1404RequestHeader = T1404RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -82,7 +61,6 @@ class T1404Request(BaseModel):
 
 
 class T1404OutBlock(BaseModel):
-    """t1404OutBlock — continuation block (echoes ``cts_shcode``)."""
 
     cts_shcode: str = Field(
         ...,
@@ -93,7 +71,6 @@ class T1404OutBlock(BaseModel):
 
 
 class T1404OutBlock1(BaseModel):
-    """t1404OutBlock1 — per-issue supervision row."""
 
     hname: str = Field(
         ...,
@@ -176,7 +153,6 @@ class T1404OutBlock1(BaseModel):
 
 
 class T1404Response(BaseModel):
-    """t1404 response envelope."""
 
     header: Optional[T1404ResponseHeader]
     cont_block: Optional[T1404OutBlock] = Field(

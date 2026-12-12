@@ -20,20 +20,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.order.CIDBT01
 
 
 class TrCIDBT01000(TROrderAbstract):
-    """
-    LS증권 OpenAPI의 CIDBT01000 해외선물 취소주문을 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: CIDBT01000Request,
     ):
-        """
-        TrCIDBT01000 생성자
-
-        Args:
-            request_data (CIDBT01000Request): 해외선물 취소주문을 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,

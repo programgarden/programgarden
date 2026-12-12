@@ -20,9 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrG3101(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI의 g3101 시세 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
@@ -39,7 +36,6 @@ class TrG3101(TRRequestAbstract, RetryReqAbstract):
         if not isinstance(self.request_data, G3101Request):
             raise TrRequestDataNotFoundException()
 
-        # generic helper delegates HTTP/serialization
         self._generic: GenericTR[G3101Response] = GenericTR[G3101Response](self.request_data, self._build_response, url=URLS.MARKET_URL)
 
     def _build_response(self, resp: Optional[object], resp_json: Optional[Dict[str, Any]], resp_headers: Optional[Dict[str, Any]], exc: Optional[Exception]) -> G3101Response:
@@ -60,12 +56,14 @@ class TrG3101(TRRequestAbstract, RetryReqAbstract):
         error_msg: Optional[str] = None
         if exc is not None:
             error_msg = str(exc)
-            logger.error(f"g3101 request failed: {exc}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"g3101 request failed: {exc}")
         elif is_error_status:
             error_msg = f"HTTP {status}"
             if resp_json.get("rsp_msg"):
                 error_msg = f"{error_msg}: {resp_json['rsp_msg']}"
-            logger.error(f"g3101 request failed with status: {error_msg}")
+            if getattr(getattr(getattr(self, "request_data", None), "options", None), "log_failures", True):
+                logger.error(f"g3101 request failed with status: {error_msg}")
 
         result = G3101Response(
             header=header,
@@ -82,8 +80,8 @@ class TrG3101(TRRequestAbstract, RetryReqAbstract):
     def req(self) -> G3101Response:
         return self._generic.req()
 
-    async def req_async(self) -> G3101Response:
-        return await self._generic.req_async()
+    async def req_async(self, session=None) -> G3101Response:
+        return await self._generic.req_async(session=session)
 
     async def _req_async_with_session(self, session: aiohttp.ClientSession) -> G3101Response:
         if hasattr(self._generic, "_req_async_with_session"):

@@ -1,10 +1,3 @@
-"""
-ProgramGarden Core - AI 노드 정의
-
-AI Agent 시스템을 구성하는 노드:
-- LLMModelNode: LLM API 연결 제공 (BrokerNode 패턴)
-- AIAgentNode: 범용 AI 에이전트 (tool 엣지로 연결된 기존 노드를 도구로 활용)
-"""
 
 from typing import Optional, Dict, Any, List, Literal, ClassVar
 
@@ -42,9 +35,6 @@ class LLMModelNode(BaseNode):
     type: Literal["LLMModelNode"] = "LLMModelNode"
     category: NodeCategory = NodeCategory.AI
 
-    # 연결(자격증명) 선언 — 챗봇/편집기/검증기 공용. AI 모델 키는 실행에 반드시 필요하다.
-    # missing="ask" (오너 결정 2026-09-28): 키가 없으면 챗봇이 먼저 등록을 묻고, 사용자가
-    # "키 없이 진행" 이라고 명시할 때만 초안으로 저장한다("draft" 의 조용한 자동 초안과 구분).
     _connection: ClassVar[Dict[str, Any]] = {
         "purpose": "ai",
         "need": "run",
@@ -55,7 +45,6 @@ class LLMModelNode(BaseNode):
     }
 
 
-    # === LLM 설정 ===
     credential_id: Optional[str] = Field(
         default=None,
         description="LLM API credential (llm_openai, llm_anthropic, llm_deepseek 등)",
@@ -101,7 +90,7 @@ class LLMModelNode(BaseNode):
     _features: ClassVar[List[str]] = [
         "Supports four LLM providers: llm_openai, llm_anthropic, llm_deepseek, llm_google via credential_id",
         "Credential template: credential_id must reference a credential of kind llm_openai, llm_anthropic, llm_deepseek or llm_google — the only kinds the node allowlist, the executor provider map and the server registration form accept. Its data fields are api_key (password, required), provider (hidden, fixed by the kind) and optional base_url / organization; the workflow DSL also needs a matching top-level credentials[] entry with the same credential_id.",
-        "At real use the user must register their own AI provider API key (OpenAI / Anthropic / DeepSeek / Google Gemini) as a credential of that kind and select it in this node. Building, validating and saving do not need the key; running does. dry_run and validation replay never call the LLM, so a missing, empty or wrong key is only detected at a real run — a passing test does not prove the key works.",
+        "At real use the user must register their own AI provider API key (OpenAI / Anthropic / DeepSeek / Google Gemini) as a credential of that kind and select it in this node. Building, validating and saving do not need the key; running does. A missing, empty or wrong key is only detected at a real run.",
         "LLM credentials are never auto-bound: unlike a single registered broker account, a registered LLM key is not attached automatically (the server cannot verify that the key's provider matches the configured model); the user selects it in this node explicitly.",
         "What fails without it: save-time validation raises UNKNOWN_CREDENTIAL when credential_id is not declared in credentials[]; starting a run is refused (CREDENTIAL_REQUIRED_TO_RUN when no llm_* credential is registered, CREDENTIAL_REBIND_REQUIRED when one is registered but not selected); at the first real call an invalid key surfaces as an LLM authentication error and the agent node fails loudly.",
         "Match the credential kind to the model string: llm_openai → gpt-4o / gpt-4o-mini, llm_anthropic → claude-*, llm_deepseek → deepseek-*, llm_google → gemini-*. Routing follows the model string; the credential only supplies the key and endpoint, so a mismatch shows up as an authentication error.",
@@ -206,7 +195,7 @@ class LLMModelNode(BaseNode):
         },
     ]
     _node_guide: ClassVar[Dict[str, Any]] = {
-        "input_handling": "credential_id is mandatory and fixed (no expressions). It must reference a registered credential of kind llm_openai, llm_anthropic, llm_deepseek or llm_google whose api_key the user entered themselves; until the user registers and selects such a key the workflow can be built and saved but not run. Because the key is required to run, the chatbot asks the user to register the AI-model key before building (connection.missing='ask'); it only saves a key-free draft when the user explicitly says to proceed without it. Set model to the exact model ID for that provider. No data input is needed — this node only establishes the API connection.",
+        "input_handling": 'credential_id is mandatory and fixed (no expressions). It must reference a registered credential of kind llm_openai, llm_anthropic, llm_deepseek or llm_google whose api_key the user entered themselves; until the user registers and selects such a key the workflow can be built and saved but not run. Set model to the exact model ID for that provider. No data input is needed — this node only establishes the API connection.',
         "output_consumption": "The 'connection' output port uses edge type 'ai_model', NOT 'main'. Connect it to AIAgentNode's ai_model input. The connection object is not a data value — it is an internal LLM client handle passed to the agent.",
         "common_combinations": [
             "LLMModelNode → AIAgentNode (ai_model edge) — always paired",
@@ -239,7 +228,7 @@ class LLMModelNode(BaseNode):
     _version: ClassVar[str] = "1.1.0"
     _updated_at: ClassVar[str] = "2026-09-28"
     _change_note: ClassVar[Optional[str]] = (
-        "connection.missing='ask' — chatbot asks the user to register the AI-model key before build"
+        "connection.missing='ask' — the AI-model key must be registered before running"
     )
 
     @classmethod
@@ -335,7 +324,6 @@ class AIAgentNode(BaseNode):
     type: Literal["AIAgentNode"] = "AIAgentNode"
     category: NodeCategory = NodeCategory.AI
 
-    # 실시간 노드에서 직접 연결 차단 (ThrottleNode 경유 필수)
     _connection_rules: ClassVar[List[ConnectionRule]] = [
         ConnectionRule(
             deny_direct_from=REALTIME_SOURCE_NODE_TYPES,
@@ -346,7 +334,6 @@ class AIAgentNode(BaseNode):
         ),
     ]
 
-    # 런타임 rate limit: 기본 60초 간격 (사용자 cooldown_sec이 우선), 동시 실행 1개
     _rate_limit: ClassVar[Optional[RateLimitConfig]] = RateLimitConfig(
         min_interval_sec=60,
         max_concurrent=1,
@@ -373,7 +360,7 @@ class AIAgentNode(BaseNode):
     }
     _features: ClassVar[List[str]] = [
         "Needs an AI API key indirectly: AIAgentNode has no credential field of its own. It calls the LLM only through the LLMModelNode wired by an 'ai_model' edge, and that LLMModelNode must be bound to a registered llm_* credential holding the user's AI provider API key.",
-        "Every real execution spends the user's own AI provider quota (token usage is reported per call); the user must register their OpenAI / Anthropic / DeepSeek / Google Gemini API key before the workflow can run. Building, validating and saving do not require it, and validation replay never calls the LLM.",
+        "Every real execution spends the user's own AI provider quota (token usage is reported per call); the user must register their OpenAI / Anthropic / DeepSeek / Google Gemini API key before the workflow can run. Building, validating and saving do not require it.",
         "Without a bound key the run never starts: run/deploy is refused with CREDENTIAL_REQUIRED_TO_RUN (key not registered) or CREDENTIAL_REBIND_REQUIRED (registered but not selected in the LLMModelNode); without an ai_model edge at all the workflow fails static validation ('no LLM model connected').",
         "Stateless per execution — no conversation memory. Current data is fetched via tool calls each cycle.",
         "Tool edges: any node connected via 'tool' edge type becomes an LLM-callable function. All connected tools are passed to the LLM; tool selection is handled by the LLM's own reasoning.",
@@ -382,6 +369,7 @@ class AIAgentNode(BaseNode):
         "Real-time node direct connection is blocked (ERROR). Use ThrottleNode as intermediary for real-time data sources.",
         "cooldown_sec (default 60) prevents the agent from executing more often than once per minute",
         "max_total_tokens (default 100,000) caps total token spend per execution cycle",
+        "Runs once per cycle even right after a quote / bars / watchlist node; it runs once per symbol only when its config references {{ item }} / {{ index }} / {{ total }}",
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -530,7 +518,6 @@ class AIAgentNode(BaseNode):
         ],
     }
 
-    # === 프롬프트 ===
     preset: Optional[str] = Field(
         default=None,
         description="프리셋 (risk_manager, news_analyst 등)",
@@ -544,7 +531,6 @@ class AIAgentNode(BaseNode):
         description="사용자 지시 ({{ }} 표현식 지원)",
     )
 
-    # === 출력 (내장 Output Parser) ===
     output_format: Literal["text", "json", "structured"] = Field(
         default="text",
         description="출력 형식",
@@ -554,7 +540,6 @@ class AIAgentNode(BaseNode):
         description="structured 모드용 출력 스키마",
     )
 
-    # === 고급 설정 ===
     max_tool_calls: int = Field(
         default=10,
         description="실행당 최대 Tool 호출 수",
@@ -572,13 +557,11 @@ class AIAgentNode(BaseNode):
         description="Tool 호출 실패 시 전략",
     )
 
-    # === 토큰 제한 ===
     max_total_tokens: int = Field(
         default=100000,
         description="실행당 최대 총 토큰 수 (입력+출력 합계, 0=무제한)",
     )
 
-    # === 포트 정의 ===
     _inputs: List[InputPort] = [
         InputPort(
             name="trigger",
@@ -620,9 +603,6 @@ class AIAgentNode(BaseNode):
     @classmethod
     def get_field_schema(cls) -> Dict[str, FieldSchema]:
         return {
-            # ═══════════════════════════════════════════════════════════
-            # PARAMETERS 탭 (핵심: 프리셋 + 프롬프트 + 출력)
-            # ═══════════════════════════════════════════════════════════
             "preset": FieldSchema(
                 name="preset",
                 type=FieldType.ENUM,
@@ -697,9 +677,6 @@ class AIAgentNode(BaseNode):
                 },
             ),
 
-            # ═══════════════════════════════════════════════════════════
-            # SETTINGS 탭 (고급: 기본값으로 충분, 필요 시 조정)
-            # ═══════════════════════════════════════════════════════════
             "max_tool_calls": FieldSchema(
                 name="max_tool_calls",
                 type=FieldType.INTEGER,

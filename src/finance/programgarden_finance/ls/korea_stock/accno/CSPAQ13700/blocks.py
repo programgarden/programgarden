@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAQ13700 (Cash Account Order Execution History).
-
-CSPAQ13700 returns the cash-equity account's order and execution history
-for a target trading day, in three response blocks:
-    - ``CSPAQ13700OutBlock1`` (block1): echo-back of the input parameters
-      (market scope, side filter, symbol filter, fill filter, target date,
-      starting order number, ordering, order pattern).
-    - ``CSPAQ13700OutBlock2`` (block2): summary aggregates — total filled
-      and ordered quantities and amounts split by buy / sell.
-    - ``CSPAQ13700OutBlock3`` (block3): per-order detail rows including
-      original order number (for modify / cancel chains), order quantity /
-      price, fill quantity / price, fill timing and order metadata.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import List, Literal, Optional
 
@@ -25,22 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAQ13700RequestHeader(BlockRequestHeader):
-    """CSPAQ13700 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAQ13700ResponseHeader(BlockResponseHeader):
-    """CSPAQ13700 response header. Standard LS response header schema."""
     pass
 
 
 class CSPAQ13700InBlock1(BaseModel):
-    """CSPAQ13700InBlock1 — input block for cash account order execution history.
-
-    Defaults select all markets, both sides, all symbols, all orders (filled
-    and unfilled), starting from the highest order number on the current
-    trading day. Adjust the filters to scope the query.
-    """
 
     OrdMktCode: str = Field(
         default="00",
@@ -126,7 +101,6 @@ class CSPAQ13700InBlock1(BaseModel):
 
 
 class CSPAQ13700Request(BaseModel):
-    """CSPAQ13700 full request envelope (header + body + setup options)."""
 
     header: CSPAQ13700RequestHeader = CSPAQ13700RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -143,11 +117,9 @@ class CSPAQ13700Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="CSPAQ13700",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class CSPAQ13700OutBlock1(BaseModel):
-    """CSPAQ13700OutBlock1 — input echo-back block."""
 
     OrdMktCode: str = Field(
         default="00",
@@ -200,11 +172,6 @@ class CSPAQ13700OutBlock1(BaseModel):
 
 
 class CSPAQ13700OutBlock2(BaseModel):
-    """CSPAQ13700OutBlock2 — order execution summary block.
-
-    Returns aggregate execution / order quantities and amounts split by
-    buy / sell side, scoped to the requested filters.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -257,12 +224,6 @@ class CSPAQ13700OutBlock2(BaseModel):
 
 
 class CSPAQ13700OutBlock3(BaseModel):
-    """CSPAQ13700OutBlock3 — per-order execution detail row.
-
-    Each row describes one order placed within the requested scope, with
-    fill quantity / price, original order number for modify / cancel chains,
-    fill timing, price-type metadata, and order channel.
-    """
 
     OrdDt: str = Field(
         default="",
@@ -447,7 +408,6 @@ class CSPAQ13700OutBlock3(BaseModel):
 
 
 class CSPAQ13700Response(BaseModel):
-    """CSPAQ13700 full API response envelope."""
 
     header: Optional[CSPAQ13700ResponseHeader] = None
     block1: Optional[CSPAQ13700OutBlock1] = Field(

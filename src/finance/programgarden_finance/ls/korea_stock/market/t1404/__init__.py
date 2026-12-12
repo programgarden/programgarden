@@ -21,12 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1404(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1404 관리/불성실/투자유의조회 클래스입니다.
-
-    관리종목, 불성실공시, 투자유의, 투자환기 종목을 조회합니다.
-    cts_shcode 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1404Request):
         super().__init__(
@@ -95,7 +89,6 @@ class TrT1404(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1404Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1404Response]:
-        """동기 방식으로 관리/불성실/투자유의 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1404Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1404 response missing continuation data")
@@ -105,7 +98,6 @@ class TrT1404(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1404Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1404Response]:
-        """비동기 방식으로 관리/불성실/투자유의 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1404Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1404 response missing continuation data")

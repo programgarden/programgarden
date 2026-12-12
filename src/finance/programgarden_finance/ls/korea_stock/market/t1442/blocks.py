@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1442 (신고/신저가 / 52-week-style new-high / new-low screen).
-
-t1442 returns Korean stock issues currently breaking out to a new high or new
-low across one of eight lookback windows (previous day, 5/10/20/60/90 days,
-52-week, year-to-date), with optional 일시돌파 vs. 돌파유지 (transient vs.
-sustained) filtering. Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``jc_num`` / ``jc_num2`` (target-exclusion bitmasks) bit semantics
-      are NOT declared in the available source.
-    - ``pastsign`` / ``pastchange`` / ``pastdiff`` reference comparison
-      window relationship to ``type2`` is NOT declared explicitly; consume
-      as returned by LS.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -26,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1442RequestHeader(BlockRequestHeader):
-    """t1442 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1442ResponseHeader(BlockResponseHeader):
-    """t1442 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1442InBlock(BaseModel):
-    """t1442InBlock — input block for the new-high / new-low screen."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -105,7 +84,6 @@ class T1442InBlock(BaseModel):
 
 
 class T1442Request(BaseModel):
-    """t1442 request envelope."""
 
     header: T1442RequestHeader = T1442RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -125,7 +103,6 @@ class T1442Request(BaseModel):
 
 
 class T1442OutBlock(BaseModel):
-    """t1442OutBlock — continuation block (paging cursor)."""
 
     idx: int = Field(
         ...,
@@ -136,7 +113,6 @@ class T1442OutBlock(BaseModel):
 
 
 class T1442OutBlock1(BaseModel):
-    """t1442OutBlock1 — per-issue new-high / new-low row."""
 
     shcode: str = Field(
         ...,
@@ -207,7 +183,6 @@ class T1442OutBlock1(BaseModel):
 
 
 class T1442Response(BaseModel):
-    """t1442 response envelope."""
 
     header: Optional[T1442ResponseHeader]
     cont_block: Optional[T1442OutBlock] = Field(

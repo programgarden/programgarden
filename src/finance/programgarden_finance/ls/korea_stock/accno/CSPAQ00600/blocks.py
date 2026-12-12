@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAQ00600 (Account Credit Limit Inquiry).
-
-CSPAQ00600 returns the credit / margin limit and orderable amount / quantity
-for a Korean cash-equity account on a per-symbol basis. Two response blocks
-are returned:
-    - ``CSPAQ00600OutBlock1`` (block1): echo-back of the input parameters
-      together with the resolved account number and password (server-side
-      only, never returned in plaintext).
-    - ``CSPAQ00600OutBlock2`` (block2): credit limit / used amount across the
-      different loan classifications (general credit, market-making credit,
-      treasury-stock credit), orderable amount / quantity for the requested
-      symbol at the requested price, deposited assets, collateral ratios,
-      and per-symbol margin requirements.
-
-Symbol numbering convention: LS CSPA-family TRs use the LS-prefixed format
-(``"A" + 6-digit stock code``), e.g., ``"A005930"`` for Samsung Electronics.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import Literal, Optional
 
@@ -29,21 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAQ00600RequestHeader(BlockRequestHeader):
-    """CSPAQ00600 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAQ00600ResponseHeader(BlockResponseHeader):
-    """CSPAQ00600 response header. Standard LS response header schema."""
     pass
 
 
 class CSPAQ00600InBlock1(BaseModel):
-    """CSPAQ00600InBlock1 — input block for account credit limit inquiry.
-
-    Targets a single symbol at a candidate order price; the response reports
-    the credit limit and the orderable amount / quantity for that scenario.
-    """
 
     LoanDtlClssCode: str = Field(
         default="",
@@ -89,7 +61,6 @@ class CSPAQ00600InBlock1(BaseModel):
 
 
 class CSPAQ00600Request(BaseModel):
-    """CSPAQ00600 full request envelope (header + body + setup options)."""
 
     header: CSPAQ00600RequestHeader = CSPAQ00600RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -106,15 +77,9 @@ class CSPAQ00600Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="CSPAQ00600",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class CSPAQ00600OutBlock1(BaseModel):
-    """CSPAQ00600OutBlock1 — input echo-back block.
-
-    Returns the resolved account context (account number, redacted password)
-    and the input parameters as observed by the server.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -167,13 +132,6 @@ class CSPAQ00600OutBlock1(BaseModel):
 
 
 class CSPAQ00600OutBlock2(BaseModel):
-    """CSPAQ00600OutBlock2 — credit limit and orderable amount block.
-
-    Returns the credit-limit ceilings, used amounts across loan
-    classifications, the orderable amount / quantity at the requested order
-    price, deposited assets, collateral ratios and per-symbol margin
-    requirements.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -333,7 +291,6 @@ class CSPAQ00600OutBlock2(BaseModel):
 
 
 class CSPAQ00600Response(BaseModel):
-    """CSPAQ00600 full API response envelope."""
 
     header: Optional[CSPAQ00600ResponseHeader] = None
     block1: Optional[CSPAQ00600OutBlock1] = Field(

@@ -1,15 +1,3 @@
-"""
-ProgramGarden Core - SQL Base Classes
-
-SQL 데이터베이스 노드를 위한 베이스 클래스:
-- BaseSQLNode: SQL 데이터베이스 공통 기능
-
-계층 구조:
-    BaseStorageNode
-        │
-        └── BaseSQLNode (이 파일)
-                └── SQLiteNode
-"""
 
 from typing import List, Optional, Literal, TYPE_CHECKING
 
@@ -23,26 +11,12 @@ if TYPE_CHECKING:
 
 
 class BaseSQLNode(BaseStorageNode):
-    """
-    SQL 데이터베이스 노드의 공통 베이스 클래스
     
-    두 가지 운영 모드 지원:
-    - execute_query: 직접 SQL 쿼리 실행
-    - simple: GUI 기반 간단 조작 (select, insert, update, delete, upsert)
-    
-    공통 기능:
-    - 쿼리 실행 인터페이스
-    - 파라미터 바인딩 (SQL 인젝션 방지)
-    - 트랜잭션 관리
-    """
-    
-    # 운영 모드 (공통)
     operation: Literal["execute_query", "simple"] = Field(
         default="simple",
         description="운영 모드: execute_query(직접 SQL) 또는 simple(GUI 기반)",
     )
     
-    # execute_query 모드 전용 필드
     query: Optional[str] = Field(
         default=None,
         description="실행할 SQL 쿼리 (execute_query 모드)",
@@ -52,7 +26,6 @@ class BaseSQLNode(BaseStorageNode):
         description="쿼리 파라미터 (execute_query 모드)",
     )
     
-    # simple 모드 전용 필드
     table: Optional[str] = Field(
         default=None,
         description="테이블 이름 (simple 모드)",
@@ -78,7 +51,6 @@ class BaseSQLNode(BaseStorageNode):
         description="충돌 시 기준 컬럼 (upsert용)",
     )
     
-    # 입력 포트 - 동적 데이터 바인딩
     _inputs: List[InputPort] = [
         InputPort(
             name="trigger",
@@ -94,7 +66,6 @@ class BaseSQLNode(BaseStorageNode):
         ),
     ]
     
-    # 출력 포트
     _outputs: List[OutputPort] = [
         OutputPort(
             name="rows",

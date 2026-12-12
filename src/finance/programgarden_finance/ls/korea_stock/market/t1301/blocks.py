@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1301 (주식시간대별체결조회 / per-trade tape, KRX-only).
-
-t1301 returns intraday per-trade rows for a Korean stock symbol on KRX, with
-trade time, last price, sign, change, trade strength, side-resolved volumes
-and counts, and net-trade aggregates. Pagination is via ``cts_time``. Use
-t8454 for the unified KRX/NXT version.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase; consume
-      as returned by LS.
-    - ``cts_time`` is an opaque LS-defined continuation token; pass back
-      verbatim on follow-up requests.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -26,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1301RequestHeader(BlockRequestHeader):
-    """t1301 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1301ResponseHeader(BlockResponseHeader):
-    """t1301 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1301InBlock(BaseModel):
-    """t1301InBlock — input block for the per-trade tape query."""
 
     shcode: str = Field(
         ...,
@@ -71,7 +50,6 @@ class T1301InBlock(BaseModel):
 
 
 class T1301Request(BaseModel):
-    """t1301 request envelope."""
 
     header: T1301RequestHeader = T1301RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -91,7 +69,6 @@ class T1301Request(BaseModel):
 
 
 class T1301OutBlock(BaseModel):
-    """t1301OutBlock — continuation block (echoes ``cts_time``)."""
 
     cts_time: str = Field(
         ...,
@@ -102,11 +79,6 @@ class T1301OutBlock(BaseModel):
 
 
 class T1301OutBlock1(BaseModel):
-    """t1301OutBlock1 — per-trade row.
-
-    Time ordering of rows is NOT declared in the source available to this
-    codebase; consume as returned by LS.
-    """
 
     chetime: str = Field(
         ...,
@@ -199,7 +171,6 @@ class T1301OutBlock1(BaseModel):
 
 
 class T1301Response(BaseModel):
-    """t1301 response envelope."""
 
     header: Optional[T1301ResponseHeader]
     cont_block: Optional[T1301OutBlock] = Field(

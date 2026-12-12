@@ -1,16 +1,3 @@
-"""
-Doji (도지) 플러그인
-
-시가와 종가가 거의 같은 십자형 캔들. 추세 전환 경고 신호.
-- standard: 일반 도지 (십자형)
-- long_legged: 장다리 도지 (긴 위아래 꼬리)
-- dragonfly: 잠자리 도지 (긴 아래꼬리, 위꼬리 없음)
-- gravestone: 비석 도지 (긴 위꼬리, 아래꼬리 없음)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, open, high, low, close, ...}, ...]
-- fields: {doji_type, body_threshold}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -63,7 +50,6 @@ DOJI_SCHEMA = PluginSchema(
 
 
 def detect_doji(candle: Dict[str, float], body_threshold: float = 0.1) -> Dict[str, Any]:
-    """도지 감지 및 유형 분류"""
     o, h, l, c = candle["open"], candle["high"], candle["low"], candle["close"]
     total_range = h - l
     if total_range <= 0:
@@ -79,7 +65,6 @@ def detect_doji(candle: Dict[str, float], body_threshold: float = 0.1) -> Dict[s
     upper_shadow = h - max(o, c)
     lower_shadow = min(o, c) - l
 
-    # 유형 분류
     upper_pct = upper_shadow / total_range
     lower_pct = lower_shadow / total_range
 
@@ -107,7 +92,6 @@ async def doji_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Doji 조건 평가"""
     mapping = field_mapping or {}
     open_field = mapping.get("open_field", "open")
     high_field = mapping.get("high_field", "high")
@@ -197,7 +181,6 @@ async def doji_condition(
 
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-        # 마지막 캔들 결과
         if rows_sorted:
             try:
                 last_candle = {

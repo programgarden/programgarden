@@ -1,20 +1,15 @@
-"""
-ProgramGarden Core - Trigger Nodes
-
-Trigger/filter nodes:
-- ScheduleNode: Cron schedule trigger
-- TradingHoursFilterNode: Trading hours filter
-"""
 
 from typing import Optional, List, Literal, Dict, Any, TYPE_CHECKING, ClassVar
 from datetime import datetime
 import asyncio
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 if TYPE_CHECKING:
     from programgarden_core.bases.context import BaseExecutionContext
     from programgarden_core.models.field_binding import FieldSchema
+
+from programgarden_core.weekday import CANONICAL_WEEKDAYS, normalize_weekdays
 
 from programgarden_core.nodes.base import (
     BaseNode,
@@ -35,13 +30,6 @@ class ScheduleNode(BaseNode):
     category: NodeCategory = NodeCategory.SCHEDULE
     description: str = "i18n:nodes.ScheduleNode.description"
 
-    # ScheduleNode specific config
-    # ⑭ cron is REQUIRED — the previous "*/5 * * * *" default let a schedule
-    # with no cron silently run every 5 minutes ("looks fine, behaves
-    # differently"). WorkflowDefinition keeps nodes as raw dicts, so a required
-    # field here never breaks deserialization of stored DSL; missing cron is
-    # surfaced as an explicit error by the executor (no silent fallback) and by
-    # the deep_validate / save chokepoint.
     cron: str = Field(
         ...,
         description="Cron expression (e.g., */5 * * * * = every 5 minutes). Required — there is no default schedule.",
@@ -50,10 +38,6 @@ class ScheduleNode(BaseNode):
         default="America/New_York", description="Timezone (e.g., America/New_York, Asia/Seoul)"
     )
     enabled: bool = Field(default=True, description="Schedule enabled")
-    # None (omitted) = unbounded: run until the workflow is stopped. Owner
-    # decision 2026-09-26: when the investor names no duration, the bot keeps
-    # running on its cron until the user stops the workflow. A provided value
-    # is still enforced (> 0) as a cap.
     max_duration_hours: Optional[float] = Field(
         default=None,
         description=(
@@ -61,11 +45,6 @@ class ScheduleNode(BaseNode):
             "계속 실행한다. 값을 지정하면 초과 시 스케줄 자동 종료 (지정 시 반드시 > 0)."
         ),
     )
-    # ⑭ count was read by the executor (config.get("count", 1000)) but not
-    # declared on the model — that schema/executor duality meant a canonical
-    # field was invisible to validation. Now declared here. None (omitted) =
-    # unbounded: run until the workflow is stopped (owner 2026-09-26). A
-    # provided value is enforced (>= 1) as a cycle cap.
     count: Optional[int] = Field(
         default=None,
         description=(
@@ -74,12 +53,6 @@ class ScheduleNode(BaseNode):
             "investor named a fixed number of cycles (>= 1)."
         ),
     )
-    # Owner concern 2026-09-28: many workflows sharing one cron instant (e.g.
-    # "0 9 * * *") all fire at the same second and stampede a shared cloud
-    # egress IP. jitter_seconds staggers the ACTUAL fire by a random 0..jitter
-    # seconds past each cron instant. 0 (default) = fire exactly on the instant
-    # (unchanged). Max 300s. dry_run never applies jitter (it emits one tick and
-    # exits), so it does not affect the build budget or replay semantics.
     jitter_seconds: int = Field(
         default=0,
         ge=0,
@@ -122,12 +95,12 @@ class ScheduleNode(BaseNode):
         "Standard 5-field cron expression — minute / hour / day / month / weekday",
         "Timezone-aware (IANA names) — 'America/New_York', 'Asia/Seoul', 'UTC'",
         "max_duration_hours and count are optional bounds: omit both and the schedule runs until the workflow is stopped; set one and the scheduler exits cleanly at that limit",
-        "jitter_seconds (optional, 0..300, default 0) delays each fire by a random 0..N seconds past the cron instant, so many workflows sharing one cron ('0 9 * * *') do not all hit a shared egress IP at the same second; the cron cadence anchor is unchanged and the logical replay instant is not affected. Keep jitter well below the interval (do not set 300s jitter on an every-minute cron).",
+        "jitter_seconds (optional, 0..300, default 0) delays each fire by a random 0..N seconds past the cron instant, so many workflows sharing one cron do not all fire at the same second; the cron cadence anchor is unchanged. Keep jitter well below the interval (do not set 300s jitter on an every-minute cron).",
         "enabled=False freezes the trigger without removing the node from the DAG",
         "A tick re-executes the whole main flow: the ScheduleNode returns {trigger: true} without re-registering, so every node downstream of it runs again on each tick",
         "Startup account and open-order snapshots are not retained across schedule ticks; they are retained only across realtime events",
-        "In replay a schedule_tick must fall on the cron's next firing instant after the previous frame, evaluated in this node's timezone (default America/New_York)",
-        "enabled=false emits no tick; when count / max_duration_hours are set, ticks past them are refused; when both are omitted the schedule is unbounded (runs until stopped); an invalid timezone is rejected at startup",
+        
+        "enabled=false emits no tick; when count / max_duration_hours are set, no tick is emitted past them; when both are omitted the schedule is unbounded (runs until stopped); an invalid timezone is rejected at startup",
         "Emits exactly one subsequent event type: schedule_tick",
         "Requires exactly one StartNode upstream; the ScheduleNode is never the workflow root",
     ]
@@ -230,10 +203,6 @@ class ScheduleNode(BaseNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, ExpressionMode
         return {
-            # === PARAMETERS: 핵심 스케줄 설정 ===
-            # ⑭ required with NO default — the only way to set the cadence is
-            # `cron`. A default here re-introduced the "generation may omit it"
-            # signal that produced the silent 5-minute fallback.
             "cron": FieldSchema(
                 name="cron",
                 type=FieldType.STRING,
@@ -254,7 +223,6 @@ class ScheduleNode(BaseNode):
                 example="America/New_York",
                 expected_type="str",
             ),
-            # === SETTINGS: 부가 설정 ===
             "enabled": FieldSchema(
                 name="enabled",
                 type=FieldType.BOOLEAN,
@@ -268,9 +236,6 @@ class ScheduleNode(BaseNode):
                 name="max_duration_hours",
                 type=FieldType.NUMBER,
                 description="i18n:fields.ScheduleNode.max_duration_hours",
-                # No default and NO max_value: omit for an unbounded schedule
-                # that runs until the workflow is stopped (owner 2026-09-26).
-                # Only a provided value is bounded (> 0).
                 default=None,
                 min_value=0.1,
                 expression_mode=ExpressionMode.FIXED_ONLY,
@@ -282,7 +247,6 @@ class ScheduleNode(BaseNode):
                 name="count",
                 type=FieldType.INTEGER,
                 description="Max number of schedule cycles before the scheduler exits. Omit for an unbounded schedule that runs until the workflow is stopped; set only when a fixed number of cycles is intended.",
-                # No default: omitted = unbounded (owner 2026-09-26).
                 default=None,
                 min_value=1,
                 expression_mode=ExpressionMode.FIXED_ONLY,
@@ -316,7 +280,6 @@ class TradingHoursFilterNode(BaseNode):
     category: NodeCategory = NodeCategory.SCHEDULE
     description: str = "i18n:nodes.TradingHoursFilterNode.description"
 
-    # TradingHoursFilterNode specific config
     start: str = Field(default="09:30", description="Start time (HH:MM)")
     end: str = Field(default="16:00", description="End time (HH:MM)")
     timezone: str = Field(
@@ -330,6 +293,11 @@ class TradingHoursFilterNode(BaseNode):
         default=24.0,
         description="최대 대기 시간 (시간). 초과 시 timeout으로 처리.",
     )
+
+    @field_validator("days", mode="before")
+    @classmethod
+    def normalize_days(cls, values):
+        return normalize_weekdays(values)
 
     _inputs: List[InputPort] = [
         InputPort(name="trigger", type="signal", description="i18n:ports.trigger"),
@@ -371,7 +339,7 @@ class TradingHoursFilterNode(BaseNode):
         "`days` whitelist supports weekend-only or weekday-only flows",
         "Outside the window this node waits; `passed` activates on entry and `blocked` activates only on timeout/shutdown",
         "max_wait_hours safeguards long waits — the node timeouts instead of stalling forever",
-        "In replay an instant outside the window is refused (REPLAY_TIME_WAIT_BLOCKED); only in-window instants are replayable and the node then emits passed=true, so it cannot express an after-hours branch in a suite",
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
@@ -462,7 +430,6 @@ class TradingHoursFilterNode(BaseNode):
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
         from programgarden_core.models.field_binding import FieldSchema, FieldType, FieldCategory, ExpressionMode
         return {
-            # === PARAMETERS: 핵심 거래시간 설정 ===
             "start": FieldSchema(
                 name="start",
                 type=FieldType.STRING,
@@ -491,12 +458,12 @@ class TradingHoursFilterNode(BaseNode):
                 description="Active trading days. Options: mon, tue, wed, thu, fri, sat, sun",
                 default=["mon", "tue", "wed", "thu", "fri"],
                 array_item_type=FieldType.STRING,
+                enum_values=list(CANONICAL_WEEKDAYS),
                 category=FieldCategory.PARAMETERS,
                 expression_mode=ExpressionMode.FIXED_ONLY,
                 example=["mon", "tue", "wed", "thu", "fri"],
                 expected_type="list[str]",
             ),
-            # === SETTINGS: 부가 설정 ===
             "timezone": FieldSchema(
                 name="timezone",
                 type=FieldType.STRING,
@@ -522,7 +489,6 @@ class TradingHoursFilterNode(BaseNode):
         }
 
     def _is_trading_hours(self, *, as_of: Optional[datetime] = None) -> bool:
-        """Use the live window predicate with an optional aware replay instant."""
         if as_of is not None and (as_of.tzinfo is None or as_of.utcoffset() is None):
             raise ValueError("Trading-hours instant must include a timezone")
         try:
@@ -534,14 +500,11 @@ class TradingHoursFilterNode(BaseNode):
             tz = pytz.timezone(self.timezone)
         now = as_of.astimezone(tz) if as_of is not None else datetime.now(tz)
         
-        # 요일 체크
         day_map = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
         if not self.days or any(d.lower() not in day_map for d in self.days):
             raise ValueError("Trading days must use explicit weekday names")
         active_weekdays = [day_map[d.lower()] for d in self.days]
-        # Reject malformed windows even on an inactive weekday.
         import re
-        # H:MM and HH:MM are both unambiguous ("9:30" was accepted before 2.1.0).
         if any(not isinstance(value, str) or not re.fullmatch(r"(?:[01]?\d|2[0-3]):[0-5]\d", value)
                for value in (self.start, self.end)):
             raise ValueError("Trading-hours window requires HH:MM times")
@@ -559,31 +522,17 @@ class TradingHoursFilterNode(BaseNode):
         return start_minutes <= current_minutes <= end_minutes
 
     async def execute(self, context: "BaseExecutionContext") -> Dict[str, Any]:
-        """
-        Wait until trading hours, then pass through.
-
-        - 거래시간 내: 즉시 통과
-        - 거래시간 외: 거래시간이 될 때까지 대기
-        - max_wait_hours 초과 시: timeout 반환
-        - 워크플로우 종료 시: graceful shutdown
-        """
         import time as _time
-        # dry_run: 거래시간 대기 없이 즉시 통과
-        if getattr(context, "is_dry_run", False):
-            context.log("info", "[dry_run] TradingHoursFilter bypassed", self.id)
-            return {"passed": True, "blocked": False, "reason": "dry_run_bypass"}
 
-        check_interval = 60  # 1분마다 체크
+        check_interval = 60
         wait_start = _time.monotonic()
         max_wait_sec = self.max_wait_hours * 3600
 
         while not self._is_trading_hours():
-            # graceful shutdown 체크
             if hasattr(context, 'is_running') and not context.is_running:
                 context.log("info", "Shutdown requested, exiting trading hours wait", self.id)
                 return {"passed": False, "blocked": True, "reason": "shutdown"}
 
-            # M-7: max_wait_hours 초과 체크
             if (_time.monotonic() - wait_start) >= max_wait_sec:
                 context.log(
                     "warning",

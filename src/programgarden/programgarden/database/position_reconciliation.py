@@ -1,9 +1,3 @@
-"""Reduce owned lots using a complete, fresh snapshot; never manufacture fills.
-
-Only a runtime broker adapter may supply the snapshot. It is not a DSL input or
-a cached account-tracker dictionary. The caller must verify both holdings and
-pending orders before constructing it and must apply it before order execution.
-"""
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -15,7 +9,17 @@ from typing import Mapping
 
 
 class ReconciliationUnavailable(RuntimeError):
-    """Keep execution held when safe reconciliation cannot be established."""
+    """"""
+
+
+class ResumePriorOrdersBrokerLoginError(ReconciliationUnavailable):
+
+    code = "resume_prior_orders_broker_login_failed"
+
+    def __init__(self, accounts):
+        self.accounts = list(accounts)
+        self.account = self.accounts[0] if self.accounts else None
+        super().__init__(self.code)
 
 
 def normalized_symbol(symbol: str, product: str) -> str:
@@ -73,36 +77,13 @@ class VerifiedPositionSnapshot:
         return result
 
 
+def _order_block(code, key):
+    error = ReconciliationUnavailable(code)
+    error.orders = [key]
+    return error
+
+
 def assert_order_evidence(conn, tracker, snapshot):
-    """Never trim holdings while an owned fill may still be missing.
-
-    A pending order is not a fill. For every retained acknowledgement, the
-    recorded fills plus the explicitly observed remainder must account for the
-    whole quantity. Absence from a pending list does not prove cancellation.
-    In particular a partially filled order must not disappear from this check
-    merely because one trade_history row already exists.
-
-    Order-date matching mirrors the fill tracker. The tracker records a fill
-    under *its own* execution date and associates it with an order whose
-    recorded date differs by at most one day (``_order_date_window``): a
-    futures order placed on D fills on D+1 at the paper night session and the
-    07:00 KST business-day roll, and an overseas-stock order straddling KST
-    midnight fills on D-1. Matching the recorded fills to the order on the
-    exact ``order_date`` alone counted those real fills as missing, so a
-    futures run — which has no missing-fill recovery path — stayed held at the
-    broker node on every restart forever (``owned_fills_require_reconciliation``).
-
-    This now claims exact-date fills first across every order, then widens to
-    the same D-1/D+1 window. The window is a heuristic (the daily-reset order
-    number can be reissued on an adjacent day), so a windowed fill is counted
-    only when its symbol, side and workflow classification match the order and
-    it carries — or is a known legacy of — a stable execution identity; a
-    mismatch is skipped, not raised, because it is a different order that merely
-    reused the number. A consumed-id set spans the whole loop, so one fill is
-    evidence for at most one order even when adjacent-day orders share a number.
-    An exact-date fill keeps the strict identity guard it always had. Fill
-    storage is unchanged.
-    """
     pending = {}
     for row in snapshot.pending_orders:
         try:
@@ -149,7 +130,6 @@ def assert_order_evidence(conn, tracker, snapshot):
 
     consumed: set = set()
 
-    # Pass 1 — exact order-date fills, strict identity (behaviour unchanged).
     for e in entries:
         for fill_symbol, fill_side, fill_qty, classification, execution_id, fill_id in \
                 fills_on([e["day"]], e["number"]):
@@ -161,7 +141,6 @@ def assert_order_evidence(conn, tracker, snapshot):
             e["total"] += quantity(fill_qty)
             consumed.add(fill_id)
 
-    # Pass 2 — the D-1/D+1 window; additive, every per-fill guard a skip condition.
     for e in entries:
         window = tracker._order_date_window(e["day"])
         if not window:
@@ -178,7 +157,6 @@ def assert_order_evidence(conn, tracker, snapshot):
             e["total"] += quantity(fill_qty)
             consumed.add(fill_id)
 
-    # Per-order terminal evidence: pending, recovery, cancellation, equality.
     for e in entries:
         key = e["day"], e["number"]
         symbol, side, total = e["symbol"], e["side"], e["total"]
@@ -186,8 +164,6 @@ def assert_order_evidence(conn, tracker, snapshot):
             row = pending[key]
             if normalized_symbol(row["symbol"], tracker.product) != symbol or row["side"] != side:
                 raise ReconciliationUnavailable("pending_order_identity_mismatch")
-            # A still executable order could fill between the two REST reads.
-            # Wait for terminal evidence before changing any owned lots.
             if quantity(row["remaining_quantity"]):
                 raise ReconciliationUnavailable("owned_order_still_pending")
         recovery = e["recovery"]
@@ -215,14 +191,7 @@ def initialize_adjustments(conn: sqlite3.Connection) -> None:
 
 
 def reconcile_lots(tracker, snapshot: VerifiedPositionSnapshot, execution_key: str,
-                   *, now: datetime | None = None) -> list[dict]:
-    """Called with the tracker's fill lock held; transaction covers all symbols.
-
-    The existing FIFO policy removes oldest lots first. Original lot quantity,
-    price and trade history are preserved, and the removed basis is audited.
-    Account excess is never added to workflow ownership. Opposite-side futures
-    quantities must already be separated by the verified product adapter.
-    """
+                   *, now: datetime | None = None, account_basis: bool = False) -> list[dict]:
     now = now or datetime.now(timezone.utc)
     if not isinstance(snapshot, VerifiedPositionSnapshot):
         raise ReconciliationUnavailable("unverified_account_snapshot")
@@ -231,7 +200,10 @@ def reconcile_lots(tracker, snapshot: VerifiedPositionSnapshot, execution_key: s
     with sqlite3.connect(tracker.db_path) as conn:
         conn.execute("PRAGMA busy_timeout=5000")
         conn.execute("BEGIN IMMEDIATE")
-        assert_order_evidence(conn, tracker, snapshot)
+        if account_basis:
+            assert_no_owned_pending(conn, tracker, snapshot)
+        else:
+            assert_order_evidence(conn, tracker, snapshot)
         initialize_adjustments(conn)
         rows = conn.execute("""
             SELECT id, symbol, remaining_qty, buy_price FROM workflow_position_lots
@@ -250,6 +222,8 @@ def reconcile_lots(tracker, snapshot: VerifiedPositionSnapshot, execution_key: s
                 continue
             if any(normalized_symbol(order["symbol"], tracker.product) == symbol
                    and quantity(order["remaining_quantity"]) > 0 for order in snapshot.pending_orders):
+                if account_basis:
+                    continue
                 raise ReconciliationUnavailable("position_has_pending_orders")
             removed = []
             for lot_id, _, raw_qty, basis_price in lots:
@@ -274,3 +248,29 @@ def reconcile_lots(tracker, snapshot: VerifiedPositionSnapshot, execution_key: s
                                 "removed_quantity": str(before - after),
                                 "reason": "broker_quantity_reduction"})
     return adjustments
+
+
+def assert_no_owned_pending(conn, tracker, snapshot):
+    pending = []
+    for row in snapshot.pending_orders:
+        try:
+            day, number = row["order_date"], str(row["order_id"]).lstrip("0")
+            datetime.strptime(day, "%Y%m%d")
+            if not number.isdigit() or int(number) <= 0:
+                raise ValueError
+            pending.append((day, number, normalized_symbol(row["symbol"], tracker.product), row["side"],
+                            quantity(row["remaining_quantity"])))
+        except (KeyError, TypeError, ValueError):
+            raise ReconciliationUnavailable("invalid_pending_order_identity") from None
+    if not pending:
+        return
+    scope = tracker.product, tracker.provider, tracker.trading_mode
+    for day, number, symbol, side in conn.execute("""
+            SELECT order_date, order_no, symbol, side FROM workflow_orders
+            WHERE product=? AND provider=? AND trading_mode=?""", scope).fetchall():
+        dates = {day, *tracker._order_date_window(day)}
+        own = str(number).lstrip("0")
+        for p_day, p_number, p_symbol, p_side, remaining in pending:
+            if (p_number == own and p_day in dates and remaining > 0
+                    and p_symbol == normalized_symbol(symbol, tracker.product) and p_side == side):
+                raise _order_block("owned_order_still_pending", (day, own))

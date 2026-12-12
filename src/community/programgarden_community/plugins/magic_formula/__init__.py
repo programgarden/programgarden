@@ -1,19 +1,3 @@
-"""
-Magic Formula (마법공식) 플러그인
-
-Joel Greenblatt (2005) "The Little Book That Beats the Market".
-자본수익률(ROC) 순위 + 이익수익률(EY) 순위 합산으로 "싸고 좋은 기업" 선별.
-
-Simplified 모드: ROE 순위 + 1/PER 순위 합산 (검증된 외부 재무 입력 필요)
-Full 모드: EBIT/IC 순위 + EBIT/EV 순위 합산 (외부 재무데이터 필요)
-
-※ 다중 종목 플러그인 - ConditionNode auto-iterate 제약 → NodeRunner 테스트 권장
-
-입력 형식:
-- data: 플랫 배열 (재무 데이터) [{symbol, exchange, per, roe, ...}, ...] (simplified)
-        또는 [{symbol, exchange, ebit, enterprise_value, invested_capital, ...}, ...] (full)
-- fields: {mode, top_n, top_pct, min_market_cap, exclude_financials, exclude_utilities}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -96,13 +80,11 @@ MAGIC_FORMULA_SCHEMA = PluginSchema(
     },
 )
 
-# 제외 섹터 키워드
 FINANCIAL_KEYWORDS = {"financial", "bank", "insurance", "investment", "asset management", "credit", "mortgage"}
 UTILITY_KEYWORDS = {"utility", "utilities", "electric", "water", "gas", "power"}
 
 
 def _is_financial(sector: str) -> bool:
-    """금융업 여부"""
     if not sector:
         return False
     sector_lower = sector.lower()
@@ -110,7 +92,6 @@ def _is_financial(sector: str) -> bool:
 
 
 def _is_utility(sector: str) -> bool:
-    """유틸리티 여부"""
     if not sector:
         return False
     sector_lower = sector.lower()
@@ -118,18 +99,16 @@ def _is_utility(sector: str) -> bool:
 
 
 def _safe_float(value: Any, default: float = None) -> Optional[float]:
-    """안전한 float 변환"""
     if value is None:
         return default
     try:
         f = float(value)
-        return f if not (f != f) else default  # NaN 체크
+        return f if not (f != f) else default
     except (ValueError, TypeError):
         return default
 
 
 def _rank_list(values: List[tuple], reverse: bool = True) -> Dict[str, int]:
-    """(symbol, value) 리스트를 순위 딕셔너리로 변환 (낮은 순위 = 좋음)"""
     sorted_vals = sorted(values, key=lambda x: x[1], reverse=reverse)
     ranks = {}
     for i, (sym, _) in enumerate(sorted_vals):
@@ -143,7 +122,6 @@ async def magic_formula_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """마법공식 조건 평가 (다중 종목)"""
     mapping = field_mapping or {}
     symbol_field = mapping.get("symbol_field", "symbol")
     exchange_field = mapping.get("exchange_field", "exchange")
@@ -163,7 +141,6 @@ async def magic_formula_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 최신 데이터 추출 (fundamental data - 각 종목 1개 row)
     symbol_data_map: Dict[str, Dict] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -173,7 +150,6 @@ async def magic_formula_condition(
         sym = row.get(symbol_field, "")
         if not sym:
             continue
-        # 여러 행이 있으면 마지막 행 사용
         symbol_data_map[sym] = row
         symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
 
@@ -185,9 +161,8 @@ async def magic_formula_condition(
             "analysis": {"error": "No valid symbol data"},
         }
 
-    # ROC와 EY 계산
-    roc_values = []  # (symbol, roc_value)
-    ey_values = []   # (symbol, ey_value)
+    roc_values = []
+    ey_values = []
     symbol_info: Dict[str, Dict] = {}
 
     for sym, row in symbol_data_map.items():
@@ -195,7 +170,6 @@ async def magic_formula_condition(
         sector = row.get("sector", "")
         market_cap = _safe_float(row.get("market_cap"), 0.0)
 
-        # 필터 적용
         if min_market_cap > 0 and market_cap is not None and market_cap < min_market_cap:
             symbol_info[sym] = {
                 "symbol": sym, "exchange": exchange,
@@ -218,12 +192,11 @@ async def magic_formula_condition(
             continue
 
         if mode == "simplified":
-            # Simplified: ROC = ROE, EY = 1/PER
             roe = _safe_float(row.get("roe"))
             per = _safe_float(row.get("per"))
 
-            roc_val = roe  # ROE as proxy for ROC
-            ey_val = (1.0 / per) if (per and per > 0) else None  # 1/PER as EY
+            roc_val = roe
+            ey_val = (1.0 / per) if (per and per > 0) else None
 
             if roc_val is None or ey_val is None:
                 symbol_info[sym] = {
@@ -233,8 +206,7 @@ async def magic_formula_condition(
                 }
                 continue
 
-        else:  # full mode
-            # Full: ROC = EBIT / Invested Capital, EY = EBIT / EV
+        else:
             ebit = _safe_float(row.get("ebit"))
             ev = _safe_float(row.get("enterprise_value"))
             ic = _safe_float(row.get("invested_capital"))
@@ -268,11 +240,9 @@ async def magic_formula_condition(
             "market_cap": market_cap,
         }
 
-    # 순위 계산 (높은 값 = 낮은 순위 번호 = 좋음)
     roc_ranks = _rank_list(roc_values, reverse=True)
     ey_ranks = _rank_list(ey_values, reverse=True)
 
-    # 합산 순위 계산
     valid_symbols = [sym for sym, _ in roc_values]
     combined_list = []
     for sym in valid_symbols:
@@ -284,10 +254,8 @@ async def magic_formula_condition(
         symbol_info[sym]["ey_rank"] = ey_r
         symbol_info[sym]["combined_rank"] = combined
 
-    # 합산 순위로 정렬 (낮을수록 좋음)
     combined_list.sort(key=lambda x: x[1])
 
-    # 상위 N% 또는 top_n 선별
     if top_pct > 0:
         n_select = max(1, int(len(combined_list) * top_pct / 100))
     else:
@@ -295,7 +263,6 @@ async def magic_formula_condition(
 
     selected = {sym for sym, _, _, _ in combined_list[:n_select]}
 
-    # 결과 구성
     passed, failed, symbol_results, values = [], [], [], []
 
     for sym, row_data in symbol_data_map.items():

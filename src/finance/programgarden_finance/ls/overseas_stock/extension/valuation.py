@@ -1,4 +1,3 @@
-"""Retain broker valuation amounts separately from tick-derived PnL estimates."""
 
 from decimal import Decimal, InvalidOperation
 import re
@@ -17,13 +16,10 @@ def _amount(value):
 
 
 def stock_valuation_snapshot(response, request, observed_at):
-    """Require complete, matching broker rows; never recover gross PnL from net."""
     if not isinstance(response, COSOQ00201Response):
         return None
     if (response.status_code != 200 or response.error_msg or response.parse_warnings
             or response.rsp_cd not in {"00000", "00001"} or response.header is None
-            # The observed LS response uses the COSOQ family header. Exact
-            # COSOQ00201 blocks and the matching request echo still prove scope.
             or response.header.tr_cd not in {"COSOQ00201", "COSOQ"} or not response._valuation_blocks_present
             or response.header.tr_cont != "N" or response.header.tr_cont_key.strip()):
         return None
@@ -63,7 +59,6 @@ def stock_valuation_snapshot(response, request, observed_at):
         groups[currency]["lost"] += max(-pnl, Decimal(0))
     for group in groups.values():
         net = group["earned"] - group["lost"]
-        # The supplied LS amount specification has four decimal places.
         if abs(net - group["net"]) > Decimal("0.0001"):
             return None
         group["net"] = net

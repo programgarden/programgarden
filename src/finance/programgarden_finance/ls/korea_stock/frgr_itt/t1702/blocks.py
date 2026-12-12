@@ -1,33 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1702 (per-issue foreign / institutional trading trend / 외인기관종목별동향).
-
-t1702 returns a per-day time series of investor-category net trading
-(or buy / sell, depending on ``msmdgb``) for a specific Korean-market
-stock. The response carries one ``OutBlock1`` (no ``OutBlock``) listing
-per-day rows with the daily close + previous-close direction, change,
-ratio, cumulative volume + value, and per-investor-category amount /
-quantity / unit-price columns (``tjj0000``…``tjj0018``).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1``
-      rows are NOT declared in the source available to this codebase;
-      consume as returned by LS. Investor-category column semantics
-      (amount / quantity / unit-price) depend on ``InBlock.volvalgb``;
-      the same field name carries different units across modes.
-    - ``sign`` direction codes follow the standard LS stock convention
-      ('1' = 상한 / '2' = 상승 / '3' = 보합 / '4' = 하한 / '5' = 하락).
-    - Sign convention on per-investor columns (net buy positive vs.
-      net sell positive) is NOT declared in the available source —
-      [+, -, 0] examples preserve symmetry.
-    - ``msmdgb='0'`` net mode aggregates buy minus sell; ``'1'`` =
-      buy-only; ``'2'`` = sell-only. Source enum preserved verbatim.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1702.py``
-      (``shcode='005930'`` = Samsung Electronics).
-"""
 
 from typing import Literal, Optional
 
@@ -38,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1702RequestHeader(BlockRequestHeader):
-    """t1702 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1702ResponseHeader(BlockResponseHeader):
-    """t1702 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1702InBlock(BaseModel):
-    """t1702InBlock — input block for per-issue foreign / institutional trading-trend query."""
 
     shcode: str = Field(
         default="",
@@ -105,14 +72,6 @@ class T1702InBlock(BaseModel):
 
 
 class T1702OutBlock1(BaseModel):
-    """t1702OutBlock1 — per-day investor-category trading-trend row.
-
-    Decimal scale, currency unit, and time ordering of rows are NOT
-    declared in the source available to this codebase. The unit of
-    every per-investor column (``tjj0000``…``tjj0018``) is determined
-    by ``InBlock.volvalgb``: amount (currency) when '0', quantity
-    (shares) when '1', unit price when '2'.
-    """
 
     date: str = Field(
         default="",
@@ -267,7 +226,6 @@ class T1702OutBlock1(BaseModel):
 
 
 class T1702Request(BaseModel):
-    """t1702 request envelope."""
 
     header: T1702RequestHeader = T1702RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -288,7 +246,6 @@ class T1702Request(BaseModel):
 
 
 class T1702Response(BaseModel):
-    """t1702 response envelope."""
 
     header: Optional[T1702ResponseHeader] = None
     block: list[T1702OutBlock1] = []

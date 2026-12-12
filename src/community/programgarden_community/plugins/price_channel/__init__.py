@@ -1,19 +1,8 @@
-"""
-Price Channel (Donchian Channel) 플러그인
-
-N일간 최고가/최저가로 채널을 형성하여 돌파 신호를 생성합니다.
-- 상단 채널 돌파: 강한 상승 모멘텀 (매수 신호)
-- 하단 채널 이탈: 강한 하락 모멘텀 (매도 신호)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {period, direction}
-- field_mapping: {high_field, low_field, close_field, ...}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 PRICE_CHANNEL_SCHEMA = PluginSchema(
@@ -22,7 +11,7 @@ PRICE_CHANNEL_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Identifies breakouts using Donchian Channels. Upper channel is N-day highest high, lower channel is N-day lowest low. Buy signal on upper breakout, sell signal on lower breakout.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "period": {
             "type": "int",
@@ -39,6 +28,7 @@ PRICE_CHANNEL_SCHEMA = PluginSchema(
             "description": "breakout_high: buy signal on upper breakout, breakout_low: sell signal on lower breakout",
             "enum": ["breakout_high", "breakout_low"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "high", "low", "close"],
@@ -56,23 +46,13 @@ PRICE_CHANNEL_SCHEMA = PluginSchema(
             "description": "돈치안 채널을 이용해 돌파 신호를 생성합니다. 상단 채널은 N일 최고가, 하단 채널은 N일 최저가입니다. 상단 돌파 시 매수 신호, 하단 이탈 시 매도 신호입니다.",
             "fields.period": "채널 계산 기간 (N일 최고/최저)",
             "fields.direction": "방향 (breakout_high: 상단 돌파 매수, breakout_low: 하단 이탈 매도)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_channel(highs: List[float], lows: List[float], period: int = 20) -> Dict[str, float]:
-    """
-    Donchian Channel 계산
-
-    Args:
-        highs: 고가 배열
-        lows: 저가 배열
-        period: 채널 기간
-
-    Returns:
-        {"upper": float, "lower": float, "middle": float}
-    """
     if len(highs) < period or len(lows) < period:
         return {"upper": 0.0, "lower": 0.0, "middle": 0.0}
 
@@ -92,22 +72,12 @@ def calculate_channel_series(
     lows: List[float],
     period: int = 20
 ) -> List[Dict[str, float]]:
-    """
-    Donchian Channel 시계열 계산
-
-    Note: 현재 봉을 제외한 이전 N일의 최고/최저를 사용하여
-    현재 가격이 채널 돌파 여부를 판단할 수 있도록 합니다.
-
-    Returns:
-        [{"upper": float, "lower": float, "middle": float}, ...]
-    """
-    if len(highs) < period + 1:  # 최소 period+1일 필요 (현재 봉 제외)
+    if len(highs) < period + 1:
         return []
 
     results = []
-    # i번째 봉에 대해, i-period ~ i-1 범위의 최고/최저로 채널 계산
     for i in range(period, len(highs)):
-        sub_highs = highs[i - period:i]  # 현재 봉 제외, 이전 N일
+        sub_highs = highs[i - period:i]
         sub_lows = lows[i - period:i]
 
         upper = max(sub_highs)
@@ -129,18 +99,6 @@ async def price_channel_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Price Channel 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {period, direction}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        {passed_symbols, failed_symbols, symbol_results, values, result}
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -153,6 +111,7 @@ async def price_channel_condition(
 
     period = fields.get("period", 20)
     direction = fields.get("direction", "breakout_high")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -164,7 +123,6 @@ async def price_channel_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -181,7 +139,6 @@ async def price_channel_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -255,7 +212,6 @@ async def price_channel_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 채널 계산
         channel_series = calculate_channel_series(highs, lows, period)
 
         if not channel_series:
@@ -277,7 +233,6 @@ async def price_channel_condition(
         lower_channel = current_channel["lower"]
         middle_channel = current_channel["middle"]
 
-        # time_series 생성
         channel_start_idx = period - 1
         time_series = []
 
@@ -290,7 +245,6 @@ async def price_channel_condition(
                 signal = None
                 side = "long"
 
-                # 돌파 감지
                 if close_price > channel_val["upper"]:
                     signal = "buy"
                     side = "long"
@@ -327,13 +281,17 @@ async def price_channel_condition(
             "current_price": current_close,
         })
 
-        # 조건 평가
-        if direction == "breakout_high":
-            passed_condition = current_close > upper_channel
-        else:  # breakout_low
-            passed_condition = current_close < lower_channel
+        prev_close = closes[-2] if len(closes) >= 2 else None
+        prev_channel = channel_series[-2] if len(channel_series) >= 2 else None
 
-        if passed_condition:
+        if direction == "breakout_high":
+            state_now = current_close > upper_channel
+            state_prev = (prev_close > prev_channel["upper"]) if (prev_channel is not None and prev_close is not None) else None
+        else:
+            state_now = current_close < lower_channel
+            state_prev = (prev_close < prev_channel["lower"]) if (prev_channel is not None and prev_close is not None) else None
+
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

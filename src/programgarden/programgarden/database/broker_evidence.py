@@ -1,52 +1,118 @@
-"""Public skeleton of the broker startup-evidence gate. Performs the generic checks
-only: transport success, a complete (not continued) response, and a standard success
-response code. The platform's hardened evidence checks and its special-case handling of
-edge responses are not part of the open-source build; such responses fall back to the
-generic startup-evidence error."""
 import inspect
-
-PAPER_FUTURES_NO_RESULT_MESSAGES = frozenset()
+import unicodedata
+from decimal import Decimal, InvalidOperation
+from datetime import datetime, timedelta, timezone
+_BLOCKS = {'t0424': ('t0424OutBlock', 't0424OutBlock1'), 't0425': ('t0425OutBlock', 't0425OutBlock1'), 'COSOQ00201': ('COSOQ00201OutBlock1', 'COSOQ00201OutBlock3', 'COSOQ00201OutBlock4'), 'COSAQ00102': ('COSAQ00102OutBlock1', 'COSAQ00102OutBlock2', 'COSAQ00102OutBlock3'), 'CIDBQ05300': ('CIDBQ05300OutBlock1', 'CIDBQ05300OutBlock2'), 'CIDBQ02400': ('CIDBQ02400OutBlock1', 'CIDBQ02400OutBlock2'), 'CIDBQ01500': ('CIDBQ01500OutBlock1', 'CIDBQ01500OutBlock2')}
+_BROKER_MESSAGE_LIMIT = 80
+NO_RESULT_MESSAGE = '조회내역이 없습니다.'
+PAPER_NO_RESULT_MESSAGE = '모의투자 조회할 내역(자료)이 없습니다.'
+PAPER_FUTURES_NO_RESULT_MESSAGES = frozenset({NO_RESULT_MESSAGE, PAPER_NO_RESULT_MESSAGE})
 ORDDT_ECHO_WINDOW_DAYS = 7
-_SUCCESS_CODES = frozenset({"00000", "00136"})
-
 
 class StartupEvidenceUnavailable(RuntimeError):
     pass
 
-
-class StartupQueryDateMismatch(StartupEvidenceUnavailable):
-    pass
-
-
 def broker_message(value):
-    return "" if value is None else str(value)[:80]
-
+    text = ''.join((' ' if unicodedata.category(char).startswith('C') else char for char in str(value or '')))
+    return text.strip()[:_BROKER_MESSAGE_LIMIT]
 
 def unverified_response_code(tr, code, message):
-    return f"{tr}: unverified_response_code {code} {broker_message(message)}".rstrip()
+    return f'{tr}: unverified_response_code={code} rsp_msg={broker_message(message)}'
 
+class StartupQueryDateMismatch(StartupEvidenceUnavailable):
+
+    def __init__(self, business_day):
+        super().__init__('COSAQ00102: query_echo_mismatch:OrdDt')
+        self.business_day = business_day
 
 def _header_matches(tr, tr_cd):
-    tr_cd = str(tr_cd or "")
+    tr_cd = str(tr_cd or '')
     return tr_cd == tr or (len(tr_cd) >= 5 and tr.startswith(tr_cd))
 
-
-async def checked_body(response, tr, request=None, *, paper_trading=False):
-    if getattr(response, "status_code", None) != 200 or getattr(response, "error_msg", None):
-        raise StartupEvidenceUnavailable(f"{tr}: transport_failure")
-    header = getattr(response, "header", None)
-    if (header is None or not _header_matches(tr, getattr(header, "tr_cd", None))
-            or getattr(header, "tr_cont", None) not in {"N", "0"}
-            or str(getattr(header, "tr_cont_key", "") or "").strip()):
-        raise StartupEvidenceUnavailable(f"{tr}: incomplete_continuation")
-    raw = getattr(response, "raw_data", None)
+async def checked_body(response, tr, request=None, *, paper_trading=False, more_pages=False):
+    if response.status_code != 200 or response.error_msg:
+        raise StartupEvidenceUnavailable(f'{tr}: transport_failure')
+    header = response.header
+    if more_pages:
+        continuation_ok = header is not None and header.tr_cont == 'Y' and bool((header.tr_cont_key or '').strip())
+    else:
+        continuation_ok = header is not None and header.tr_cont in {'N', '0'} and (not (header.tr_cont_key or '').strip())
+    if header is None or not {'tr_cd', 'tr_cont', 'tr_cont_key'} <= header.model_fields_set or (not _header_matches(tr, header.tr_cd)) or (not continuation_ok):
+        raise StartupEvidenceUnavailable(f'{tr}: incomplete_continuation')
+    raw = response.raw_data
     body = raw.json() if raw is not None else None
     if inspect.isawaitable(body):
         body = await body
-    if not isinstance(body, dict):
-        raise StartupEvidenceUnavailable(f"{tr}: missing_response_blocks")
-    code = getattr(response, "rsp_cd", None)
-    if code not in _SUCCESS_CODES:
-        raise StartupEvidenceUnavailable(
-            unverified_response_code(tr, code, getattr(response, "rsp_msg", None)))
+    if not isinstance(body, dict) or any((name not in body for name in _BLOCKS[tr])):
+        raise StartupEvidenceUnavailable(f'{tr}: missing_response_blocks')
+    rows = body[_BLOCKS[tr][-1]]
+    if not isinstance(rows, list) or any((not isinstance(row, dict) for row in rows)):
+        raise StartupEvidenceUnavailable(f'{tr}: malformed_detail_rows')
+    detail_attr = {'COSOQ00201': 'block4', 'COSAQ00102': 'block3', 'CIDBQ01500': 'block2', 'CIDBQ02400': 'block2'}.get(tr)
+    if detail_attr is not None:
+        parsed = getattr(response, detail_attr, None)
+        if not isinstance(parsed, list) or len(parsed) != len(rows) or getattr(response, 'parse_warnings', []):
+            raise StartupEvidenceUnavailable(f'{tr}: incomplete_parsed_details')
+    for name in _BLOCKS[tr][:-1]:
+        if not isinstance(body[name], (dict, list)):
+            raise StartupEvidenceUnavailable(f'{tr}: malformed_summary_block')
+    row_fields = {'t0424': ('expcode', 'janqty'), 't0425': ('expcode', 'ordrem', 'ordno'), 'COSOQ00201': ('AstkBalQty',), 'COSAQ00102': ('OrdNo', 'UnercQty'), 'CIDBQ02400': ('IsuCodeVal', 'OvrsFutsOrdNo', 'UnercQty'), 'CIDBQ01500': ('IsuCodeVal', 'BnsTpCode', 'BalQty')}.get(tr, ())
+    for row in rows:
+        if any((field not in row or row[field] in (None, '') for field in row_fields)):
+            raise StartupEvidenceUnavailable(f'{tr}: incomplete_row')
+        if tr in {'COSOQ00201', 'COSAQ00102'} and (not (row.get('ShtnIsuNo') or row.get('IsuNo'))):
+            raise StartupEvidenceUnavailable(f'{tr}: missing_symbol')
+        for field in ('AstkBalQty', 'OrdNo', 'UnercQty', 'janqty', 'ordrem', 'ordno', 'BalQty'):
+            if field not in row_fields:
+                continue
+            try:
+                valid = Decimal(str(row[field])).is_finite()
+            except InvalidOperation:
+                valid = False
+            if not valid:
+                raise StartupEvidenceUnavailable(f'{tr}: invalid_quantity')
+    code = response.rsp_cd
+    accepted = code in {'00000', '00136'}
+    if tr == 'COSOQ00201' and code == '00001':
+        accepted = True
+    if tr == 'COSOQ00201' and code == '02679':
+        accepted = not rows and response.rsp_msg == NO_RESULT_MESSAGE
+    if tr == 'COSAQ00102' and code == '02679':
+        echo = body['COSAQ00102OutBlock1']
+        accepted = not rows and isinstance(echo, dict) and (response.rsp_msg == NO_RESULT_MESSAGE) and (echo.get('OrdMktCode') == '%') and (echo.get('ThdayBnsAppYn') in {'0', '1'}) and (echo.get('BnsTpCode') == '0') and (echo.get('CrcyCode') == '000')
+    elif tr in {'CIDBQ01500', 'CIDBQ02400'} and code == '00707':
+        accepted = not rows and response.rsp_msg == PAPER_NO_RESULT_MESSAGE
+    elif paper_trading is True and tr in {'CIDBQ01500', 'CIDBQ02400'} and (code == '02679'):
+        accepted = not rows and response.rsp_msg in PAPER_FUTURES_NO_RESULT_MESSAGES
+    if not accepted:
+        raise StartupEvidenceUnavailable(unverified_response_code(tr, code, response.rsp_msg))
+    if tr in {'t0424', 't0425'}:
+        cursor = 'cts_expcode' if tr == 't0424' else 'cts_ordno'
+        summary = body[_BLOCKS[tr][0]]
+        if not isinstance(summary, dict) or cursor not in summary or str(summary[cursor]).strip():
+            raise StartupEvidenceUnavailable(f'{tr}: incomplete_continuation')
+    if request is not None and tr not in {'t0424', 't0425'}:
+        echo = response.block1
+        expected = next(iter(request.request_data.body.values()))
+        required = {'COSAQ00102': {'OrdDt', 'OrdMktCode', 'ThdayBnsAppYn', 'BnsTpCode', 'CrcyCode'}, 'COSOQ00201': {'BaseDt', 'CrcyCode', 'AstkBalTpCode'}, 'CIDBQ05300': {'OvrsAcntTpCode', 'CrcyCode'}, 'CIDBQ02400': {'QrySrtDt', 'QryEndDt', 'ThdayTpCode', 'OrdStatCode'}, 'CIDBQ01500': {'AcntTpCode', 'BalTpCode', 'FcmAcntNo'}}[tr]
+        if echo is None or not required <= echo.model_fields_set:
+            raise StartupEvidenceUnavailable(f'{tr}: missing_query_echo')
+        mismatches = set()
+        for field in expected.model_fields_set & echo.model_fields_set:
+            sent, received = (str(getattr(expected, field)), str(getattr(echo, field)))
+            if tr == 'COSAQ00102' and field == 'OrdMktCode' and (sent == '00') and (received == '%'):
+                continue
+            if tr == 'CIDBQ01500' and field == 'QryDt' and (sent == ''):
+                continue
+            if field == 'RecCnt':
+                continue
+            if sent != received:
+                mismatches.add(field)
+        if mismatches:
+            if tr == 'COSAQ00102' and mismatches == {'OrdDt'} and (echo.ThdayBnsAppYn == '1'):
+                today = datetime.now(timezone(timedelta(hours=9)))
+                recent = {(today - timedelta(days=days)).strftime('%Y%m%d') for days in range(ORDDT_ECHO_WINDOW_DAYS)}
+                if echo.OrdDt in recent:
+                    raise StartupQueryDateMismatch(echo.OrdDt)
+            raise StartupEvidenceUnavailable(f'{tr}: query_echo_mismatch')
     return body

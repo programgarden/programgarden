@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3126 (Overseas futures/options current price + 5-level orderbook).
-
-o3126 returns a single-block snapshot combining the latest market data and a
-5-level bid/ask orderbook for one overseas futures or options contract,
-identified by market type and symbol.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale, currency unit: NOT declared in source; documented accordingly.
-    - ``sign`` enum codes: consume as returned by LS.
-    - Per-level quantity notes: no special constraint is declared for
-      overseas-futures/options o3126 in the available source. Each level is
-      documented as standard orderbook semantics.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3126.py``
-      (mktgb='F', symbol='CUSU25') plus neutral placeholder values.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -26,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3126RequestHeader(BlockRequestHeader):
-    """o3126 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3126ResponseHeader(BlockResponseHeader):
-    """o3126 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3126InBlock(BaseModel):
-    """o3126InBlock — input block for the overseas futures/options current price + orderbook query."""
 
     mktgb: Literal["F", "O"] = Field(
         ...,
@@ -53,7 +32,6 @@ class O3126InBlock(BaseModel):
 
 
 class O3126Request(BaseModel):
-    """o3126 full request envelope (header + body + setup options)."""
 
     header: O3126RequestHeader = Field(
         O3126RequestHeader(
@@ -85,11 +63,6 @@ class O3126Request(BaseModel):
 
 
 class O3126OutBlock(BaseModel):
-    """o3126OutBlock — current price and 5-level bid/ask orderbook snapshot.
-
-    Decimal scale and currency unit are not declared in the source available
-    to this codebase.
-    """
 
     symbol: str = Field(
         default="",
@@ -181,7 +154,6 @@ class O3126OutBlock(BaseModel):
         examples=["143025"],
     )
 
-    # --- Level 1 ---
     offerho1: float = Field(
         default=0.0,
         title="Ask price level 1 (매도호가1)",
@@ -219,7 +191,6 @@ class O3126OutBlock(BaseModel):
         examples=[15, 40],
     )
 
-    # --- Level 2 ---
     offerho2: float = Field(
         default=0.0,
         title="Ask price level 2 (매도호가2)",
@@ -257,7 +228,6 @@ class O3126OutBlock(BaseModel):
         examples=[12, 35],
     )
 
-    # --- Level 3 ---
     offerho3: float = Field(
         default=0.0,
         title="Ask price level 3 (매도호가3)",
@@ -295,7 +265,6 @@ class O3126OutBlock(BaseModel):
         examples=[10, 25],
     )
 
-    # --- Level 4 ---
     offerho4: float = Field(
         default=0.0,
         title="Ask price level 4 (매도호가4)",
@@ -333,7 +302,6 @@ class O3126OutBlock(BaseModel):
         examples=[8, 18],
     )
 
-    # --- Level 5 ---
     offerho5: float = Field(
         default=0.0,
         title="Ask price level 5 (매도호가5)",
@@ -371,7 +339,6 @@ class O3126OutBlock(BaseModel):
         examples=[6, 12],
     )
 
-    # --- Totals ---
     offercnt: int = Field(
         default=0,
         title="Total ask order count (매도호가건수합)",
@@ -399,7 +366,6 @@ class O3126OutBlock(BaseModel):
 
 
 class O3126Response(BaseModel):
-    """o3126 full response envelope."""
 
     header: Optional[O3126ResponseHeader] = Field(
         None,
@@ -436,7 +402,6 @@ class O3126Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

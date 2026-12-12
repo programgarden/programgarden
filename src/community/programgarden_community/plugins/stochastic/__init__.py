@@ -1,15 +1,3 @@
-"""
-Stochastic Oscillator 플러그인
-
-%K와 %D 라인의 교차를 통해 과매수/과매도 상태를 판단합니다.
-- %K가 20 이하에서 %D를 상향 돌파: 매수 신호
-- %K가 80 이상에서 %D를 하향 돌파: 매도 신호
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {k_period, d_period, threshold, direction}
-- field_mapping: {high_field, low_field, close_field, ...}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -22,7 +10,7 @@ STOCHASTIC_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Identifies overbought/oversold conditions using %K and %D crossovers. Buy signal when %K crosses above %D below 20, sell signal when %K crosses below %D above 80.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "k_period": {
             "type": "int",
@@ -78,9 +66,6 @@ STOCHASTIC_SCHEMA = PluginSchema(
 
 
 def calculate_stochastic_k(highs: List[float], lows: List[float], closes: List[float], period: int = 14) -> float:
-    """
-    %K 계산: (현재 종가 - N일 최저가) / (N일 최고가 - N일 최저가) * 100
-    """
     if len(highs) < period or len(lows) < period or len(closes) < period:
         return 50.0
 
@@ -105,29 +90,25 @@ def calculate_stochastic_series(
     k_period: int = 14,
     d_period: int = 3
 ) -> List[Dict[str, float]]:
-    """
-    스토캐스틱 시계열 계산
-
-    Returns:
-        [{"k": float, "d": float}, ...]
-    """
     if len(highs) < k_period + d_period - 1:
         return []
 
     k_values = []
+    k_windowed = (isinstance(k_period, int) and k_period >= 1
+                  and len(lows) >= len(highs) and len(closes) >= len(highs))
+    d_windowed = isinstance(d_period, int) and d_period >= 1
 
-    # %K 시계열 계산
     for i in range(k_period, len(highs) + 1):
-        sub_highs = highs[:i]
-        sub_lows = lows[:i]
-        sub_closes = closes[:i]
+        lo = i - k_period if k_windowed else 0
+        sub_highs = highs[lo:i]
+        sub_lows = lows[lo:i]
+        sub_closes = closes[lo:i]
         k = calculate_stochastic_k(sub_highs, sub_lows, sub_closes, k_period)
         k_values.append(k)
 
-    # %D 시계열 계산 (K의 SMA)
     results = []
     for i in range(d_period, len(k_values) + 1):
-        k_for_d = k_values[:i]
+        k_for_d = k_values[i - d_period:i] if d_windowed else k_values[:i]
         d = sum(k_for_d[-d_period:]) / d_period
         results.append({
             "k": k_values[i - 1],
@@ -143,18 +124,6 @@ async def stochastic_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    스토캐스틱 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {k_period, d_period, threshold, direction}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        {passed_symbols, failed_symbols, symbol_results, values, result}
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -182,7 +151,6 @@ async def stochastic_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -199,7 +167,6 @@ async def stochastic_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -271,7 +238,6 @@ async def stochastic_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 스토캐스틱 계산
         stoch_series = calculate_stochastic_series(highs, lows, closes, k_period, d_period)
 
         if not stoch_series:
@@ -289,7 +255,6 @@ async def stochastic_condition(
         current_k = stoch_series[-1]["k"]
         current_d = stoch_series[-1]["d"]
 
-        # time_series 생성
         stoch_start_idx = k_period + d_period - 2
         time_series = []
 
@@ -303,16 +268,13 @@ async def stochastic_condition(
                 k_val = stoch_val["k"]
                 d_val = stoch_val["d"]
 
-                # 크로스 감지
                 if i > 0:
                     prev_k = stoch_series[i - 1]["k"]
                     prev_d = stoch_series[i - 1]["d"]
 
-                    # 골든 크로스: K가 D를 상향 돌파 + 과매도 구간
                     if prev_k < prev_d and k_val >= d_val and k_val < threshold:
                         signal = "buy"
                         side = "long"
-                    # 데드 크로스: K가 D를 하향 돌파 + 과매수 구간
                     elif prev_k > prev_d and k_val <= d_val and k_val > overbought_threshold:
                         signal = "sell"
                         side = "long"
@@ -343,17 +305,14 @@ async def stochastic_condition(
             "d": current_d,
         })
 
-        # 조건 평가
         if direction == "oversold":
-            # 과매도 구간에서 K가 D를 상향 돌파
             if len(stoch_series) >= 2:
                 prev_k = stoch_series[-2]["k"]
                 prev_d = stoch_series[-2]["d"]
                 passed_condition = (prev_k < prev_d and current_k >= current_d and current_k < threshold)
             else:
                 passed_condition = current_k < threshold
-        else:  # overbought
-            # 과매수 구간에서 K가 D를 하향 돌파
+        else:
             if len(stoch_series) >= 2:
                 prev_k = stoch_series[-2]["k"]
                 prev_d = stoch_series[-2]["d"]

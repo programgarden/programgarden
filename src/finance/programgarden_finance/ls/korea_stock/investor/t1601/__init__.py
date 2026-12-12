@@ -20,12 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1601(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1601 투자자별종합 클래스입니다.
-
-    코스피/코스닥/선물/콜옵션/풋옵션/ELW 시장별로
-    12개 투자자 유형(개인, 외국인, 기관계 등)의 매수/매도/순매수 데이터를 조회합니다.
-    """
 
     def __init__(self, request_data: T1601Request):
         super().__init__(

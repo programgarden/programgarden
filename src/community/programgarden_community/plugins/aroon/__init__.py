@@ -1,14 +1,3 @@
-"""
-Aroon (아룬) 플러그인
-
-추세 방향과 강도를 감지하는 지표.
-Aroon Up은 최고가까지 경과일, Aroon Down은 최저가까지 경과일을 측정.
-100에 가까울수록 강한 추세를 나타냅니다.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, ...}, ...]
-- fields: {period, signal_type, threshold}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -74,11 +63,6 @@ def calculate_aroon(
     lows: List[float],
     period: int = 25,
 ) -> List[Dict[str, float]]:
-    """Aroon Up/Down/Oscillator 시계열 계산
-
-    Returns:
-        list of dict: {aroon_up, aroon_down, aroon_oscillator}
-    """
     n = len(highs)
     if n != len(lows) or n < period + 1:
         return []
@@ -93,11 +77,9 @@ def calculate_aroon(
         window_highs = highs[i - period : i + 1]
         window_lows = lows[i - period : i + 1]
 
-        # 최고가/최저가가 가장 최근인 인덱스 (뒤에서부터 찾기)
         max_val = max(window_highs)
         min_val = min(window_lows)
 
-        # 가장 최근의 최고가 위치
         bars_since_high = period
         for j in range(period, -1, -1):
             if window_highs[j] == max_val:
@@ -129,7 +111,6 @@ async def aroon_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Aroon 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -244,7 +225,6 @@ async def aroon_condition(
                 })
         values.append({"symbol": symbol, "exchange": exchange, "time_series": ts})
 
-        # 조건 평가
         condition_met = False
         if aroon_series and len(aroon_series) >= 2:
             curr = aroon_series[-1]

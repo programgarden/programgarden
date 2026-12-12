@@ -1,11 +1,3 @@
-"""
-LS증권 OpenAPI g3112 해외주식API시세순위 (overseas stock quote ranking) module.
-
-Ranks overseas stock issues by one quote metric (change rate, volume,
-trading value, turnover, market capitalisation, 52-week high/low, limit
-prices) for one country and exchange segment. Pages continue with
-``cts_value``. The LS guide allows 1 transaction per second.
-"""
 
 from typing import Callable, Optional, Dict, Any
 

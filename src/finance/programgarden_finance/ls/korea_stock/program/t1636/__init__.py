@@ -21,15 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1636(TRRequestAbstract, OccursReqAbstract):
-    """LS Securities OpenAPI t1636 — Korean stock program trading by symbol.
-
-    Returns per-symbol program trading flow on KOSPI / KOSDAQ:
-    program buy/sell quantity and amount, net-buy quantity and amount,
-    sort-key weight, market capitalization, and the net-buy ratio versus
-    market cap (``mkcap_cmpr_val``) added by LS on 2026-01-08.
-
-    Supports IDXCTS-based continuation paging via ``cts_idx``.
-    """
 
     def __init__(self, request_data: T1636Request):
         super().__init__(
@@ -110,11 +101,6 @@ class TrT1636(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T1636Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T1636Response]:
-        """
-        동기 방식으로 종목별 프로그램 매매동향 전체를 연속조회합니다.
-
-        cts_idx 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-        """
         def _updater(req_data, resp: T1636Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1636 response missing continuation data")
@@ -129,11 +115,6 @@ class TrT1636(TRRequestAbstract, OccursReqAbstract):
         callback: Optional[Callable[[Optional[T1636Response], RequestStatus], None]] = None,
         delay: int = 1,
     ) -> list[T1636Response]:
-        """
-        비동기 방식으로 종목별 프로그램 매매동향 전체를 연속조회합니다.
-
-        cts_idx 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-        """
         def _updater(req_data, resp: T1636Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1636 response missing continuation data")

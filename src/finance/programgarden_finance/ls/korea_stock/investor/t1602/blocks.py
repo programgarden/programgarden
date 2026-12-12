@@ -1,39 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1602 (intraday investor trading trend / 시간대별투자자매매추이).
-
-t1602 returns a per-time-bucket investor-by-category net-buy time series
-for a single market segment + sector. The response carries:
-
-    - ``OutBlock`` (``cont_block``) — header / continuation block:
-      continuation cursor (``cts_time``) + per-investor running totals
-      (buy / sell / delta / net buy) + sector code echo.
-    - ``OutBlock1`` (``block``) — list of per-time-bucket rows: time +
-      one ``sv_NN`` net-buy column per investor category.
-
-Investor-category code mapping (consistent across the t1601 family):
-    08 = 개인 / 17 = 외국인 / 18 = 기관계 / 01 = 증권 / 03 = 투신 /
-    04 = 은행 / 02 = 보험 / 05 = 종금 / 06 = 기금 / 07 = 기타 /
-    11 = 국가 / 00 = 사모펀드.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - The unit of every per-investor numeric column is determined by
-      ``InBlock.gubun1`` (1 = quantity / 2 = amount).
-    - Sign convention on ``rate_*`` (증감) and ``sv_*`` / ``svolume_*``
-      (순매수) columns is NOT declared in the available source —
-      [+, -, 0] examples preserve symmetry.
-    - The investor-code field name on individual (``tjjcode_08``) and
-      on every other category (``jjcode_NN``) differs by one character
-      ("tjj" vs. "jj") per the LS source — preserved verbatim.
-    - ``cts_time`` / ``cts_idx`` are LS continuation cursors; pass back
-      verbatim on follow-up requests.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1602.py``
-      (``market='1'``, ``upcode='001'`` → KOSPI all sectors, ``gubun1='1'``
-      quantity, ``gubun2='0'`` today).
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -44,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1602RequestHeader(BlockRequestHeader):
-    """t1602 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1602ResponseHeader(BlockResponseHeader):
-    """t1602 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1602InBlock(BaseModel):
-    """t1602InBlock — input block for the intraday investor-trading-trend query."""
 
     market: Literal["1", "2", "3", "4", "5", "6", "7", "8"] = Field(
         ...,
@@ -125,7 +86,6 @@ class T1602InBlock(BaseModel):
 
 
 class T1602Request(BaseModel):
-    """t1602 request envelope."""
 
     header: T1602RequestHeader = T1602RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -145,13 +105,6 @@ class T1602Request(BaseModel):
 
 
 class T1602OutBlock(BaseModel):
-    """t1602OutBlock — header / continuation block carrying running totals across investor categories.
-
-    Sign convention on ``rate_*`` (증감) and ``svolume_*`` (순매수)
-    columns is NOT declared in the available source. The investor-code
-    field name on individual is ``tjjcode_08`` while every other
-    category uses ``jjcode_NN`` per the source — preserved verbatim.
-    """
 
     cts_time: str = Field(
         default="",
@@ -228,12 +181,6 @@ class T1602OutBlock(BaseModel):
 
 
 class T1602OutBlock1(BaseModel):
-    """t1602OutBlock1 — per-time-bucket investor net-buy row.
-
-    Sign convention on ``sv_*`` net-buy columns is NOT declared in the
-    available source — [+, -, 0] examples preserve symmetry. Time
-    ordering of rows is NOT declared either.
-    """
 
     time: str = Field(
         default="",
@@ -256,7 +203,6 @@ class T1602OutBlock1(BaseModel):
 
 
 class T1602Response(BaseModel):
-    """t1602 response envelope."""
 
     header: Optional[T1602ResponseHeader] = None
     cont_block: Optional[T1602OutBlock] = Field(

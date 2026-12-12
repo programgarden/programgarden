@@ -1,37 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1105 (주식피봇/디마크조회 / Pivot & Demark levels).
-
-t1105 returns a single block of Pivot-style support / resistance levels and
-Demark-style support / resistance levels for one Korean stock symbol. The
-response is a single-shot snapshot — the LS spec available to this codebase
-exposes no continuation cursor (``cts_*`` / ``idx``) and no row-count input
-— so ``occurs_req`` is intentionally not implemented.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``exchgubun`` enum mapping IS declared by LS for t1105
-      ('K' = KRX, 'N' = NXT, 'U' = unified); description embeds the
-      mapping. Per LS source "그외 입력값은 KRX로 처리" — other inputs
-      are coerced to KRX.
-    - The following are NOT declared in the source available to this
-      codebase and must NOT be asserted in descriptions:
-        * The exact mathematical formula used to compute ``pbot`` (피봇),
-          ``offer1`` / ``supp1`` (1st resistance / support),
-          ``offer2`` / ``supp2`` (2nd resistance / support),
-          ``offerd`` / ``suppd`` (Demark resistance / support).
-          LS publishes only the field labels — the underlying pivot /
-          Demark formulas are vendor-specific and not declared.
-        * The reference base used by ``stdprc`` (기준가격) — whether it
-          reflects today's reference price, previous close, or another
-          base.
-        * Decimal scale and currency unit of all price fields.
-        * Whether values are reported in KRW only or vary by exchange
-          when ``exchgubun`` is ``'N'`` or ``'U'``.
-    - All output price fields are LS spec ``long, 8``; consume as raw
-      integers returned by LS.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -42,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1105RequestHeader(BlockRequestHeader):
-    """t1105 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1105ResponseHeader(BlockResponseHeader):
-    """t1105 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1105InBlock(BaseModel):
-    """t1105InBlock — input block for the pivot / Demark levels query."""
 
     shcode: str = Field(
         ...,
@@ -75,7 +38,6 @@ class T1105InBlock(BaseModel):
 
 
 class T1105Request(BaseModel):
-    """t1105 request envelope."""
 
     header: T1105RequestHeader = T1105RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -95,13 +57,6 @@ class T1105Request(BaseModel):
 
 
 class T1105OutBlock(BaseModel):
-    """t1105OutBlock — single block of pivot / Demark support & resistance levels.
-
-    The exact mathematical formula used to compute each level (Pivot
-    classical method, Demark variant, weighting, reference window) is
-    NOT declared in the LS source available to this codebase. Consume
-    values as returned by LS without asserting a derivation.
-    """
 
     shcode: str = Field(
         default="",
@@ -194,7 +149,6 @@ class T1105OutBlock(BaseModel):
 
 
 class T1105Response(BaseModel):
-    """t1105 response envelope."""
 
     header: Optional[T1105ResponseHeader]
     block: Optional[T1105OutBlock] = Field(

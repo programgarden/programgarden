@@ -1,9 +1,3 @@
-"""
-ProgramGarden Core - Korea Stock Symbol Query Node
-
-국내주식 전체종목조회:
-- KoreaStockSymbolQueryNode: KOSPI/KOSDAQ 전체 거래 가능 종목 조회 (t9945 API)
-"""
 
 from typing import Any, Optional, List, Literal, Dict, ClassVar, TYPE_CHECKING
 from pydantic import Field

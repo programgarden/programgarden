@@ -21,11 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrCSPBQ00200(TRAccnoAbstract):
-    """
-    LS증권 OpenAPI CSPBQ00200 현물계좌 증거금률별 주문가능수량 조회 API용 클래스입니다.
-
-    증거금률별 주문가능수량 및 주문가능금액을 조회합니다.
-    """
 
     def __init__(
         self,

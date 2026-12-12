@@ -1,14 +1,3 @@
-"""
-Breakout Retest (돌파 후 되돌림) 플러그인
-
-가격이 주요 레벨을 돌파한 후 되돌림(retest)할 때 진입 신호를 생성합니다.
-- 상향 돌파 후 되돌림: 저항이 지지로 전환 (매수)
-- 하향 돌파 후 되돌림: 지지가 저항으로 전환 (매도)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {lookback, retest_threshold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -77,17 +66,6 @@ def find_breakout_level(
     closes: List[float],
     lookback: int = 20
 ) -> Dict[str, Any]:
-    """
-    돌파 레벨과 상태 찾기
-
-    Returns:
-        {
-            "resistance": float,  # 과거 저항선
-            "support": float,     # 과거 지지선
-            "breakout_type": str, # "bullish", "bearish", or None
-            "breakout_level": float,
-        }
-    """
     if len(highs) < lookback + 5:
         return {
             "resistance": None,
@@ -96,29 +74,23 @@ def find_breakout_level(
             "breakout_level": None,
         }
 
-    # lookback 기간의 고점/저점 (현재 5일 제외)
     past_highs = highs[-(lookback + 5):-5]
     past_lows = lows[-(lookback + 5):-5]
 
     resistance = max(past_highs)
     support = min(past_lows)
 
-    # 최근 5일 종가
     recent_closes = closes[-5:]
     current_close = closes[-1]
 
-    # 돌파 감지
     breakout_type = None
     breakout_level = None
 
-    # 상향 돌파: 현재 종가가 과거 저항선 위
     if current_close > resistance:
-        # 과거에 저항선 아래였다가 현재 위로 올라옴
         if any(c <= resistance for c in recent_closes[:-1]):
             breakout_type = "bullish"
             breakout_level = resistance
 
-    # 하향 돌파: 현재 종가가 과거 지지선 아래
     if current_close < support:
         if any(c >= support for c in recent_closes[:-1]):
             breakout_type = "bearish"
@@ -138,28 +110,14 @@ def detect_retest(
     breakout_type: str,
     threshold: float = 0.02
 ) -> bool:
-    """
-    되돌림(리테스트) 감지
-
-    Args:
-        current_close: 현재 종가
-        breakout_level: 돌파 레벨
-        breakout_type: "bullish" or "bearish"
-        threshold: 근접 허용 범위
-
-    Returns:
-        되돌림 여부
-    """
     if breakout_level is None or breakout_level == 0:
         return False
 
     distance_pct = abs(current_close - breakout_level) / breakout_level
 
     if breakout_type == "bullish":
-        # 상향 돌파 후: 가격이 돌파 레벨 근처에서 위에 있어야 함
         return distance_pct <= threshold and current_close >= breakout_level
     elif breakout_type == "bearish":
-        # 하향 돌파 후: 가격이 돌파 레벨 근처에서 아래에 있어야 함
         return distance_pct <= threshold and current_close <= breakout_level
 
     return False
@@ -171,9 +129,6 @@ async def breakout_retest_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Breakout Retest 조건 평가
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -198,7 +153,6 @@ async def breakout_retest_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -215,7 +169,6 @@ async def breakout_retest_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -287,11 +240,9 @@ async def breakout_retest_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 돌파 레벨 찾기
         breakout_info = find_breakout_level(highs, lows, closes, lookback)
         current_close = closes[-1]
 
-        # 되돌림 감지
         is_retest = detect_retest(
             current_close,
             breakout_info["breakout_level"],
@@ -299,7 +250,6 @@ async def breakout_retest_condition(
             retest_threshold
         )
 
-        # time_series 생성
         time_series = []
         start_idx = max(0, len(rows_sorted) - lookback - 5)
 
@@ -309,7 +259,6 @@ async def breakout_retest_condition(
             signal = None
             side = "long"
 
-            # 마지막 날에서 리테스트 신호
             if i == len(rows_sorted) - 1:
                 if is_retest:
                     if direction == "bullish" and breakout_info["breakout_type"] == "bullish":
@@ -349,10 +298,9 @@ async def breakout_retest_condition(
             "is_retest": is_retest,
         })
 
-        # 조건 평가
         if direction == "bullish":
             passed_condition = is_retest and breakout_info["breakout_type"] == "bullish"
-        else:  # bearish
+        else:
             passed_condition = is_retest and breakout_info["breakout_type"] == "bearish"
 
         if passed_condition:

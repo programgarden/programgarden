@@ -1,14 +1,3 @@
-"""
-RSIDivergence (RSI 다이버전스) 플러그인
-
-가격과 RSI 사이의 강세/약세 다이버전스를 감지합니다.
-- Bullish: 가격 Lower Low + RSI Higher Low → 반등 신호
-- Bearish: 가격 Higher High + RSI Lower High → 하락 반전 신호
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {rsi_period, lookback, pivot_window, divergence_type}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -79,9 +68,8 @@ RSI_DIVERGENCE_SCHEMA = PluginSchema(
 
 
 def _calculate_rsi_series(prices: List[float], period: int = 14) -> List[float]:
-    """RSI 시계열 계산 (prices 길이와 동일한 길이 반환, 초기값은 50.0)"""
     if len(prices) < period + 1:
-        return [50.0] * len(prices)
+        return []
 
     rsi_values = [50.0] * period
 
@@ -111,7 +99,6 @@ def _calculate_rsi_series(prices: List[float], period: int = 14) -> List[float]:
 
 
 def find_local_minima(values: List[float], window: int) -> List[int]:
-    """로컬 최저점 인덱스 반환"""
     minima = []
     for i in range(window, len(values) - window):
         is_min = True
@@ -125,7 +112,6 @@ def find_local_minima(values: List[float], window: int) -> List[int]:
 
 
 def find_local_maxima(values: List[float], window: int) -> List[int]:
-    """로컬 최고점 인덱스 반환"""
     maxima = []
     for i in range(window, len(values) - window):
         is_max = True
@@ -145,11 +131,6 @@ def detect_divergence(
     lookback: int,
     divergence_type: str,
 ) -> Dict[str, Any]:
-    """다이버전스 감지
-
-    Returns:
-        {"divergence": "bullish"|"bearish"|"none", "strength": float}
-    """
     n = len(prices)
     if n < lookback or n != len(rsi_values):
         return {"divergence": "none", "strength": 0.0}
@@ -158,7 +139,6 @@ def detect_divergence(
     check_bullish = divergence_type in ("bullish", "both")
     check_bearish = divergence_type in ("bearish", "both")
 
-    # Bullish: 가격 LL + RSI HL
     if check_bullish:
         price_lows = find_local_minima(prices, pivot_window)
         rsi_lows = find_local_minima(rsi_values, pivot_window)
@@ -181,7 +161,6 @@ def detect_divergence(
                 strength = round(price_diff * rsi_diff, 4)
                 return {"divergence": "bullish", "strength": strength}
 
-    # Bearish: 가격 HH + RSI LH
     if check_bearish:
         price_highs = find_local_maxima(prices, pivot_window)
         rsi_highs = find_local_maxima(rsi_values, pivot_window)
@@ -213,7 +192,6 @@ async def rsi_divergence_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """RSI 다이버전스 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -239,7 +217,6 @@ async def rsi_divergence_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -254,7 +231,6 @@ async def rsi_divergence_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # 평가 대상 결정
     if symbols:
         target_symbols = [
             {"symbol": s.get("symbol", "") if isinstance(s, dict) else str(s),
@@ -300,12 +276,14 @@ async def rsi_divergence_condition(
 
         current_price = prices[-1] if prices else None
 
-        if len(prices) < rsi_period + 1:
+        min_required = rsi_period + lookback
+        if len(prices) < min_required:
             failed.append(sym_dict)
             symbol_results.append({
                 "symbol": symbol, "exchange": exchange,
                 "rsi": None, "divergence": "none",
                 "divergence_strength": 0.0, "current_price": current_price,
+                "error": f"insufficient_data: need {min_required} closes (rsi_period + lookback), got {len(prices)}",
             })
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
@@ -324,7 +302,6 @@ async def rsi_divergence_condition(
             "current_price": current_price,
         })
 
-        # time_series
         ts = []
         for i in range(rsi_period, len(rows_sorted)):
             if i < len(rsi_series):

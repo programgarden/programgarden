@@ -45,15 +45,6 @@ class Chart(metaclass=EnforceKoreanAliasMeta):
         header: Optional[O3103RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrO3103:
-        """
-        LS openAPI의 o3103 해외선물차트 분봉 조회합니다.
-
-        Args:
-            body (O3103InBlock): 조회를 위한 입력 데이터입니다.
-
-        Returns:
-            TrO3103: 조회를 위한 TrO3103 인스턴스
-        """
 
         request_data = O3103Request(
             body={
@@ -79,15 +70,6 @@ class Chart(metaclass=EnforceKoreanAliasMeta):
         header: Optional[O3108RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrO3108:
-        """
-        LS openAPI의 o3108 해외선물차트 일주월 조회합니다.
-
-        Args:
-            body (O3108InBlock): 조회를 위한 입력 데이터입니다.
-
-        Returns:
-            TrO3108: 조회를 위한 TrO3108 인스턴스
-        """
 
         request_data = O3108Request(
             body={
@@ -113,15 +95,6 @@ class Chart(metaclass=EnforceKoreanAliasMeta):
         header: Optional[O3117RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrO3117:
-        """
-        LS openAPI의 o3117 해외선물 차트 NTick 체결 조회합니다.
-
-        Args:
-            body (O3117InBlock): 조회를 위한 입력 데이터입니다.
-
-        Returns:
-            TrO3117: 조회를 위한 TrO3117 인스턴스
-        """
 
         request_data = O3117Request(
             body={
@@ -147,15 +120,6 @@ class Chart(metaclass=EnforceKoreanAliasMeta):
         header: Optional[O3139RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrO3139:
-        """
-        LS openAPI의 o3139 해외선물옵션차트용NTick(고정형)-API용
-
-        Args:
-            body (O3139InBlock): 조회를 위한 입력 데이터입니다.
-
-        Returns:
-            TrO3139: 조회를 위한 TrO3139 인스턴스
-        """
 
         request_data = O3139Request(
             body={

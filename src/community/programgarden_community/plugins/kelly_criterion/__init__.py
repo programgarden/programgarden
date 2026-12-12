@@ -1,21 +1,9 @@
-"""
-KellyCriterion (켈리 기준) 플러그인
-
-켈리 공식 기반 최적 포지션 비중 산출.
-과거 수익률의 승률과 손익비로 수학적 최적 비중을 계산하고,
-보수적 배수(fraction)를 적용합니다.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {lookback, kelly_fraction, min_position_pct, max_position_pct, return_period}
-"""
 
 from typing import List, Dict, Any, Optional, Set
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
 
 
-# risk_features 선언 (선택적: 켈리 비중 이력 저장)
 risk_features: Set[str] = {"state"}
 
 KELLY_CRITERION_SCHEMA = PluginSchema(
@@ -94,15 +82,6 @@ KELLY_CRITERION_SCHEMA = PluginSchema(
 
 
 def _calculate_kelly_pct(returns: List[float]) -> float:
-    """
-    켈리 비율 계산.
-
-    Kelly % = (W * R - (1 - W)) / R
-    W = 승률, R = 평균수익/평균손실 (payoff ratio)
-
-    Returns:
-        켈리 비율 (0~1 사이, 음수면 0 반환)
-    """
     if not returns:
         return 0.0
 
@@ -133,7 +112,6 @@ async def kelly_criterion_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """켈리 기준 포지션 사이징 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -153,7 +131,6 @@ async def kelly_criterion_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -195,9 +172,7 @@ async def kelly_criterion_condition(
 
         recent_prices = prices[-(lookback + 1):]
 
-        # 수익률 계산
         if return_period == "weekly":
-            # 주간 수익률: 5일 간격
             step = 5
             returns = [
                 (recent_prices[i] - recent_prices[i - step]) / recent_prices[i - step]
@@ -205,7 +180,6 @@ async def kelly_criterion_condition(
                 if recent_prices[i - step] > 0
             ]
         else:
-            # 일별 수익률
             returns = [
                 (recent_prices[i] - recent_prices[i - 1]) / recent_prices[i - 1]
                 for i in range(1, len(recent_prices))
@@ -218,12 +192,10 @@ async def kelly_criterion_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 켈리 계산
         kelly_pct = _calculate_kelly_pct(returns)
         fractional_kelly = kelly_pct * kelly_fraction
         position_pct = max(min_pos, min(max_pos, round(fractional_kelly * 100, 2)))
 
-        # 통계
         wins = [r for r in returns if r > 0]
         losses = [r for r in returns if r < 0]
         win_rate = len(wins) / len(returns) if returns else 0

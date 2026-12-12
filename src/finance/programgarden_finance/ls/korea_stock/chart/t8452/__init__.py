@@ -21,9 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT8452(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t8452 (통합)주식챠트(N분) API용 클래스입니다.
-    """
 
     def __init__(self, request_data: T8452Request):
         super().__init__(
@@ -92,7 +89,6 @@ class TrT8452(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T8452Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8452Response]:
-        """동기 방식으로 (통합)주식챠트(N분) API용 전체를 연속조회합니다."""
         def _updater(req_data, resp: T8452Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t8452 response missing continuation data")
@@ -103,7 +99,6 @@ class TrT8452(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T8452Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8452Response]:
-        """비동기 방식으로 (통합)주식챠트(N분) API용 전체를 연속조회합니다."""
         def _updater(req_data, resp: T8452Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t8452 response missing continuation data")

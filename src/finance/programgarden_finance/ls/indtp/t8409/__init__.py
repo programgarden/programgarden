@@ -22,20 +22,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT8409(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t8409 업종차트(N분) 클래스입니다.
-
-    업종코드로 해당 업종 지수의 N분(0=30초) 차트를 조회합니다. 응답은 메타/커서
-    블록(``cont_block`` = 전일·당일 지수 OHLC, 전일거래량, 당일거래대금, 연속커서,
-    업종 시작/종료 시간, 레코드카운트)과 분봉 행 리스트(``block`` = 각 봉의
-    날짜/시간/지수 OHLC/거래량/거래대금)로 구성됩니다.
-
-    주의: 모든 OHLC 값은 업종 **지수(index points)** 이며 KRW 가격이 아닙니다.
-    거래대금(disvalue/value)은 백만원, 거래량(jivolume/jdiff_vol)은 천주 단위이며,
-    이 단위는 LS 명세에 공식 선언되지 않아 샘플 응답으로 교차검증된 값입니다.
-
-    cts_date/cts_time 기반 연속조회를 지원합니다.
-    """
 
     def __init__(
         self,
@@ -109,18 +95,6 @@ class TrT8409(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T8409Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8409Response]:
-        """
-        동기 방식으로 업종차트(N분) 전체를 연속조회합니다.
-
-        cts_date/cts_time 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T8409Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T8409Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t8409 response missing continuation data")
@@ -132,18 +106,6 @@ class TrT8409(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T8409Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8409Response]:
-        """
-        비동기 방식으로 업종차트(N분) 전체를 연속조회합니다.
-
-        cts_date/cts_time 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T8409Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T8409Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t8409 response missing continuation data")

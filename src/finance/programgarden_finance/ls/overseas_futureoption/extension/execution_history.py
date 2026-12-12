@@ -1,10 +1,3 @@
-"""Parse local CIDBQ02400 execution evidence without inferring accounting.
-
-The returned wall time has no implicit timezone. Callers must establish the
-broker timezone before converting it to an instant. Order date, execution date
-and execution wall time remain independent broker fields. This module neither
-establishes complete query coverage nor calculates monetary PnL.
-"""
 
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -63,8 +56,6 @@ def normalize_broker_identity(value: Any) -> str | None:
         return text.lstrip("0") or None
     if re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", text):
         return None
-    # Preserve opaque broker strings and their case; never substitute an
-    # exchange execution number or any other identifier namespace.
     return text
 
 
@@ -98,14 +89,6 @@ def _wall_time(value: Any) -> datetime | None:
 
 
 def parse_futures_execution_history(rows: Iterable[Any]) -> ParsedFuturesExecutions:
-    """Preserve positive execution facts and report unusable/correction rows.
-
-    Pydantic defaults do not establish that the broker supplied a field.
-    Output status 1 or 4 is not used as a universal execution filter; identity,
-    quantity and explicit execution fields supply the evidence. Ordinary zero
-    quantity rows are ignored. Cancellation labels remain issues even when their
-    quantity is zero. No subtraction, deletion, source alias or fill ID is guessed.
-    """
     executions: list[FuturesExecutionObservation] = []
     issues: list[FuturesExecutionIssue] = []
     for item in rows:

@@ -21,11 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1537(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1537 테마종목별시세조회 클래스입니다.
-
-    테마코드로 해당 테마에 속한 종목들의 시세(현재가, 등락률, 거래량, 시가총액 등)를 조회합니다.
-    """
 
     def __init__(self, request_data: T1537Request):
         super().__init__(

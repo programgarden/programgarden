@@ -20,14 +20,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrT1308(TRRequestAbstract):
-    """
-    LS증권 OpenAPI t1308 주식시간대별체결조회챠트 클래스입니다.
-
-    특정 종목의 시간대별 봉 데이터(체결시간, 현재가, 전일대비, 등락률,
-    체결강도(거래량/건수), 거래량, 매도/매수 체결수량+건수, 시고저)를 조회합니다.
-    LS spec 상 연속조회 cursor가 없는 단발성 TR이므로
-    ``occurs_req`` 는 제공되지 않습니다.
-    """
 
     def __init__(self, request_data: T1308Request):
         super().__init__(

@@ -1,14 +1,3 @@
-"""
-Engulfing (장악형 패턴) 플러그인
-
-이전 캔들을 완전히 감싸는 반전 패턴. 가장 신뢰도 높은 캔들스틱 패턴.
-- bullish: 음봉 후 큰 양봉 (상승 반전)
-- bearish: 양봉 후 큰 음봉 (하락 반전)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, open, high, low, close, ...}, ...]
-- fields: {pattern, min_body_ratio}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -67,21 +56,16 @@ def _body_ratio(o: float, h: float, l: float, c: float) -> float:
 
 
 def detect_bullish_engulfing(candles: List[Dict[str, float]], min_body_ratio: float = 0.5) -> Dict[str, Any]:
-    """Bullish Engulfing: 음봉 후 큰 양봉이 감싸는 패턴"""
     if len(candles) < 2:
         return {"detected": False, "confidence": 0, "details": "Insufficient candles"}
     prev, curr = candles[-2], candles[-1]
 
-    # 이전: 음봉
     if prev["close"] >= prev["open"]:
         return {"detected": False, "confidence": 0, "details": "Previous not bearish"}
-    # 현재: 양봉
     if curr["close"] <= curr["open"]:
         return {"detected": False, "confidence": 0, "details": "Current not bullish"}
-    # 몸통 비율
     if _body_ratio(curr["open"], curr["high"], curr["low"], curr["close"]) < min_body_ratio:
         return {"detected": False, "confidence": 0, "details": "Body ratio too small"}
-    # 감싸기: 현재 시가 <= 이전 종가, 현재 종가 >= 이전 시가
     if curr["open"] > prev["close"] or curr["close"] < prev["open"]:
         return {"detected": False, "confidence": 0, "details": "Not engulfing"}
 
@@ -93,7 +77,6 @@ def detect_bullish_engulfing(candles: List[Dict[str, float]], min_body_ratio: fl
 
 
 def detect_bearish_engulfing(candles: List[Dict[str, float]], min_body_ratio: float = 0.5) -> Dict[str, Any]:
-    """Bearish Engulfing: 양봉 후 큰 음봉이 감싸는 패턴"""
     if len(candles) < 2:
         return {"detected": False, "confidence": 0, "details": "Insufficient candles"}
     prev, curr = candles[-2], candles[-1]
@@ -120,7 +103,6 @@ async def engulfing_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Engulfing 조건 평가"""
     mapping = field_mapping or {}
     open_field = mapping.get("open_field", "open")
     high_field = mapping.get("high_field", "high")

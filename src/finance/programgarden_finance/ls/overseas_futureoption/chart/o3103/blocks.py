@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3103 (Overseas futures/options intraday minute-bar chart).
-
-o3103 retrieves intraday minute-bar (or 30-second bar) chart data for a
-given overseas futures/options symbol. The response carries:
-
-    - ``OutBlock`` — echoed request parameters plus server-side metadata
-      (symbol, time-difference, record count, continuation keys).
-    - ``OutBlock1`` — list of intraday bar rows (date, local time, OHLCV).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1`` rows
-      are NOT declared in the source available to this codebase. Where the
-      Korean spec ends with "등" (etc.), the description states "consume as
-      returned by LS" rather than inventing additional enum values.
-    - Multiplier, tick value, and PnL math are not declared — never inferred.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3103.py``
-      where present.
-"""
 
 from typing import List, Literal, Optional
 
@@ -30,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3103RequestHeader(BlockRequestHeader):
-    """o3103 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3103ResponseHeader(BlockResponseHeader):
-    """o3103 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3103InBlock(BaseModel):
-    """o3103InBlock — input block for the intraday minute-bar chart query."""
 
     shcode: str = Field(
         ...,
@@ -88,7 +63,6 @@ class O3103InBlock(BaseModel):
 
 
 class O3103Request(BaseModel):
-    """o3103 full request envelope (header + body + setup options)."""
 
     header: O3103RequestHeader = Field(
         O3103RequestHeader(
@@ -120,13 +94,6 @@ class O3103Request(BaseModel):
 
 
 class O3103OutBlock(BaseModel):
-    """o3103OutBlock — echoed request parameters and server-side metadata.
-
-    LS echoes the request inputs back in OutBlock along with server-side
-    metadata such as the time difference and record count. Use this for
-    verification and continuation handling — the actual bar rows live in
-    ``OutBlock1``.
-    """
 
     shcode: str = Field(
         default="",
@@ -164,12 +131,6 @@ class O3103OutBlock(BaseModel):
 
 
 class O3103OutBlock1(BaseModel):
-    """o3103OutBlock1 — intraday bar row.
-
-    Decimal scale, currency unit, and time ordering of consecutive rows are
-    not declared in the source available to this codebase — consume as
-    returned by LS. Multiplier and tick value are not declared — never inferred.
-    """
 
     date: str = Field(
         default="",
@@ -222,7 +183,6 @@ class O3103OutBlock1(BaseModel):
 
 
 class O3103Response(BaseModel):
-    """o3103 full response envelope."""
 
     header: Optional[O3103ResponseHeader] = Field(
         None,
@@ -264,7 +224,6 @@ class O3103Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

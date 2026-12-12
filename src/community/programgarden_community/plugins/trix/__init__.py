@@ -1,16 +1,3 @@
-"""
-TRIX (삼중지수이동평균) 플러그인
-
-EMA를 3번 적용하여 노이즈 제거. TRIX 값과 시그널선 교차로 추세 판단.
-- bullish_cross: TRIX가 시그널선 상향 돌파
-- bearish_cross: TRIX가 시그널선 하향 돌파
-- above_zero: TRIX > 0 (상승 추세)
-- below_zero: TRIX < 0 (하락 추세)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {period, signal_period, signal_type}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -81,7 +68,6 @@ def _ema(values: List[float], period: int) -> List[float]:
 
 
 def calculate_trix(closes: List[float], period: int = 15) -> Optional[float]:
-    """TRIX 단일 값: 3중 EMA의 1일 변화율"""
     ema1 = _ema(closes, period)
     if len(ema1) < period:
         return None
@@ -102,7 +88,6 @@ def calculate_trix_series(
     period: int = 15,
     signal_period: int = 9,
 ) -> List[Dict[str, Any]]:
-    """TRIX 시계열 + 시그널선 + 히스토그램"""
     ema1 = _ema(closes, period)
     if len(ema1) < period:
         return []
@@ -113,7 +98,6 @@ def calculate_trix_series(
     if len(ema3) < 2:
         return []
 
-    # TRIX values (변화율)
     trix_values = []
     for i in range(1, len(ema3)):
         if ema3[i - 1] == 0:
@@ -124,7 +108,6 @@ def calculate_trix_series(
     if len(trix_values) < signal_period:
         return [{"trix": round(t, 4), "signal_line": None, "histogram": None} for t in trix_values]
 
-    # 시그널선 = TRIX의 EMA
     signal_line = _ema(trix_values, signal_period)
 
     results = []
@@ -150,7 +133,6 @@ async def trix_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """TRIX 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")

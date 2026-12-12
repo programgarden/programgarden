@@ -1,16 +1,8 @@
-"""
-Williams %R (윌리엄스 %R) 플러그인
-
-Stochastic과 유사하나 역전된 스케일(-100~0). -80 이하 과매도, -20 이상 과매수.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {period, threshold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 WILLIAMS_R_SCHEMA = PluginSchema(
@@ -44,6 +36,7 @@ WILLIAMS_R_SCHEMA = PluginSchema(
             "description": "oversold: buy signal, overbought: sell signal",
             "enum": ["oversold", "overbought"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low"],
@@ -59,6 +52,7 @@ WILLIAMS_R_SCHEMA = PluginSchema(
             "fields.period": "계산 기간",
             "fields.threshold": "과매도 기준값 (과매수 = 기준값 + 100)",
             "fields.direction": "방향 (oversold: 매수, overbought: 매도)",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -70,9 +64,6 @@ def calculate_williams_r(
     closes: List[float],
     period: int = 14,
 ) -> Optional[float]:
-    """
-    Williams %R = (Highest High - Close) / (Highest High - Lowest Low) * -100
-    """
     if len(highs) < period or len(lows) < period or len(closes) < period:
         return None
 
@@ -92,13 +83,15 @@ def calculate_williams_r_series(
     closes: List[float],
     period: int = 14,
 ) -> List[Dict[str, float]]:
-    """Williams %R 시계열 계산"""
     if len(highs) < period:
         return []
 
     results = []
+    windowed = (isinstance(period, int) and period >= 1
+                and len(lows) >= len(highs) and len(closes) >= len(highs))
     for i in range(period, len(highs) + 1):
-        wr = calculate_williams_r(highs[:i], lows[:i], closes[:i], period)
+        lo = i - period if windowed else 0
+        wr = calculate_williams_r(highs[lo:i], lows[lo:i], closes[lo:i], period)
         if wr is not None:
             results.append({"williams_r": wr})
 
@@ -111,7 +104,6 @@ async def williams_r_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """Williams %R 조건 평가"""
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -125,8 +117,9 @@ async def williams_r_condition(
     period = fields.get("period", 14)
     threshold = fields.get("threshold", -80)
     direction = fields.get("direction", "oversold")
+    trigger = fields.get("trigger", "state")
 
-    overbought_threshold = threshold + 100  # -80 → -20
+    overbought_threshold = threshold + 100
 
     if not data or not isinstance(data, list):
         return {
@@ -247,12 +240,15 @@ async def williams_r_condition(
             "williams_r": current_wr,
         })
 
+        prev_wr = wr_series[-2]["williams_r"] if len(wr_series) >= 2 else None
         if direction == "oversold":
-            passed_condition = current_wr <= threshold
+            state_now = current_wr <= threshold
+            state_prev = (prev_wr <= threshold) if prev_wr is not None else None
         else:
-            passed_condition = current_wr >= overbought_threshold
+            state_now = current_wr >= overbought_threshold
+            state_prev = (prev_wr >= overbought_threshold) if prev_wr is not None else None
 
-        if passed_condition:
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

@@ -21,12 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1621(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1621 업종별분별투자자매매동향 클래스입니다.
-
-    업종코드 기준으로 12개 투자자 유형의 분별/일별 순매수 거래량 및 거래대금을 조회합니다.
-    기준지수 정보도 함께 제공됩니다.
-    """
 
     def __init__(self, request_data: T1621Request):
         super().__init__(

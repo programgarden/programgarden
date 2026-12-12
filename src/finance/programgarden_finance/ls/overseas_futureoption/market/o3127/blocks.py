@@ -1,18 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3127 (Overseas futures/options multi-symbol watchlist quote query).
-
-o3127 accepts a list of futures/options symbols in InBlock1 and returns a
-corresponding list of current price + 1-level orderbook snapshots. The header
-block (InBlock) specifies the count; InBlock1 is the per-symbol occurrence block.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale, currency unit: NOT declared in source; documented accordingly.
-    - ``sign`` enum codes: consume as returned by LS.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3127.py``
-      (nrec=1) plus neutral placeholder values.
-"""
 
 from typing import Dict, List, Literal, Optional, Union
 
@@ -23,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3127RequestHeader(BlockRequestHeader):
-    """o3127 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3127ResponseHeader(BlockResponseHeader):
-    """o3127 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3127InBlock1(BaseModel):
-    """o3127InBlock1 — one symbol entry in the watchlist request."""
 
     mktgb: Literal["F", "O"] = Field(
         ...,
@@ -53,7 +35,6 @@ class O3127InBlock1(BaseModel):
 
 
 class O3127InBlock(BaseModel):
-    """o3127InBlock — header block specifying the number of symbols in InBlock1."""
 
     nrec: int = Field(
         ...,
@@ -64,7 +45,6 @@ class O3127InBlock(BaseModel):
 
 
 class O3127Request(BaseModel):
-    """o3127 full request envelope (header + body + setup options)."""
 
     header: O3127RequestHeader = Field(
         O3127RequestHeader(
@@ -100,11 +80,6 @@ class O3127Request(BaseModel):
 
 
 class O3127OutBlock(BaseModel):
-    """o3127OutBlock — one watchlist quote entry with current price and 1-level orderbook.
-
-    Decimal scale and currency unit are not declared in the source available
-    to this codebase.
-    """
 
     symbol: str = Field(
         default="",
@@ -249,7 +224,6 @@ class O3127OutBlock(BaseModel):
 
 
 class O3127Response(BaseModel):
-    """o3127 full response envelope."""
 
     header: Optional[O3127ResponseHeader] = Field(
         None,
@@ -289,7 +263,6 @@ class O3127Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

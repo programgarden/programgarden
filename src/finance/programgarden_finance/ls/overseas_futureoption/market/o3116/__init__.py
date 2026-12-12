@@ -1,9 +1,3 @@
-"""
-o3116 TR: 해외선물 시간대별(Tick)체결 조회
-
-This module provides sync and async request helpers for the o3116 TR using
-the block models defined in blocks.py.
-"""
 
 from typing import Callable, Optional, Dict, Any
 import aiohttp
@@ -28,7 +22,6 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3116"
 
 
 class TrO3116(TRRequestAbstract, OccursReqAbstract):
-    """o3116 TR helper class"""
 
     def __init__(
         self,

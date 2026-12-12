@@ -20,12 +20,6 @@ from programgarden_finance.ls.config import URLS
 
 
 class TrCSPAT00601(TROrderAbstract):
-    """
-    LS증권 OpenAPI CSPAT00601 현물주문 API용 클래스입니다.
-
-    국내주식 현물 매수/매도 주문을 요청합니다.
-    정정주문은 TrCSPAT00701을 사용하세요.
-    """
 
     def __init__(
         self,

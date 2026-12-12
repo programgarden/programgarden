@@ -1,105 +1,12 @@
-"""
-ProgramGarden Community - 플러그인 레지스트리
-
-플러그인 자동 로딩 및 등록을 담당합니다.
-
-폴더 구조:
-    plugins/
-    ├── rsi/              # TECHNICAL - RSI 지표
-    ├── macd/             # TECHNICAL - MACD 지표
-    ├── bollinger_bands/  # TECHNICAL - 볼린저밴드
-    ├── volume_spike/     # TECHNICAL - 거래량 급증
-    ├── ma_cross/         # TECHNICAL - 이동평균 크로스
-    ├── dual_momentum/    # TECHNICAL - 듀얼 모멘텀
-    ├── stochastic/       # TECHNICAL - 스토캐스틱
-    ├── atr/              # TECHNICAL - ATR
-    ├── price_channel/    # TECHNICAL - 가격 채널 (돈치안)
-    ├── golden_ratio/     # TECHNICAL - 피보나치 되돌림
-    ├── pivot_point/      # TECHNICAL - 피봇 포인트
-    ├── mean_reversion/   # TECHNICAL - 평균 회귀
-    ├── breakout_retest/  # TECHNICAL - 돌파 후 되돌림
-    ├── three_line_strike/ # TECHNICAL - 삼선 타격
-    ├── ichimoku_cloud/   # TECHNICAL - 일목균형표
-    ├── vwap/             # TECHNICAL - VWAP
-    ├── parabolic_sar/    # TECHNICAL - 파라볼릭 SAR
-    ├── williams_r/       # TECHNICAL - 윌리엄스 %R
-    ├── cci/              # TECHNICAL - CCI
-    ├── supertrend/       # TECHNICAL - 슈퍼트렌드
-    ├── keltner_channel/  # TECHNICAL - 켈트너 채널
-    ├── trix/             # TECHNICAL - TRIX
-    ├── cmf/              # TECHNICAL - 차이킨 자금흐름
-    ├── engulfing/        # TECHNICAL - 장악형 패턴
-    ├── hammer_shooting_star/ # TECHNICAL - 망치/유성형
-    ├── doji/             # TECHNICAL - 도지
-    ├── morning_evening_star/ # TECHNICAL - 샛별/석별형
-    ├── regime_detection/  # TECHNICAL - 시장 상태 분류
-    ├── relative_strength/ # TECHNICAL - 상대 강도
-    ├── multi_timeframe_confirmation/ # TECHNICAL - 다중 타임프레임 확인
-    ├── correlation_analysis/ # TECHNICAL - 상관관계 분석
-    ├── contango_backwardation/ # TECHNICAL - 콘탱고/백워데이션 (선물)
-    ├── calendar_spread/  # TECHNICAL - 캘린더 스프레드 (선물)
-    ├── z_score/          # TECHNICAL - Z-Score
-    ├── squeeze_momentum/ # TECHNICAL - 스퀴즈 모멘텀
-    ├── momentum_rank/    # TECHNICAL - 모멘텀 순위
-    ├── market_internals/ # TECHNICAL - 시장 내부 지표
-    ├── pair_trading/     # TECHNICAL - 페어 트레이딩
-    ├── time_series_momentum/ # TECHNICAL - 시계열 모멘텀
-    ├── connors_rsi/      # TECHNICAL - 코너스 RSI
-    ├── mfi/              # TECHNICAL - 자금흐름지수
-    ├── coppock_curve/    # TECHNICAL - 코폭 커브
-    ├── elder_ray/        # TECHNICAL - 엘더 레이
-    ├── turtle_breakout/  # TECHNICAL - 터틀 브레이크아웃
-    ├── volatility_breakout/ # TECHNICAL - 변동성 돌파
-    ├── seasonal_filter/  # TECHNICAL - 계절성 필터
-    ├── tactical_asset_allocation/ # TECHNICAL - 전술적 자산배분
-    ├── magic_formula/    # TECHNICAL - 마법공식
-    ├── support_resistance_levels/ # TECHNICAL - 지지/저항 레벨
-    ├── level_touch/      # TECHNICAL - 레벨 터치/돌파
-    ├── rsi_divergence/   # TECHNICAL - RSI 다이버전스
-    ├── ultimate_oscillator/ # TECHNICAL - 얼티밋 오실레이터
-    ├── kdj/              # TECHNICAL - KDJ
-    ├── aroon/            # TECHNICAL - 아룬
-    ├── heikin_ashi/      # TECHNICAL - 하이킨아시
-    ├── vortex_indicator/ # TECHNICAL - 보텍스 지표
-    ├── hurst_exponent/   # TECHNICAL - 허스트 지수
-    ├── stop_loss/        # POSITION - 손절
-    ├── profit_target/    # POSITION - 익절
-    ├── trailing_stop/    # POSITION - 트레일링 스탑
-    ├── partial_take_profit/ # POSITION - 분할 익절
-    ├── time_based_exit/  # POSITION - 시간 기반 청산
-    ├── drawdown_protection/ # POSITION - 낙폭 보호
-    ├── volatility_position_sizing/ # POSITION - 변동성 포지션 사이징
-    ├── roll_management/  # POSITION - 롤오버 관리 (선물)
-    ├── kelly_criterion/  # POSITION - 켈리 기준
-    ├── risk_parity/      # POSITION - 리스크 패리티
-    ├── var_cvar_monitor/  # POSITION - VaR/CVaR 모니터
-    ├── correlation_guard/ # POSITION - 상관관계 가드
-    ├── beta_hedge/       # POSITION - 베타 헷지
-    ├── dynamic_stop_loss/ # POSITION - 동적 손절
-    ├── max_position_limit/ # POSITION - 최대 포지션 한도
-    ├── sharpe_ratio_monitor/ # POSITION - 샤프비율 모니터
-    ├── sortino_ratio/    # POSITION - 소르티노 비율
-    └── calmar_ratio/     # POSITION - 칼마 비율
-
-사용법:
-    from programgarden_community.plugins import register_all_plugins, get_plugin
-
-    register_all_plugins()
-    schema = get_plugin("RSI")
-"""
 
 from typing import Optional, Dict, Any
 
 
 def register_all_plugins() -> None:
-    """
-    모든 플러그인을 PluginRegistry에 등록합니다.
-    """
     from programgarden_core.registry import PluginRegistry
 
     registry = PluginRegistry()
 
-    # === TECHNICAL 플러그인 ===
     from .rsi import RSI_SCHEMA, rsi_condition
     from .macd import MACD_SCHEMA, macd_condition
     from .bollinger_bands import BOLLINGER_SCHEMA, bollinger_condition
@@ -109,6 +16,8 @@ def register_all_plugins() -> None:
     from .stochastic import STOCHASTIC_SCHEMA, stochastic_condition
     from .atr import ATR_SCHEMA, atr_condition
     from .price_channel import PRICE_CHANNEL_SCHEMA, price_channel_condition
+    from .price_change import PRICE_CHANGE_SCHEMA, price_change_condition
+    from .price_level import PRICE_LEVEL_SCHEMA, price_level_condition
     from .adx import ADX_SCHEMA, adx_condition
     from .obv import OBV_SCHEMA, obv_condition
     from .golden_ratio import GOLDEN_RATIO_SCHEMA, golden_ratio_condition
@@ -160,7 +69,6 @@ def register_all_plugins() -> None:
     from .vortex_indicator import VORTEX_INDICATOR_SCHEMA, vortex_indicator_condition
     from .hurst_exponent import HURST_EXPONENT_SCHEMA, hurst_exponent_condition
 
-    # === 신규(2026-07): TECHNICAL 지표 4 + VALUE 밸류 스크리너 4 (모두 순수 stdlib, TECHNICAL 카테고리) ===
     from .fisher_transform import FISHER_TRANSFORM_SCHEMA, fisher_transform_condition
     from .cmo import CMO_SCHEMA, cmo_condition
     from .schaff_trend_cycle import SCHAFF_TREND_CYCLE_SCHEMA, schaff_trend_cycle_condition
@@ -170,7 +78,6 @@ def register_all_plugins() -> None:
     from .dcf_fair_value import DCF_SCHEMA, dcf_fair_value_condition
     from .ev_ebitda_screen import EV_EBITDA_SCHEMA, ev_ebitda_screen_condition
 
-    # === POSITION 플러그인 ===
     from .stop_loss import STOP_LOSS_SCHEMA, stop_loss_condition
     from .profit_target import PROFIT_TARGET_SCHEMA, profit_target_condition
     from .trailing_stop import TRAILING_STOP_SCHEMA, trailing_stop_condition
@@ -191,7 +98,6 @@ def register_all_plugins() -> None:
     from .calmar_ratio import CALMAR_RATIO_SCHEMA, calmar_ratio_condition
     from .portfolio_optimizer import PORTFOLIO_OPTIMIZER_SCHEMA, portfolio_optimizer_condition
 
-    # TECHNICAL 등록
     technical_plugins = [
         ("RSI", rsi_condition, RSI_SCHEMA),
         ("MACD", macd_condition, MACD_SCHEMA),
@@ -252,19 +158,18 @@ def register_all_plugins() -> None:
         ("HeikinAshi", heikin_ashi_condition, HEIKIN_ASHI_SCHEMA),
         ("VortexIndicator", vortex_indicator_condition, VORTEX_INDICATOR_SCHEMA),
         ("HurstExponent", hurst_exponent_condition, HURST_EXPONENT_SCHEMA),
-        # 신규(2026-07): 기술지표 4 (순수 파이썬, dual-use — CodeNode 샌드박스 인라인 가능)
         ("FisherTransform", fisher_transform_condition, FISHER_TRANSFORM_SCHEMA),
         ("CMO", cmo_condition, CMO_SCHEMA),
         ("SchaffTrendCycle", schaff_trend_cycle_condition, SCHAFF_TREND_CYCLE_SCHEMA),
         ("QQE", qqe_condition, QQE_SCHEMA),
-        # 신규(2026-07): 밸류 스크리너 4 (fundamental, TECHNICAL 카테고리로 등록)
         ("PiotroskiFScore", piotroski_f_score_condition, PIOTROSKI_SCHEMA),
         ("GrahamNumber", graham_number_condition, GRAHAM_SCHEMA),
         ("DCFFairValue", dcf_fair_value_condition, DCF_SCHEMA),
         ("EVEBITDAScreen", ev_ebitda_screen_condition, EV_EBITDA_SCHEMA),
+        ("PriceChange", price_change_condition, PRICE_CHANGE_SCHEMA),
+        ("PriceLevel", price_level_condition, PRICE_LEVEL_SCHEMA),
     ]
 
-    # POSITION 등록
     position_plugins = [
         ("StopLoss", stop_loss_condition, STOP_LOSS_SCHEMA),
         ("ProfitTarget", profit_target_condition, PROFIT_TARGET_SCHEMA),
@@ -295,20 +200,10 @@ def register_all_plugins() -> None:
                 schema=schema,
             )
         except ValueError:
-            # 이미 등록된 경우 무시
             pass
 
 
 def get_plugin(plugin_id: str) -> Optional[Dict[str, Any]]:
-    """
-    플러그인 스키마 조회
-
-    Args:
-        plugin_id: 플러그인 ID (예: "RSI", "MACD")
-
-    Returns:
-        플러그인 스키마 dict 또는 None
-    """
     from programgarden_core.registry import PluginRegistry
 
     registry = PluginRegistry()
@@ -333,16 +228,6 @@ def list_plugins(
     category: Optional[str] = None,
     product: Optional[str] = None,
 ) -> Dict[str, list]:
-    """
-    플러그인 목록 조회
-
-    Args:
-        category: 필터링할 카테고리 (technical, position)
-        product: 필터링할 상품 (overseas_stock, overseas_futures 등)
-
-    Returns:
-        카테고리별 플러그인 ID 목록
-    """
     from programgarden_core.registry import PluginRegistry
 
     registry = PluginRegistry()

@@ -1,9 +1,3 @@
-"""
-CheckpointManager - 워크플로우 실행 체크포인트 관리
-
-기존 {workflow_id}_workflow.db에 테이블을 추가하여
-실행 상태를 저장/복원합니다.
-"""
 
 import json
 import hashlib
@@ -15,27 +9,17 @@ from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-# 대형 output 스킵 임계값 (1MB)
 MAX_OUTPUT_SIZE = 1_048_576
 
 
 class CheckpointManager:
-    """워크플로우 실행 체크포인트 관리.
-
-    기존 workflow.db에 checkpoint_meta / checkpoint_outputs
-    테이블을 추가하여 노드 실행 상태와 outputs를 저장합니다.
-    """
 
     def __init__(self, db_path: str):
         self.db_path = db_path
         self._ensure_tables()
 
-    # ============================================================
-    # 테이블 초기화
-    # ============================================================
 
     def _ensure_tables(self) -> None:
-        """checkpoint 테이블 생성 (없으면)."""
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("""
@@ -63,9 +47,6 @@ class CheckpointManager:
                     PRIMARY KEY (job_id, node_id, port_name)
                 )
             """)
-            # A-4: 주문 idempotency 레지스트리
-            # enable_order_idempotency=True 일 때 주문 중복 방지에 사용.
-            # idempotency_key = workflow_id:node_id:cycle:item_hash
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS order_idempotency (
                     job_id TEXT NOT NULL,
@@ -75,18 +56,15 @@ class CheckpointManager:
                     PRIMARY KEY (job_id, idempotency_key)
                 )
             """)
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_order_idem_job_time "
+                "ON order_idempotency(job_id, submitted_at)"
+            )
             conn.commit()
 
-    # ============================================================
-    # 직렬화/역직렬화
-    # ============================================================
 
     @staticmethod
     def _serialize_value(value: Any) -> Tuple[str, str]:
-        """값을 (value_json, value_type)으로 변환.
-
-        WorkflowRiskTracker._serialize_state_value 패턴 재사용.
-        """
         if value is None:
             return "null", "null"
         if isinstance(value, bool):
@@ -103,7 +81,6 @@ class CheckpointManager:
 
     @staticmethod
     def _deserialize_value(value_json: Optional[str], value_type: str) -> Any:
-        """직렬화된 값을 원래 타입으로 복원."""
         if value_json is None or value_type == "null":
             return None
         if value_type == "bool":
@@ -120,18 +97,20 @@ class CheckpointManager:
 
     @staticmethod
     def compute_workflow_hash(definition: Dict[str, Any]) -> str:
-        """워크플로우 정의의 해시를 계산 (변경 감지용)."""
-        # nodes와 edges만으로 해시 (credentials/notes 제외)
+        from programgarden_core import NODE_METADATA_KEYS
+
+        nodes = [
+            {k: v for k, v in n.items() if k not in NODE_METADATA_KEYS}
+            if isinstance(n, dict) else n
+            for n in definition.get("nodes", [])
+        ]
         hashable = {
-            "nodes": definition.get("nodes", []),
+            "nodes": nodes,
             "edges": definition.get("edges", []),
         }
         raw = json.dumps(hashable, sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
-    # ============================================================
-    # CRUD
-    # ============================================================
 
     def save_checkpoint(
         self,
@@ -147,11 +126,9 @@ class CheckpointManager:
         risk_halt: bool = False,
         context_params: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """체크포인트 저장 (UPSERT)."""
         now = datetime.now(timezone.utc).isoformat()
 
         with sqlite3.connect(self.db_path) as conn:
-            # Meta UPSERT
             conn.execute("""
                 INSERT INTO checkpoint_meta
                     (job_id, workflow_id, status, workflow_type,
@@ -180,7 +157,6 @@ class CheckpointManager:
                 now,
             ))
 
-            # Outputs: 기존 삭제 후 재삽입
             conn.execute(
                 "DELETE FROM checkpoint_outputs WHERE job_id = ?",
                 (job_id,),
@@ -189,7 +165,6 @@ class CheckpointManager:
             for node_id, ports in node_outputs.items():
                 for port_name, value in ports.items():
                     value_json, value_type = self._serialize_value(value)
-                    # 대형 output (>1MB) 스킵
                     if len(value_json) > MAX_OUTPUT_SIZE:
                         logger.warning(
                             f"Checkpoint: 대형 output 스킵 ({node_id}.{port_name}, "
@@ -210,7 +185,6 @@ class CheckpointManager:
         )
 
     def load_checkpoint(self, job_id: str) -> Optional[Dict[str, Any]]:
-        """체크포인트 로드 (meta + outputs)."""
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(
@@ -228,7 +202,6 @@ class CheckpointManager:
             if meta["context_params"]:
                 meta["context_params"] = json.loads(meta["context_params"])
 
-            # Outputs 로드
             output_rows = conn.execute(
                 "SELECT node_id, port_name, value_json, value_type "
                 "FROM checkpoint_outputs WHERE job_id = ?",
@@ -248,7 +221,6 @@ class CheckpointManager:
             return meta
 
     def delete_checkpoint(self, job_id: str) -> None:
-        """체크포인트 삭제 (정상 완료 시)."""
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("DELETE FROM checkpoint_meta WHERE job_id = ?", (job_id,))
             conn.execute("DELETE FROM checkpoint_outputs WHERE job_id = ?", (job_id,))
@@ -256,9 +228,6 @@ class CheckpointManager:
             conn.commit()
         logger.debug(f"Checkpoint 삭제: job={job_id}")
 
-    # ============================================================
-    # A-4: 주문 idempotency 레지스트리
-    # ============================================================
 
     def record_order_submission(
         self,
@@ -266,17 +235,6 @@ class CheckpointManager:
         idempotency_key: str,
         order_result: Dict[str, Any],
     ) -> None:
-        """주문 제출 결과를 idempotency 레지스트리에 기록.
-
-        enable_order_idempotency=True 인 워크플로우에서 주문 노드가 LS에
-        주문을 제출한 직후 호출됩니다. 동일 idempotency_key가 존재하면
-        IGNORE (멱등, 이미 기록된 것을 덮어쓰지 않음).
-
-        Args:
-            job_id: 워크플로우 job ID
-            idempotency_key: 결정적 키 (workflow_id:node_id:cycle:item_hash)
-            order_result: 주문 결과 dict (order_no 포함)
-        """
         now = datetime.now(timezone.utc).isoformat()
         result_json = json.dumps(order_result, default=str)
         with sqlite3.connect(self.db_path) as conn:
@@ -296,11 +254,6 @@ class CheckpointManager:
         job_id: str,
         idempotency_key: str,
     ) -> Optional[Dict[str, Any]]:
-        """idempotency_key로 이미 제출된 주문 결과를 조회.
-
-        Returns:
-            주문 결과 dict (order_no 포함) 또는 None (미제출)
-        """
         with sqlite3.connect(self.db_path) as conn:
             row = conn.execute(
                 "SELECT order_result_json FROM order_idempotency "
@@ -311,8 +264,24 @@ class CheckpointManager:
             return None
         return json.loads(row[0])
 
+    def prune_order_idempotency(self, job_id: str, keep: int = 5000) -> int:
+        with sqlite3.connect(self.db_path) as conn:
+            cur = conn.execute(
+                """
+                DELETE FROM order_idempotency
+                WHERE job_id = ?
+                  AND submitted_at < (
+                    SELECT submitted_at FROM order_idempotency
+                    WHERE job_id = ? ORDER BY submitted_at DESC
+                    LIMIT 1 OFFSET ?
+                  )
+                """,
+                (job_id, job_id, keep - 1),
+            )
+            conn.commit()
+            return cur.rowcount
+
     def has_checkpoint(self, job_id: str) -> bool:
-        """체크포인트 존재 여부."""
         with sqlite3.connect(self.db_path) as conn:
             row = conn.execute(
                 "SELECT 1 FROM checkpoint_meta WHERE job_id = ?",
@@ -321,7 +290,6 @@ class CheckpointManager:
             return row is not None
 
     def get_checkpoint_info(self, job_id: str) -> Optional[Dict[str, Any]]:
-        """체크포인트 요약 정보 (outputs 제외, 경량 조회)."""
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(

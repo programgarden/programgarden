@@ -1,30 +1,17 @@
-"""
-Schaff Trend Cycle (STC) 플러그인 (pure-Python, stdlib only)
-
-STC applies a **double stochastic** to a MACD line (Schaff, 1999) to produce a fast,
-0-100 bounded cycle oscillator that reacts sooner than a raw MACD:
-
-1. MACD line = EMA(close, fast) - EMA(close, slow)
-2. First stochastic of the MACD over ``cycle``, smoothed (factor 0.5) → PF
-3. Second stochastic of PF over ``cycle``, smoothed (factor 0.5) → STC
-
-STC rising through ``lower`` signals a bullish cycle turn; falling through ``upper``
-signals a bearish turn.
-
-입력 형식 (ConditionNode와 통일):
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {fast, slow, cycle, lower, upper, direction}
-- field_mapping: {close_field, date_field, symbol_field, exchange_field}
-
-pandas-ta/numpy 미사용 — CodeNode stdlib 샌드박스에 그대로 인라인 가능 (_ta_common.ema 재사용).
-"""
 
 from typing import List, Dict, Any, Optional
 
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
 
-from .._ta_common import sanitize, group_by_symbol, ema
+from .._ta_common import (
+    sanitize,
+    group_by_symbol,
+    ema,
+    apply_trigger,
+    trigger_field_schema,
+    trigger_locale_ko,
+)
 
 
 SCHAFF_TREND_CYCLE_SCHEMA = PluginSchema(
@@ -86,6 +73,7 @@ SCHAFF_TREND_CYCLE_SCHEMA = PluginSchema(
             "description": "long: pass when STC > 50 (bullish cycle), short: pass when STC < 50",
             "enum": ["long", "short"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close"],
@@ -108,6 +96,7 @@ SCHAFF_TREND_CYCLE_SCHEMA = PluginSchema(
             "fields.lower": "과매도 밴드 (상향 돌파 시 상승)",
             "fields.upper": "과매수 밴드 (하향 돌파 시 하락)",
             "fields.direction": "방향 (long: STC>50 통과, short: STC<50 통과)",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -120,12 +109,6 @@ def calculate_stc_series(
     cycle: int,
     factor: float = 0.5,
 ) -> List[Optional[float]]:
-    """Schaff Trend Cycle 시계열 aligned to ``closes`` (warmup → ``None``).
-
-    Reuses ``_ta_common.ema`` for the MACD line, then applies two smoothed
-    stochastics over ``cycle``. Flat stochastic windows forward-fill the previous
-    value (standard STC behaviour) instead of dividing by zero.
-    """
     n = len(closes)
     stc: List[Optional[float]] = [None] * n
     if n == 0:
@@ -135,7 +118,6 @@ def calculate_stc_series(
     ema_slow = ema(closes, slow)
     macd = [f - s for f, s in zip(ema_fast, ema_slow)]
 
-    # First stochastic of the MACD line → smoothed PF
     pf_series: List[Optional[float]] = [None] * n
     pf: Optional[float] = None
     prev_stoch1: Optional[float] = None
@@ -155,7 +137,6 @@ def calculate_stc_series(
         pf = stoch1 if pf is None else pf + factor * (stoch1 - pf)
         pf_series[i] = pf
 
-    # Second stochastic of PF → smoothed PFF = STC
     pff: Optional[float] = None
     prev_stoch2: Optional[float] = None
     for i in range(n):
@@ -190,7 +171,6 @@ async def schaff_trend_cycle_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """STC 조건 평가 → 표준 6-key 플러그인 결과."""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -207,6 +187,7 @@ async def schaff_trend_cycle_condition(
     lower = float(fields.get("lower", 25))
     upper = float(fields.get("upper", 75))
     direction = fields.get("direction", "long")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -301,10 +282,19 @@ async def schaff_trend_cycle_condition(
             prev_stc = stc_val
 
         latest_stc = None
+        latest_idx = None
         for i in range(len(stc_series) - 1, -1, -1):
             if stc_series[i] is not None:
                 latest_stc = stc_series[i]
+                latest_idx = i
                 break
+
+        prev_latest_stc = None
+        if latest_idx is not None:
+            for i in range(latest_idx - 1, -1, -1):
+                if stc_series[i] is not None:
+                    prev_latest_stc = stc_series[i]
+                    break
 
         if latest_stc is None:
             failed.append(sym_dict)
@@ -325,10 +315,12 @@ async def schaff_trend_cycle_condition(
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
         if direction == "short":
-            passed_condition = latest_stc < 50.0
+            state_now = latest_stc < 50.0
+            state_prev = (prev_latest_stc < 50.0) if prev_latest_stc is not None else None
         else:
-            passed_condition = latest_stc > 50.0
-        (passed if passed_condition else failed).append(sym_dict)
+            state_now = latest_stc > 50.0
+            state_prev = (prev_latest_stc > 50.0) if prev_latest_stc is not None else None
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed,

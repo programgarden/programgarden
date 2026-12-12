@@ -1,14 +1,3 @@
-"""Base utilities for LS Securities real-time websocket handling.
-
-EN:
-    Provides reconnection-aware websocket scaffolding, dynamic TR response
-    resolution, and convenience hooks for subscribing to live market/order
-    feeds.
-
-KO:
-    재연결을 고려한 웹소켓 기반 구조와 실시간 TR 응답 동적 로딩, 시세/주문
-    구독을 위한 헬퍼를 제공합니다.
-"""
 
 from abc import ABC
 import asyncio
@@ -16,22 +5,20 @@ import json
 from typing import Callable, Dict, List, Optional, Any, Tuple, TypeVar
 import importlib
 import random
+import ssl
+import time
 
 from websockets import ClientConnection, connect
 import inspect
 from websockets.exceptions import WebSocketException
 from programgarden_finance.ls.config import URLS
 from programgarden_finance.ls.token_manager import TokenManager
+from programgarden_finance.ls.token_errors import TOKEN_RSP_CODES
 
 T = TypeVar("T")
 
-# cache for dynamic response class lookups (EN/KR)
-# EN: tr_cd -> (response_model, header_model, body_model) or None
-# KO: tr_cd에 대응하는 응답/헤더/바디 모델 캐시입니다 (없으면 None)
 _RESPONSE_CLASS_CACHE: Dict[str, Optional[tuple]] = {}
 
-# candidate module roots where tr_cd modules may live; keep order from most likely to least
-# EN: search bases for dynamic imports; KO: 동적 import 시도 순서를 정의합니다.
 _RESPONSE_MODULE_BASES = [
     "programgarden_finance.ls.overseas_stock.real",
     "programgarden_finance.ls.overseas_futureoption.real",
@@ -39,45 +26,17 @@ _RESPONSE_MODULE_BASES = [
     "programgarden_finance.ls.common.real",
 ]
 
-# A-6: per-connection real-time subscription cap.
-# EN: The SDK caps registrations at a conservative 100 symbols per connection
-#     (sum across all TR codes) and rejects overflow with an explicit error
-#     instead of silently flooding the websocket.
-#     UNSOURCED: the often-quoted "3 concurrent connections per account" and any
-#     per-connection registration limit are not stated in the LS OpenAPI guide
-#     (v20261012053652748). Treat both as unverified until observed.
-# KO: 연결당(모든 TR 코드 합산) 기본 100종목으로 보수적으로 cap 을 두고, 초과 시
-#     웹소켓을 조용히 폭주시키는 대신 명시적 에러로 거부합니다.
-#     출처 없음: 흔히 인용되는 "계정당 동시연결 3개"와 연결당 등록 수 제한은 LS OpenAPI
-#     가이드(v20261012053652748)에 없는 수치입니다. 관측 전까지 미확인으로 취급하세요.
 DEFAULT_MAX_SUBSCRIBE_SYMBOLS = 100
 
 
 class SubscriptionLimitExceeded(RuntimeError):
-    """Raised when a real-time subscription would exceed the per-connection cap.
-
-    EN:
-        Subclasses ``RuntimeError`` so existing real-time error handling keeps
-        working, while callers that want to react specifically (e.g. trim the
-        symbol list or open another connection) can catch this type.
-
-    KO:
-        ``RuntimeError`` 를 상속하여 기존 실시간 에러 처리와 호환되며, 종목 수를
-        줄이거나 다른 연결을 열어 대응하려는 호출자는 이 타입만 잡을 수 있습니다.
-    """
+    """"""
 
 
 class RealRequestAbstract(ABC):
-    """Reconnect-capable abstract base for LS real-time requests.
 
-    EN:
-        Manages websocket lifecycle, dynamic TR model loading, and listener
-        dispatching so concrete real-time clients can focus on business logic.
-
-    KO:
-        실시간 요청에 필요한 추상클래스이며, 웹소켓 연결 수명주기, TR 모델 동적 로딩, 수신 리스너 디스패치를 관리하여
-        하위 클래스가 비즈니스 로직에 집중할 수 있게 합니다.
-    """
+    _STABLE_CONNECTION_SEC = 30.0
+    _UNSTABLE_BACKOFF_CAP_MULTIPLIER = 2.0
 
     def __init__(
         self,
@@ -98,117 +57,126 @@ class RealRequestAbstract(ABC):
         self._ping_timeout = ping_timeout
         self._max_backoff = max_backoff
         self._token_manager = token_manager
-        # A-6: 연결당 실시간 구독 종목 수 cap. <=0 이면 무제한(가드 비활성).
         self._max_subscribe_symbols = max_subscribe_symbols
-        # 재연결 뒤 계좌(주문 이벤트) 실시간 등록을 다시 보낼지. 등록은 소켓에 보낸
-        # 메시지라 새 소켓에는 남아 있지 않다고 보고 기본값은 True 다.
-        # Phase-0 F3(LS 모의 해외선물, 2026-10-15): 재연결한 새 소켓은 tr_type=1 을 다시
-        # 보내기 전까지 계좌 이벤트를 하나도 받지 못했다 — 기본값 True 가 필요하다.
         self._reregister_account_events_on_reconnect = bool(reregister_account_events_on_reconnect)
 
-        # Event that is set when a websocket connection is successfully opened
         self._connected_event = asyncio.Event()
 
         self._ws: Optional[ClientConnection] = None
         self._listen_task = None
         self._as01234_connect = False
         self._sc01234_connect = False
-        # TR 코드(키)당 **리스너 리스트**. 1.9.7 이전엔 단일 대입(`dict[key] = listener`)이라
-        # 같은 Real 객체(엔진 LSClientManager 가 product 별로 공유)에 두 경로 — 예: 체결 원장 구독
-        # (`on_sc1_message`) 과 주문이벤트 노드 마스터 — 가 같은 TR 을 걸면 나중 것이 앞의 것을
-        # 조용히 지웠다(2026-09-12 국내 SC1 회귀 실측, 해외주식 AS0·해외선물 TC3 도 동일 구조).
-        # 이제 등록은 append, 디스패치는 전부 호출, 제거는 지정 리스너만(미지정 시 그 키 전체).
         self._on_message_listeners: Dict[str, List[Callable[[Any], Any]]] = {}
         self._ref_count = 0
-        self._ref_lock = asyncio.Lock()  # ref_count 보호용 Lock
-        # 구독 심볼 추적 (재연결 시 자동 재구독용)
-        self._subscribed_symbols: Dict[str, List[str]] = {}  # tr_cd -> [symbols]
+        self._ref_lock = asyncio.Lock()
+        self._subscribed_symbols: Dict[str, List[str]] = {}
         self._stop = False
-        self._last_message_time: float = 0.0  # M-13: 마지막 메시지 수신 시각
+        self._last_message_time: float = 0.0
+        self._ssl_context: Optional[ssl.SSLContext] = None
+        self._send_tasks: set = set()
+        self._reconnect_pending = False
 
     async def is_connected(self) -> bool:
-        """Check whether the websocket handshake completed.
-
-        EN:
-            Returns ``True`` once the connection event is set after a successful
-            websocket handshake.
-
-        KO:
-            웹소켓 핸드셰이크가 완료되어 연결 이벤트가 설정되었을 때 ``True`` 를
-            반환합니다.
-        """
         return self._connected_event.is_set()
 
     def get_subscribed_symbols(self) -> Dict[str, List[str]]:
-        """현재 구독 중인 심볼 목록 (tr_cd -> symbols)."""
         return dict(self._subscribed_symbols)
 
     def get_subscription_count(self) -> int:
-        """현재 연결의 실시간 등록 총 수 (모든 TR 코드 합산).
-
-        EN: Total real-time registrations across all TR codes on this connection.
-        KO: 이 연결의 모든 TR 코드에 걸친 실시간 등록 총 개수.
-        """
         return sum(len(syms) for syms in self._subscribed_symbols.values())
 
     def get_subscription_capacity(self) -> Optional[int]:
-        """남은 구독 여유분 (cap 비활성 시 None).
-
-        EN: Remaining subscription slots before the per-connection cap, or
-            ``None`` when the cap is disabled (``max_subscribe_symbols <= 0``).
-        KO: 연결당 cap 까지 남은 구독 가능 수. cap 비활성 시 ``None``.
-        """
         if self._max_subscribe_symbols <= 0:
             return None
         return max(0, self._max_subscribe_symbols - self.get_subscription_count())
 
     def get_staleness_sec(self) -> float:
-        """M-13: 마지막 메시지 수신 이후 경과 시간 (초). 0이면 아직 메시지 없음."""
         import time
         if self._last_message_time <= 0:
             return 0.0
         return time.time() - self._last_message_time
+
+    async def _sleep(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+
+    def _log_text(self, value: Any, limit: int = 200) -> str:
+        text = "" if value is None else " ".join(str(value).split())
+        token = getattr(self._token_manager, "access_token", None)
+        if token and isinstance(token, str):
+            text = text.replace(token, "***")
+        if len(text) > limit:
+            text = text[:limit] + "…"
+        return text
+
+    async def _refresh_token_before_connect(self, force: bool = False) -> None:
+        tm = self._token_manager
+        if tm is None:
+            return
+        import logging
+        _logger = logging.getLogger("programgarden_finance.real")
+        try:
+            if not force and not tm.is_expired():
+                return
+            refresh = getattr(tm, "ensure_fresh_token_async", None)
+            if refresh is None:
+                return
+            ok = await refresh(force_refresh=True) if force else await refresh()
+            _logger.log(
+                logging.INFO if ok else (logging.WARNING if force else logging.DEBUG),
+                "WebSocket 접속 전 토큰 갱신 %s (force=%s)", "완료" if ok else "실패", force,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            _logger.warning(
+                "WebSocket 접속 전 토큰 갱신 실패 (force=%s): %s", force, type(exc).__name__
+            )
+
+    def _send_frame(self, payload: Dict[str, Any]) -> "asyncio.Task":
+        header = payload.get("header") or {}
+        body = payload.get("body") or {}
+        label = (
+            f"tr_cd={body.get('tr_cd', '')} tr_type={header.get('tr_type', '')} "
+            f"tr_key={str(body.get('tr_key') or '').strip()}"
+        )
+        task = asyncio.create_task(self._ws.send(json.dumps(payload)))
+        self._send_tasks.add(task)
+
+        def _on_done(t: "asyncio.Task") -> None:
+            self._send_tasks.discard(t)
+            if t.cancelled():
+                return
+            exc = t.exception()
+            if exc is None:
+                return
+            import logging
+            logging.getLogger("programgarden_finance.real").log(
+                logging.DEBUG if self._reconnect_pending else logging.WARNING,
+                f"WebSocket 전송 실패 ({label}): {type(exc).__name__}",
+            )
+
+        task.add_done_callback(_on_done)
+        return task
 
     async def connect(
         self,
         wait: bool = True,
         timeout: float = 5.0,
     ):
-        """Open the websocket and launch the listener loop.
-
-        EN:
-            Optionally waits until the first successful connection. Handles
-            reconnection with exponential backoff when ``reconnect`` is enabled.
-            When a connection is already active, increments the reference count
-            and returns immediately (singleton-safe).
-
-        KO:
-            최초 연결이 성사될 때까지 대기할 수 있으며 ``reconnect`` 설정 시
-            지수 백오프 기반으로 재연결을 처리합니다. 이미 연결이 활성화된 경우
-            참조 카운트만 증가시키고 즉시 반환합니다 (싱글톤 안전).
-
-        Parameters:
-            wait (bool): EN: Wait for connection event. KO: 연결 완료까지 대기 여부.
-            timeout (float): EN: Max seconds to wait when ``wait`` is True. KO:
-                ``wait`` 가 True일 때 대기 시간.
-        """
 
         need_connect = False
         async with self._ref_lock:
             self._ref_count += 1
 
-            # 이미 연결됨 → 즉시 반환
             if self._connected_event.is_set():
                 return
 
-            # 연결 시도 중 → wait만 수행
             if self._listen_task is not None and not self._listen_task.done():
                 need_connect = False
             else:
                 self._stop = False
                 need_connect = True
 
-        # Lock 밖에서 wait (Lock 중 대기 시 deadlock 방지)
         if not need_connect:
             if wait:
                 try:
@@ -218,33 +186,44 @@ class RealRequestAbstract(ABC):
             return
 
         async def _connection_loop():
-            """Runs the connection lifecycle: connect, receive messages, handle errors and reconnect.
-
-            - Outer loop: manages connection attempts and reconnection/backoff.
-            - Inner loop: runs while a single websocket connection is open and receives messages.
-            """
             backoff = 1.0
-            # True once this loop has had an open socket: every later successful
-            # connect is a reconnect. (``backoff > 1.0`` used to stand in for this
-            # and missed reconnects when ``max_backoff <= 1``.)
             connected_once = False
-            # Outer loop: connection attempt / reconnect
+            drop_streak = 0
+            token_rejected = False
+            forced_reissue_used = False
             while not self._stop:
+                _force_token = token_rejected and not forced_reissue_used
+                await self._refresh_token_before_connect(force=_force_token)
+                if _force_token:
+                    forced_reissue_used = True
+                token_rejected = False
+                opened_at = None
+                closed_at = None
+                close_code = None
+                close_reason = None
+                drop_exc = None
+                server_closed = False
+                received = 0
+                last_response = None
                 try:
-                    # set ping/pong to keep connection alive
                     target_uri = None
                     if self._token_manager is not None:
                         target_uri = getattr(self._token_manager, "wss_url", None)
-                    # NOTE: ping_interval=None disables automatic pings from websockets library
-                    # to avoid interference with message reception. Manual pings are sent 
-                    # via recv_timeout to detect stalled connections.
+                    target_uri = target_uri or URLS.WSS_URL
+                    connect_kwargs = {}
+                    if str(target_uri).lower().startswith("wss://"):
+                        if self._ssl_context is None:
+                            self._ssl_context = ssl.create_default_context()
+                        connect_kwargs["ssl"] = self._ssl_context
                     async with connect(
-                        uri=target_uri or URLS.WSS_URL,
+                        uri=target_uri,
                         ping_interval=None,
                         ping_timeout=None,
+                        **connect_kwargs,
                     ) as ws:
                         self._ws = ws
-                        # signal that a connection is available
+                        self._reconnect_pending = False
+                        opened_at = time.monotonic()
                         try:
                             self._connected_event.set()
                         except Exception:
@@ -253,7 +232,6 @@ class RealRequestAbstract(ABC):
                         is_reconnect = connected_once
                         connected_once = True
 
-                        # 재연결 시 이전 구독 자동 복원
                         if is_reconnect and self._subscribed_symbols:
                             import logging
                             _logger = logging.getLogger("programgarden_finance.real")
@@ -270,30 +248,27 @@ class RealRequestAbstract(ABC):
                                             f"WebSocket 재구독 실패 ({_tr_cd}): {_e}"
                                         )
 
-                        # 재연결 시 계좌(주문 이벤트) 실시간 등록 복원 — 시세 재구독 다음에 보낸다.
                         if is_reconnect and self._reregister_account_events_on_reconnect:
                             self._reregister_account_events()
 
-                        backoff = 1.0  # reset backoff after successful connect
 
-                        # Inner loop: active connection receive loop
                         import time as _time
                         self._last_message_time = _time.time()
                         _staleness_warned = False
 
                         while not self._stop:
                             try:
-                                # blocking recv - no timeout for real-time streaming
                                 raw = await ws.recv()
                             except asyncio.CancelledError:
-                                # propagate cancellation so outer task can stop cleanly
                                 raise
-                            except (WebSocketException, ConnectionError):
-                                # connection-level errors -> break to reconnect
+                            except (WebSocketException, ConnectionError) as exc:
+                                closed_at = time.monotonic()
+                                drop_exc = exc
+                                server_closed = True
+                                close_code = getattr(ws, "close_code", None)
+                                close_reason = getattr(ws, "close_reason", None)
                                 break
                             except Exception:
-                                # unexpected error on recv; try to continue listening
-                                # M-13: 무 데이터 감지 (120초)
                                 staleness = self.get_staleness_sec()
                                 if staleness > 120 and not _staleness_warned:
                                     _staleness_warned = True
@@ -304,36 +279,44 @@ class RealRequestAbstract(ABC):
                                     )
                                 continue
 
-                            # M-13: 메시지 수신 시 시각 갱신
                             self._last_message_time = _time.time()
                             _staleness_warned = False
+                            received += 1
 
-                            # parse message quickly and hand off
                             try:
                                 resp_json = json.loads(raw)
 
                             except Exception:
-                                # ignore malformed payloads
                                 continue
 
-                            tr_cd = resp_json.get('header', {}).get('tr_cd', None)
+                            if not isinstance(resp_json, dict):
+                                continue
+                            resp_header = resp_json.get('header')
+                            if not isinstance(resp_header, dict):
+                                continue
 
-                            # dynamically import the module for this tr_cd and cache the classes
-                            if not tr_cd:
+                            if resp_header.get('rsp_cd') is not None:
+                                last_response = (
+                                    resp_header.get('rsp_cd'),
+                                    resp_header.get('rsp_msg'),
+                                    resp_header.get('tr_cd'),
+                                )
+
+                            tr_cd = resp_header.get('tr_cd', None)
+
+                            if not tr_cd or not isinstance(tr_cd, str):
                                 continue
 
                             cached = _RESPONSE_CLASS_CACHE.get(tr_cd)
                             if cached is None:
                                 mod = None
                                 response_model = response_header_model = response_body_model = None
-                                # try each candidate base until one imports successfully
                                 for base in _RESPONSE_MODULE_BASES:
                                     module_name = f"{base}.{tr_cd}.blocks"
                                     try:
                                         m = importlib.import_module(module_name)
                                     except Exception:
                                         continue
-                                    # prefer the first base that contains the expected attributes
                                     try:
                                         response_model = getattr(m, f"{tr_cd}RealResponse")
                                         response_header_model = getattr(m, f"{tr_cd}RealResponseHeader")
@@ -341,11 +324,9 @@ class RealRequestAbstract(ABC):
                                         mod = m
                                         break
                                     except Exception:
-                                        # module existed but didn't expose the expected classes; try next base
                                         continue
 
                                 if mod is None:
-                                    # remember failures so we don't repeatedly try to import missing modules
                                     _RESPONSE_CLASS_CACHE[tr_cd] = None
                                     continue
 
@@ -387,37 +368,93 @@ class RealRequestAbstract(ABC):
                                 self._dispatch_to_listener(loop, on_message, resp)
 
                 except asyncio.CancelledError:
-                    # allow cancellation to bubble up for clean shutdown
                     break
-                except Exception:
-                    # general connection failure
+                except Exception as exc:
+                    drop_exc = exc
                     if not self._reconnect:
                         break
 
-                # reconnect/backoff logic
                 if not self._reconnect or self._stop:
                     break
 
-                # H-15: 재연결 중 메시지 누락 경고
-                import logging
-                _logger = logging.getLogger("programgarden_finance.real")
-                _logger.warning(
-                    f"WebSocket 연결 끊김 - 재연결 시도 중 "
-                    f"(backoff={backoff:.1f}s). 이 기간 동안 시세/체결 데이터가 누락될 수 있습니다."
-                )
+                self._reconnect_pending = True
 
-                # exponential backoff with small jitter
-                jitter = random.uniform(0, backoff * 0.1)
-                await asyncio.sleep(backoff + jitter)
-                backoff = min(self._max_backoff, backoff * 2)
-                # clear connected event when leaving the connect attempt
+
+                uptime = 0.0
+                try:
+                    if opened_at is None:
+                        backoff_cap = self._max_backoff
+                    else:
+                        uptime = (closed_at if closed_at is not None else time.monotonic()) - opened_at
+                        if uptime >= self._STABLE_CONNECTION_SEC:
+                            backoff = 1.0
+                            drop_streak = 0
+                            forced_reissue_used = False
+                        backoff_cap = self._max_backoff * self._UNSTABLE_BACKOFF_CAP_MULTIPLIER
+                    delay = float(min(backoff, backoff_cap))
+                except Exception:
+                    delay = min(max(backoff, 1.0), 60.0)
+                drop_streak += 1
+
+                try:
+                    token_rejected = (
+                        opened_at is not None
+                        and uptime < self._STABLE_CONNECTION_SEC
+                        and last_response is not None
+                        and str(last_response[0] or "").strip() in TOKEN_RSP_CODES
+                    )
+                except Exception:
+                    token_rejected = False
+
+                detail = ""
+                try:
+                    if opened_at is None:
+                        drop_kind = "connect_failed"
+                    elif not server_closed:
+                        drop_kind = "client_error"
+                    elif close_code is None or close_code == 1006:
+                        drop_kind = "connection_lost"
+                    else:
+                        drop_kind = "server_close"
+                    if server_closed:
+                        code_text = "없음" if close_code is None else str(close_code)
+                        reason_text = "'" + self._log_text(close_reason) + "'"
+                    else:
+                        code_text = reason_text = "없음"
+                    if last_response is None:
+                        response_text = "없음"
+                    else:
+                        response_text = f"{self._log_text(last_response[0])} {self._log_text(last_response[1])}"
+                        if last_response[2]:
+                            response_text += f" (tr_cd={self._log_text(last_response[2])})"
+                    detail = (
+                        f" | 사유={drop_kind} code={code_text} reason={reason_text}"
+                        f" exc={type(drop_exc).__name__ if drop_exc is not None else '없음'}"
+                        f" | 유지={uptime:.1f}s | 연속={drop_streak}회 | 수신={received}건"
+                        f" | 마지막응답={response_text}"
+                    )
+                except Exception:
+                    detail = ""
+
+                try:
+                    import logging
+                    _logger = logging.getLogger("programgarden_finance.real")
+                    _logger.warning(
+                        f"WebSocket 연결 끊김 - 재연결 시도 중 "
+                        f"(backoff={delay:.1f}s). 이 기간 동안 시세/체결 데이터가 누락될 수 있습니다."
+                        f"{detail}"
+                    )
+                except Exception:
+                    pass
+
+                jitter = random.uniform(0, delay * 0.1)
+                await self._sleep(delay + jitter)
+                backoff = delay * 2
                 try:
                     self._connected_event.clear()
                 except Exception:
                     pass
-        # create the listener task
         self._listen_task = asyncio.create_task(_connection_loop())
-        # optionally wait until a connection is established
         if wait:
             try:
                 await asyncio.wait_for(self._connected_event.wait(), timeout=timeout)
@@ -427,23 +464,6 @@ class RealRequestAbstract(ABC):
             await asyncio.sleep(0)
 
     async def close(self, force: bool = False):
-        """Stop listening and close the websocket connection.
-
-        EN:
-            Decrements the reference count and only performs the actual
-            shutdown when the count reaches zero.  Use ``force=True`` to
-            bypass reference counting and close immediately (also removes
-            the instance from the singleton cache).
-
-        KO:
-            참조 카운트를 감소시키고 0이 되었을 때만 실제 종료를 수행합니다.
-            ``force=True`` 를 사용하면 참조 카운트를 무시하고 즉시 종료하며,
-            싱글톤 캐시에서 인스턴스를 제거합니다.
-
-        Parameters:
-            force (bool): EN: Close immediately regardless of ref count.
-                KO: 참조 카운트를 무시하고 즉시 종료.
-        """
         async with self._ref_lock:
             if not force:
                 self._ref_count = max(0, self._ref_count - 1)
@@ -459,13 +479,23 @@ class RealRequestAbstract(ABC):
 
             self._ref_count = 0
         self._stop = True
-        # cancel listener task if running
         if self._listen_task is not None:
             self._listen_task.cancel()
             try:
                 await self._listen_task
             except asyncio.CancelledError:
                 pass
+
+        pending_sends = [t for t in self._send_tasks if not t.done()]
+        if pending_sends:
+            try:
+                for t in pending_sends:
+                    t.cancel()
+                await asyncio.gather(*pending_sends, return_exceptions=True)
+            except Exception:
+                pass
+            self._send_tasks.difference_update(pending_sends)
+        self._reconnect_pending = False
 
         if self._ws is not None:
             try:
@@ -477,18 +507,6 @@ class RealRequestAbstract(ABC):
         self._cleanup_singleton_cache()
 
     def _cleanup_singleton_cache(self):
-        """Remove this instance from the singleton caches.
-
-        EN:
-            Cleans up references in OverseasStock, OverseasFutureoption,
-            and KoreaStock class-level caches so the next ``real()`` call
-            creates a fresh instance.
-
-        KO:
-            OverseasStock, OverseasFutureoption, KoreaStock 클래스 레벨
-            캐시에서 자기 자신을 제거하여 다음 ``real()`` 호출 시 새
-            인스턴스가 생성되도록 합니다.
-        """
         tm_id = id(self._token_manager)
         try:
             from programgarden_finance.ls.overseas_stock import OverseasStock
@@ -510,15 +528,6 @@ class RealRequestAbstract(ABC):
             pass
 
     def _on_message(self, message_key: str,  listener: Callable[[Any], None]):
-        """Register a callback to handle messages for a specific TR code.
-
-        EN:
-            Raises if the websocket is not yet connected.
-
-        KO:
-            웹소켓이 연결되지 않은 경우 예외를 발생시키며, 특정 TR 코드에 대한
-            콜백을 등록합니다.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
         bucket = self._on_message_listeners.setdefault(message_key, [])
@@ -527,54 +536,33 @@ class RealRequestAbstract(ABC):
 
     @staticmethod
     def _dispatch_to_listener(loop: asyncio.AbstractEventLoop, on_message: Callable[[Any], Any], resp: Any) -> None:
-        """한 리스너에게 응답 1건을 전달한다 — 비동기면 task, 동기면 threadpool.
-
-        리스너 하나의 예약 실패가 같은 TR 의 다른 리스너를 막지 않도록 예외는 여기서 끝낸다.
-        """
-        # async handler: schedule a task
         if inspect.iscoroutinefunction(on_message):
             try:
                 task = asyncio.create_task(on_message(resp))
             except Exception:
-                # if scheduling fails, skip
                 return
 
-            # attach simple exception logging to avoid silent failures
             def _on_done(t: asyncio.Task):
                 try:
                     exc = t.exception()
                     if exc is not None:
                         pass
-                        # print(f"handler task error: {exc}")
                 except asyncio.CancelledError:
                     pass
 
             task.add_done_callback(_on_done)
         else:
-            # sync handler: offload to default threadpool so recv loop isn't blocked
             try:
                 loop.run_in_executor(None, on_message, resp)
             except Exception:
                 return
 
     def _on_remove_message(self, message_key: str, listener: Optional[Callable[[Any], Any]] = None):
-        """Detach a registered listener and clean up order subscriptions.
-
-        EN:
-            Removes ``listener`` for ``message_key`` (or every listener under that
-            key when ``listener`` is None) and, when no listeners remain at all,
-            clears auto-registered order streams.
-
-        KO:
-            등록된 리스너를 제거하며 더 이상 리스너가 없을 경우 자동 주문 구독을
-            해제합니다.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
         bucket = self._on_message_listeners.get(message_key)
         if bucket is not None:
             if listener is None:
-                # 하위호환: 리스너 미지정이면 그 키의 리스너 전부 제거(1.9.6 이전 동작).
                 bucket.clear()
             else:
                 try:
@@ -591,33 +579,14 @@ class RealRequestAbstract(ABC):
             self._remove_real_order_korea()
 
     def _add_message_symbols(self, symbols: List[str], tr_cd: str):
-        """Subscribe to real-time feeds for given symbols and TR code.
-
-        EN:
-            Builds the correct request model per TR code and sends a subscribe
-            message with transaction type ``3``. Also tracks subscribed symbols
-            for automatic resubscription after reconnection.
-
-        KO:
-            TR 코드별로 올바른 요청 모델을 생성하고 트랜잭션 타입 ``3`` 으로 구독
-            메시지를 전송합니다. 재연결 시 자동 재구독을 위해 구독 심볼을 추적합니다.
-
-        Parameters:
-            symbols (List[str]): EN: Symbols to subscribe. KO: 구독할 종목 코드들.
-            tr_cd (str): EN: TR identifier to route request. KO: 요청 라우팅용 TR 코드.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
 
-        # A-6: 연결당 구독 종목 수 cap 검사 (mutate 전에 거부).
-        # 이미 구독 중인 심볼은 재구독(재연결 자동 재구독 포함)에서 카운트 0이므로
-        # current_total 을 넘기지 않는다. 신규 unique 만 cap 에 더해 검사한다.
         if self._max_subscribe_symbols > 0:
             existing_for_tr = self._subscribed_symbols.get(tr_cd, [])
-            # 배치 내 중복 제거(순서 보존) 후 기존 미구독 심볼만 신규로 집계
             new_unique = [
                 sym for sym in dict.fromkeys(symbols)
                 if sym not in existing_for_tr
@@ -633,7 +602,6 @@ class RealRequestAbstract(ABC):
                     f"종목 수를 줄이거나 max_subscribe_symbols 를 조정하세요."
                 )
 
-        # 구독 심볼 추적 (재연결 시 자동 재구독용)
         if tr_cd not in self._subscribed_symbols:
             self._subscribed_symbols[tr_cd] = []
         for sym in symbols:
@@ -690,7 +658,6 @@ class RealRequestAbstract(ABC):
                     )
                 )
                 req.header.tr_type = "3"
-            # ─── 국내주식 시세 TR (8개) ───
             elif tr_cd == "S3_":
                 from programgarden_finance.ls.korea_stock.real.S3_.blocks import S3_RealRequest, S3_RealRequestBody
                 req = S3_RealRequest(
@@ -758,7 +725,6 @@ class RealRequestAbstract(ABC):
                     )
                 )
                 req.header.tr_type = "3"
-            # ─── 공용 TR (broker-agnostic): JIF 장운영정보 ───
             elif tr_cd == "JIF":
                 from programgarden_finance.ls.common.real.JIF.blocks import JIFRealRequest, JIFRealRequestBody
                 req = JIFRealRequest(
@@ -778,27 +744,15 @@ class RealRequestAbstract(ABC):
 
             req = {"header": req.header.model_dump(), "body": req.body.model_dump()}
 
-            # print(f"Sending real request: {req}, {self._ws}")
-            asyncio.create_task(self._ws.send(json.dumps(req)))
+            self._send_frame(req)
 
     def _remove_message_symbols(self, symbols: List[str], tr_cd: str):
-        """Unsubscribe from real-time feeds for given symbols.
-
-        EN:
-            Reuses the same TR-specific models with transaction type ``4`` to
-            cancel registrations. Also removes symbols from the tracked list.
-
-        KO:
-            동일한 TR 모델을 사용하되 트랜잭션 타입 ``4`` 로 전송하여 실시간 등록을
-            해제합니다. 구독 추적 목록에서도 제거합니다.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
 
-        # 구독 추적에서 제거
         if tr_cd in self._subscribed_symbols:
             for sym in symbols:
                 try:
@@ -858,7 +812,6 @@ class RealRequestAbstract(ABC):
                     )
                 )
                 req.header.tr_type = "4"
-            # ─── 국내주식 시세 TR (8개) ───
             elif tr_cd == "S3_":
                 from programgarden_finance.ls.korea_stock.real.S3_.blocks import S3_RealRequest, S3_RealRequestBody
                 req = S3_RealRequest(
@@ -927,7 +880,6 @@ class RealRequestAbstract(ABC):
                     )
                 )
                 req.header.tr_type = "4"
-            # ─── 공용 TR (broker-agnostic): JIF 장운영정보 해제 ───
             elif tr_cd == "JIF":
                 from programgarden_finance.ls.common.real.JIF.blocks import JIFRealRequest, JIFRealRequestBody
                 req = JIFRealRequest(
@@ -945,42 +897,15 @@ class RealRequestAbstract(ABC):
 
             req = {"header": req.header.model_dump(), "body": req.body.model_dump()}
 
-            asyncio.create_task(self._ws.send(json.dumps(req)))
+            self._send_frame(req)
 
     def _account_event_registrations(self) -> List[Tuple[str, Callable[[], None]]]:
-        """Account-event families as ``(flag attribute, registration method)``.
-
-        EN:
-            A family is re-registered after a reconnect only while its flag is
-            set, i.e. while a listener still uses it. Product clients with
-            their own families (overseas futures TC1/TC2/TC3) override this.
-
-        KO:
-            재연결 뒤에는 플래그가 켜진(리스너가 남아 있는) 계좌 실시간만 다시 등록합니다.
-            자체 계좌 실시간이 있는 상품(해외선물 TC1/TC2/TC3)은 이 메서드를 재정의합니다.
-        """
         return [
             ("_as01234_connect", self._add_real_order),
             ("_sc01234_connect", self._add_real_order_korea),
         ]
 
     def _reregister_account_events(self) -> List[str]:
-        """Re-send account registration (``tr_type="1"``) on the current socket.
-
-        EN:
-            Called after a reconnect, following the market-data resubscription.
-            Each active family's flag is reset and its registration method is
-            called again, which sends one registration and sets the flag. A
-            failed send leaves the flag cleared so the next listener retries.
-
-        KO:
-            재연결 직후(시세 재구독 다음) 호출됩니다. 켜져 있던 계좌 실시간마다 플래그를
-            내리고 등록 메서드를 다시 불러 등록 1건을 보내고 플래그를 다시 켭니다. 전송에
-            실패하면 플래그가 꺼진 채로 남아 다음 리스너 등록 때 다시 시도합니다.
-
-        Returns:
-            List[str]: flag attributes whose registration was re-sent.
-        """
         import logging
         _logger = logging.getLogger("programgarden_finance.real")
         resent: List[str] = []
@@ -999,26 +924,14 @@ class RealRequestAbstract(ABC):
         return resent
 
     def _add_real_order(self):
-        """Auto-subscribe to all overseas stock order lifecycle feeds.
-
-        EN:
-            Registers AS0/AS2/AS3/AS4 streams in one shot since the broker
-            auto-enables every order channel.
-
-        KO:
-            증권사가 AS0/AS2/AS3/AS4 주문 채널을 자동 활성화하므로 한 번의 호출로
-            해외주식 주문 전체 상태를 등록합니다.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
 
-        # AS0, AS2, AS3, AS4 어떤걸로 요청해도 증권사에서는 전부 다
-        # 자동 등록되기 때문에 구분지어서 요청할 필요가 없다.
         if self._as01234_connect is False:
-            self._as01234_connect = True  # 중복 등록 방지
+            self._as01234_connect = True
             from programgarden_finance.ls.overseas_stock.real.AS1.blocks import AS1RealRequest, AS1RealRequestBody, AS1RealRequestHeader
             req = AS1RealRequest(
                 header=AS1RealRequestHeader(
@@ -1031,18 +944,9 @@ class RealRequestAbstract(ABC):
                 )
             )
             req = {"header": req.header.model_dump(), "body": req.body.model_dump()}
-            asyncio.create_task(self._ws.send(json.dumps(req)))
+            self._send_frame(req)
 
     def _remove_real_order(self):
-        """Unsubscribe from overseas stock order lifecycle feeds.
-
-        EN:
-            Sends the deregistration request (transaction type ``2``) using the
-            AS1 schema.
-
-        KO:
-            AS1 스키마를 이용해 트랜잭션 타입 ``2`` 로 실시간 주문 구독을 해제합니다. 한번의 해제로 주문 접수, 체결, 정정, 취소, 거부 실시간 요청을 해제합니다.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
@@ -1050,7 +954,6 @@ class RealRequestAbstract(ABC):
             raise RuntimeError("WebSocket is not connected")
 
         if self._as01234_connect is True:
-            # 실시간은 주문 상태는 전체를 끊는데 json을 만들어야해서 AS1을 가지고 한거다. AS0, AS2, AS3, AS4 아무거나 해도 상관없다.
             from programgarden_finance.ls.overseas_stock.real.AS1.blocks import AS1RealRequest, AS1RealRequestBody, AS1RealRequestHeader
             req = AS1RealRequest(
                 header=AS1RealRequestHeader(
@@ -1063,29 +966,15 @@ class RealRequestAbstract(ABC):
                 )
             )
             req = {"header": req.header.model_dump(), "body": req.body.model_dump()}
-            asyncio.create_task(self._ws.send(json.dumps(req)))
+            self._send_frame(req)
 
     def _add_real_order_korea(self):
-        """Auto-subscribe to all Korean stock order lifecycle feeds.
-
-        EN:
-            Registers SC0-SC4 streams in one shot since the broker
-            auto-enables every order channel. Uses SC1 schema to send
-            the registration request with transaction type ``1``.
-
-        KO:
-            증권사가 SC0-SC4 주문 채널을 자동 활성화하므로 한 번의 호출로
-            국내주식 주문 전체 상태를 등록합니다. SC1 스키마를 사용하여
-            트랜잭션 타입 ``1`` 로 등록 요청을 전송합니다.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
 
-        # SC0~SC4 어떤 걸로 요청해도 증권사에서 전부 자동 등록되므로
-        # SC1 하나로 등록한다. 중복 등록을 _sc01234_connect 플래그로 방지.
         if self._sc01234_connect is False:
             self._sc01234_connect = True
             from programgarden_finance.ls.korea_stock.real.SC1.blocks import SC1RealRequest, SC1RealRequestBody, SC1RealRequestHeader
@@ -1100,21 +989,9 @@ class RealRequestAbstract(ABC):
                 )
             )
             req = {"header": req.header.model_dump(), "body": req.body.model_dump()}
-            asyncio.create_task(self._ws.send(json.dumps(req)))
+            self._send_frame(req)
 
     def _remove_real_order_korea(self):
-        """Unsubscribe from Korean stock order lifecycle feeds.
-
-        EN:
-            Sends the deregistration request (transaction type ``2``) using
-            the SC1 schema. A single deregistration cancels all five order
-            event types (SC0-SC4).
-
-        KO:
-            SC1 스키마를 이용해 트랜잭션 타입 ``2`` 로 실시간 주문 구독을
-            해제합니다. 한 번의 해제로 접수/체결/정정/취소/거부 5개 이벤트를
-            모두 해제합니다.
-        """
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
@@ -1122,7 +999,6 @@ class RealRequestAbstract(ABC):
             raise RuntimeError("WebSocket is not connected")
 
         if self._sc01234_connect is True:
-            # SC0~SC4 아무거나로 해제해도 전체 해제됨. SC1을 사용.
             from programgarden_finance.ls.korea_stock.real.SC1.blocks import SC1RealRequest, SC1RealRequestBody, SC1RealRequestHeader
             req = SC1RealRequest(
                 header=SC1RealRequestHeader(
@@ -1135,4 +1011,4 @@ class RealRequestAbstract(ABC):
                 )
             )
             req = {"header": req.header.model_dump(), "body": req.body.model_dump()}
-            asyncio.create_task(self._ws.send(json.dumps(req)))
+            self._send_frame(req)

@@ -20,13 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1105(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1105 주식피봇/디마크조회 API용 클래스입니다.
-
-    특정 종목의 피봇(pbot), 1/2차 저항/지지(offer1/2, supp1/2), 기준가격(stdprc),
-    Demark 저항/지지(offerd, suppd)를 단발 조회합니다. LS spec 상 연속조회
-    cursor 가 없는 단발성 TR 이므로 ``occurs_req`` 는 제공되지 않습니다.
-    """
 
     def __init__(
         self,

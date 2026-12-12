@@ -1,13 +1,3 @@
-"""
-CalmarRatio (칼마 비율) 플러그인
-
-CAGR / 최대낙폭(MDD) 비율.
-높을수록 위험 대비 수익이 좋은 것을 의미합니다.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {lookback, threshold, direction}
-"""
 
 import math
 from typing import List, Dict, Any, Optional
@@ -59,10 +49,8 @@ def calculate_calmar(prices: List[float], lookback: int = 252) -> Dict[str, Opti
     if p_first <= 0 or p_last <= 0:
         return {"calmar_ratio": None, "cagr": None, "max_drawdown": None}
 
-    # CAGR
     cagr = (p_last / p_first) ** (252 / lookback) - 1
 
-    # MDD
     peak = recent[0]
     max_dd = 0.0
     for p in recent:

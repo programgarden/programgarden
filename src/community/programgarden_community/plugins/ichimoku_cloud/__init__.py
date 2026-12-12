@@ -1,18 +1,3 @@
-"""
-Ichimoku Cloud (일목균형표) 플러그인
-
-텐칸센(전환선), 기준선, 선행스팬A/B(구름대), 치코우스팬(후행스팬)을 사용한 종합 추세 분석.
-- price_above_cloud: 가격이 구름대 위 (상승 추세)
-- price_below_cloud: 가격이 구름대 아래 (하락 추세)
-- tk_cross_bullish: 텐칸센이 기준선 상향 돌파
-- tk_cross_bearish: 텐칸센이 기준선 하향 돌파
-- cloud_bullish: 선행스팬A > B (구름대 양전환)
-- cloud_bearish: 선행스팬A < B (구름대 음전환)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, ...}, ...]
-- fields: {tenkan_period, kijun_period, senkou_b_period, signal_type}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -94,7 +79,6 @@ ICHIMOKU_CLOUD_SCHEMA = PluginSchema(
 
 
 def _donchian_mid(highs: List[float], lows: List[float], period: int) -> Optional[float]:
-    """돈치안 채널 중심값 = (최고가 + 최저가) / 2"""
     if len(highs) < period or len(lows) < period:
         return None
     h = max(highs[-period:])
@@ -110,12 +94,6 @@ def calculate_ichimoku(
     kijun_period: int = 26,
     senkou_b_period: int = 52,
 ) -> Optional[Dict[str, float]]:
-    """
-    일목균형표 현재 값 계산
-
-    Returns:
-        {tenkan_sen, kijun_sen, senkou_span_a, senkou_span_b, chikou_span} 또는 None
-    """
     max_period = max(tenkan_period, kijun_period, senkou_b_period)
     if len(highs) < max_period:
         return None
@@ -151,16 +129,18 @@ def calculate_ichimoku_series(
     kijun_period: int = 26,
     senkou_b_period: int = 52,
 ) -> List[Dict[str, Any]]:
-    """일목균형표 시계열 계산"""
     max_period = max(tenkan_period, kijun_period, senkou_b_period)
     if len(highs) < max_period:
         return []
 
     results = []
+    windowed = (all(isinstance(p, int) and p >= 1 for p in (tenkan_period, kijun_period, senkou_b_period))
+                and len(lows) >= len(highs) and len(closes) >= len(highs))
     for i in range(max_period, len(highs) + 1):
-        sub_h = highs[:i]
-        sub_l = lows[:i]
-        sub_c = closes[:i]
+        lo = i - max_period if windowed else 0
+        sub_h = highs[lo:i]
+        sub_l = lows[lo:i]
+        sub_c = closes[lo:i]
 
         vals = calculate_ichimoku(sub_h, sub_l, sub_c, tenkan_period, kijun_period, senkou_b_period)
         if vals:
@@ -175,7 +155,6 @@ async def ichimoku_cloud_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """일목균형표 조건 평가"""
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -201,7 +180,6 @@ async def ichimoku_cloud_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -268,7 +246,6 @@ async def ichimoku_cloud_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 시계열 계산
         ichi_series = calculate_ichimoku_series(highs, lows, closes, tenkan_period, kijun_period, senkou_b_period)
 
         if not ichi_series:
@@ -293,7 +270,6 @@ async def ichimoku_cloud_condition(
             signal = None
             side = "long"
 
-            # 현재 포인트 시그널
             if signal_type == "price_above_cloud" and current_close > cloud_top:
                 signal = "buy"
             elif signal_type == "price_below_cloud" and current_close < cloud_bottom:
@@ -334,7 +310,6 @@ async def ichimoku_cloud_condition(
 
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-        # 마지막 값으로 조건 평가
         current = ichi_series[-1]
         current_close = closes[-1]
         cloud_top = max(current["senkou_span_a"], current["senkou_span_b"])

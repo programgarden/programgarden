@@ -20,9 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT8450(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI의 t8450 주식현재가호가조회2 API용 클래스입니다.
-    """
 
     def __init__(
         self,

@@ -21,13 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1602(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1602 시간대별투자자매매추이 클래스입니다.
-
-    시장/업종별 시간대별 투자자(개인, 외국인, 기관 등) 순매수 추이를 조회합니다.
-
-    cts_time 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1602Request):
         super().__init__(
@@ -96,11 +89,6 @@ class TrT1602(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1602Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1602Response]:
-        """
-        동기 방식으로 시간대별투자자매매추이 전체를 연속조회합니다.
-
-        cts_time 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-        """
         def _updater(req_data, resp: T1602Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1602 response missing continuation data")
@@ -111,11 +99,6 @@ class TrT1602(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1602Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1602Response]:
-        """
-        비동기 방식으로 시간대별투자자매매추이 전체를 연속조회합니다.
-
-        cts_time 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-        """
         def _updater(req_data, resp: T1602Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1602 response missing continuation data")

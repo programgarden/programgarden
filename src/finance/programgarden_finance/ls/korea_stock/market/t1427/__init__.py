@@ -21,13 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1427(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1427 상/하한가직전 조회 클래스입니다.
-
-    시장 / 상한직전·하한직전 / 등락율 임계치 / 대상제외 bitmask 등 필터로
-    상한가 또는 하한가에 근접한 종목을 조회합니다.
-    ``idx`` cursor 기반 연속조회를 지원합니다.
-    """
 
     def __init__(self, request_data: T1427Request):
         super().__init__(
@@ -96,7 +89,6 @@ class TrT1427(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1427Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1427Response]:
-        """동기 방식으로 상/하한가직전 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1427Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1427 response missing continuation data")
@@ -106,7 +98,6 @@ class TrT1427(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1427Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1427Response]:
-        """비동기 방식으로 상/하한가직전 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1427Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1427 response missing continuation data")

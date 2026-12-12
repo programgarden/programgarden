@@ -1,45 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1305 (기간별주가 / Period-based stock price query).
-
-t1305 returns period-based (daily / weekly / monthly) OHLCV bars for a
-Korean stock symbol, along with net buy/sell volumes by investor type
-(foreign, institutional, individual), trade strength, and relative-to-open
-/ high / low direction codes.  Pagination uses the ``date`` cursor echoed
-back in ``T1305OutBlock``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` enum mapping IS declared by LS for t1305
-      (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락) and is documented inline.
-    - ``h_sign`` and ``l_sign`` enum mappings ARE declared by LS
-      (2=상승 / 3=보합 / 5=하락; codes 1 and 4 not present) and are
-      documented inline.
-    - ``o_sign`` enum mapping is NOT declared in the LS source available to
-      this codebase; description carries "Enum mapping not declared in
-      available source".
-    - Sign conventions of ``change`` / ``o_change`` / ``h_change`` /
-      ``l_change`` / ``fpvolume`` / ``covolume`` / ``ppvolume`` are NOT
-      declared in the source; consume as returned by LS.
-    - Time ordering of ``OutBlock1`` rows is NOT declared in the source
-      available to this codebase; consume as returned by LS.
-    - Currency unit of price fields is NOT declared in the source; LS
-      labels ``value`` and ``marketcap`` as "(단위:백만)" — that annotation
-      alone is reproduced and no further currency assertion is made.
-    - ``diff`` (LS scale 6.2), ``diff_vol`` (10.2), ``chdegree`` (6.2),
-      ``sojinrate`` (6.2), ``changerate`` (6.2), ``o_diff`` (6.2),
-      ``h_diff`` (6.2), and ``l_diff`` (6.2) are serialized as JSON
-      strings by LS in example responses (e.g., ``"0.68"``, ``"163.65"``,
-      ``"-74.79"``); Pydantic coerces to float.
-    - ``ex_shcode`` appears in the LS spec OutBlock definition but is
-      absent from the official example response; modelled as
-      ``Optional[str]`` with default ``""`` so the example response
-      round-trips without error.
-    - ``idx`` in InBlock is labelled "사용안함 (Space)" by LS but the
-      official example sends integer ``0``; modelled as ``int`` default
-      ``0`` (Pydantic coercion, no semantic assertion).
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -50,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1305RequestHeader(BlockRequestHeader):
-    """t1305 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1305ResponseHeader(BlockResponseHeader):
-    """t1305 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1305InBlock(BaseModel):
-    """t1305InBlock — input block for the period-based stock price query."""
 
     shcode: str = Field(
         ...,
@@ -127,7 +82,6 @@ class T1305InBlock(BaseModel):
 
 
 class T1305Request(BaseModel):
-    """t1305 request envelope."""
 
     header: T1305RequestHeader = T1305RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -147,7 +101,6 @@ class T1305Request(BaseModel):
 
 
 class T1305OutBlock(BaseModel):
-    """t1305OutBlock — continuation block carrying the ``date`` cursor."""
 
     cnt: int = Field(
         default=0,
@@ -193,11 +146,6 @@ class T1305OutBlock(BaseModel):
 
 
 class T1305OutBlock1(BaseModel):
-    """t1305OutBlock1 — one period bar row (daily / weekly / monthly).
-
-    Time ordering of rows is NOT declared in the source available to this
-    codebase; consume as returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -494,7 +442,6 @@ class T1305OutBlock1(BaseModel):
 
 
 class T1305Response(BaseModel):
-    """t1305 response envelope."""
 
     header: Optional[T1305ResponseHeader]
     cont_block: Optional[T1305OutBlock] = Field(

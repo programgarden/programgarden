@@ -1,17 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1532 (종목별테마 / per-stock theme list).
-
-t1532 returns the list of investment themes that include a given stock
-``shcode``, each with the average percent change of its member stocks.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``avgdiff`` baseline (intraday vs prior close vs session) and
-      weighting scheme (equal-weight vs cap-weight) are NOT declared in
-      the available source — consume as returned by LS.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -22,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1532RequestHeader(BlockRequestHeader):
-    """t1532 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1532ResponseHeader(BlockResponseHeader):
-    """t1532 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1532InBlock(BaseModel):
-    """t1532InBlock — input block for the per-stock theme-list query."""
 
     shcode: str = Field(
         ...,
@@ -43,7 +26,6 @@ class T1532InBlock(BaseModel):
 
 
 class T1532Request(BaseModel):
-    """t1532 request envelope."""
 
     header: T1532RequestHeader = T1532RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -63,7 +45,6 @@ class T1532Request(BaseModel):
 
 
 class T1532OutBlock(BaseModel):
-    """t1532OutBlock — per-theme row that contains the queried stock."""
 
     tmname: str = Field(
         default="",
@@ -86,7 +67,6 @@ class T1532OutBlock(BaseModel):
 
 
 class T1532Response(BaseModel):
-    """t1532 response envelope."""
 
     header: Optional[T1532ResponseHeader] = None
     block: List[T1532OutBlock] = Field(

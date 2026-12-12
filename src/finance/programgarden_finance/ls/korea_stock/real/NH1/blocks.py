@@ -1,34 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI NH1 (NXT 10-level orderbook).
-
-NH1 is a Real-time WebSocket TR that pushes 10-level bid / ask orderbook
-updates for NXT (Next Trading System)-listed stocks.  Field structure
-mirrors H1_ / HA_ (KOSPI / KOSDAQ orderbook), with two key differences:
-
-    1. Per-level price and quantity fields use ``int`` (Number in the API
-       spec) rather than ``str``.
-    2. ``tr_key`` is padded to 10 characters: ``'N'`` + 6-digit code +
-       3 trailing spaces.
-    3. ``ex_shcode`` exposes the exchange-prefixed short symbol code
-       (e.g. ``'N000880'``) that does not appear in H1_ / HA_.
-
-The ``NH1RealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + padded ``tr_key``); the ``NH1RealResponseBody`` carries
-the per-update orderbook push payload.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - ``donsigubun`` enum ('1'=장개시전 / '2'=장마감전 / '3'=장중 / '4'=장후)
-      is preserved verbatim.
-    - ``midsumremgubun`` enum (' '=없음 / '1'=매도 / '2'=매수) is preserved
-      verbatim.
-    - ``alloc_gubun`` (배분적용구분) and decimal scale of price values are
-      NOT declared in the available source — consume as returned by LS.
-    - ``examples`` for ``tr_key`` mirror the example script
-      (``src/finance/example/korea_stock/real_NH1.py``).
-"""
 
 from typing import Optional
 import re
@@ -39,17 +8,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class NH1RealRequestHeader(BlockRealRequestHeader):
-    """NH1 real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class NH1RealResponseHeader(BlockRealResponseHeader):
-    """NH1 real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class NH1RealRequestBody(BaseModel):
-    """NH1RealRequestBody — WebSocket subscription envelope for NXT orderbook push."""
 
     tr_cd: str = Field(
         default="NH1",
@@ -83,7 +49,6 @@ class NH1RealRequestBody(BaseModel):
 
 
 class NH1RealRequest(BaseModel):
-    """(NXT) 호가잔량(NH1) 실시간 시세 등록/해제 요청."""
     header: NH1RealRequestHeader = Field(
         NH1RealRequestHeader(token="", tr_type="3"),
         title="요청 헤더 (Request header)",
@@ -97,7 +62,6 @@ class NH1RealRequest(BaseModel):
 
 
 class NH1RealResponseBody(BaseModel):
-    """NH1RealResponseBody — NXT 10-level orderbook push payload (~52 fields, int prices/quantities)."""
 
     hotime: str = Field(
         ...,
@@ -250,10 +214,6 @@ class NH1RealResponseBody(BaseModel):
 
 
 class NH1RealResponse(BaseModel):
-    """(NXT) 호가잔량(NH1) 실시간 응답.
-
-    Complete response model for NH1 real-time NXT orderbook data.
-    """
     header: Optional[NH1RealResponseHeader]
     body: Optional[NH1RealResponseBody]
 

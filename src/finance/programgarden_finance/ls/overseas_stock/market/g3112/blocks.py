@@ -1,34 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3112 (해외주식API시세순위 / overseas stock quote ranking).
-
-g3112 returns overseas stock issues ranked by one quote metric (price change,
-volume, trading value, turnover, market capitalisation, 52-week high/low, limit
-prices) for one country / exchange-segment combination. The response supports
-continuation via ``cts_value``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Every field, its Korean label, its type and every enumerated code comes
-      from the official LS OpenAPI guide entry for g3112 ("[해외주식] 시세",
-      path ``/overseas-stock/market-data``, ``transactionPerSec`` 1).
-    - The guide types every OutBlock / OutBlock1 field as ``String``; the
-      models keep them as ``str`` and add no float/int typing. Numeric values
-      are consumed as returned by LS.
-    - Live observation (one read-only call, 2026-10-15 KST, natcode US,
-      exgubun 1, rankgubun 0): HTTP 200, rsp_cd 00000, 20 rows, tr_cont Y,
-      cts_value '0000000000000021'. ``volume``, ``amount``, ``shareprc`` and
-      ``rec_count`` arrived as JSON integers although the guide says String,
-      so both OutBlock models set ``coerce_numbers_to_str``. ``keysymbol`` was
-      the LS exchange code + symbol ('82AEHL', '81AMTD'); ``exsymbol`` was an
-      exchange label + symbol ('나스닥 AEHL', '뉴욕   AMTD').
-    - The guide does not declare currency units or scales for ``amount``
-      (거래대금) and ``shareprc`` (시가총액); consume as returned by LS.
-    - The guide does not enumerate ``sign`` (전일대비구분). Sibling LS quote
-      TRs use '1' upper limit, '2' up, '3' unchanged, '4' lower limit,
-      '5' down; consume as returned by LS.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3112.py``
-      (delaygb='R', natcode='US', exgubun='1', rankgubun='0', cts_value='')
-      plus neutral placeholder values.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -39,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3112RequestHeader(BlockRequestHeader):
-    """g3112 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3112ResponseHeader(BlockResponseHeader):
-    """g3112 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3112InBlock(BaseModel):
-    """g3112InBlock — input block for the overseas stock quote ranking."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -97,7 +63,6 @@ class G3112InBlock(BaseModel):
 
 
 class G3112Request(BaseModel):
-    """g3112 full request envelope (header + body + setup options)."""
 
     header: G3112RequestHeader = Field(
         G3112RequestHeader(
@@ -129,7 +94,6 @@ class G3112Request(BaseModel):
 
 
 class G3112OutBlock(BaseModel):
-    """g3112OutBlock — input echo + continuation control block."""
 
     model_config = ConfigDict(coerce_numbers_to_str=True)
 
@@ -175,11 +139,6 @@ class G3112OutBlock(BaseModel):
 
 
 class G3112OutBlock1(BaseModel):
-    """g3112OutBlock1 — one ranked overseas stock row.
-
-    Every field is a string in the LS guide. Units of ``amount`` and
-    ``shareprc`` are not declared; consume as returned by LS.
-    """
 
     model_config = ConfigDict(coerce_numbers_to_str=True)
 
@@ -277,7 +236,6 @@ class G3112OutBlock1(BaseModel):
 
 
 class G3112Response(BaseModel):
-    """g3112 full response envelope."""
 
     header: Optional[G3112ResponseHeader] = Field(
         None,
@@ -319,7 +277,6 @@ class G3112Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

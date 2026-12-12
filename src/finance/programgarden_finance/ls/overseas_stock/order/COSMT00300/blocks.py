@@ -1,27 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSMT00300 (Overseas Stock Margin/Loan Sell-Repayment Order — US Markets).
-
-COSMT00300 places a margin loan sell-repayment order (해외증권 매도상환주문) for
-US-listed overseas stocks. The input structure mirrors COSAT00301 but adds
-margin/credit fields (``MgntrnCode``, ``LoanDt``, ``LoanDtlClssCode``) and
-provides ``AcntNo`` / ``InptPwd`` directly in the InBlock rather than deriving
-them server-side.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Enum codes (OrdPtnCode, OrdMktCode, OrdprcPtnCode) documented verbatim
-      from the Korean docstring / inline comments in the original source.
-    - Fields whose enum / format semantics are not declared in the original
-      source use "not declared in available source; consume as returned by LS."
-    - No companion example script exists for COSMT00300; ``examples`` use safe
-      placeholder values. Account number placeholder ``"12345678901"`` is always
-      used — never real accounts.
-
-SAFETY: This is a live order-placement TR. Examples are illustrative only and
-must NOT be used as-is to submit real orders.
-"""
 
 from typing import Literal, Optional
 from pydantic import BaseModel, PrivateAttr, Field
@@ -31,23 +7,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class COSMT00300RequestHeader(BlockRequestHeader):
-    """COSMT00300 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSMT00300ResponseHeader(BlockResponseHeader):
-    """COSMT00300 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSMT00300InBlock1(BaseModel):
-    """COSMT00300InBlock1 — input block for a US-market margin loan sell-repayment order.
-
-    ``OrdPtnCode`` controls whether this is a sell ('01'), buy ('02'), or cancel
-    ('08'). For cancel orders, ``OrgOrdNo`` is required. Unlike COSAT00301, this
-    TR accepts ``AcntNo`` and ``InptPwd`` directly in the InBlock, and supports
-    margin/credit fields ``MgntrnCode``, ``LoanDt``, and ``LoanDtlClssCode``.
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -149,7 +116,6 @@ class COSMT00300InBlock1(BaseModel):
 
 
 class COSMT00300Request(BaseModel):
-    """COSMT00300 full request envelope (header + body + setup options)."""
 
     header: COSMT00300RequestHeader = Field(
         COSMT00300RequestHeader(
@@ -181,11 +147,6 @@ class COSMT00300Request(BaseModel):
 
 
 class COSMT00300OutBlock1(BaseModel):
-    """COSMT00300OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back in OutBlock1. Additional fields
-    ``RegCommdaCode`` and ``LoanDtlClssCode`` are appended server-side.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -292,11 +253,6 @@ class COSMT00300OutBlock1(BaseModel):
 
 
 class COSMT00300OutBlock2(BaseModel):
-    """COSMT00300OutBlock2 — order acknowledgment block.
-
-    Contains the LS-assigned order number and display names for the account
-    and issue. Present only on a successful order submission.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -325,7 +281,6 @@ class COSMT00300OutBlock2(BaseModel):
 
 
 class COSMT00300Response(BaseModel):
-    """COSMT00300 full response envelope."""
 
     header: Optional[COSMT00300ResponseHeader] = Field(
         None,
@@ -375,7 +330,6 @@ class COSMT00300Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

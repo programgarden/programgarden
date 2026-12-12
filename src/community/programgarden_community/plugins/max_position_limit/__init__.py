@@ -1,14 +1,3 @@
-"""
-MaxPositionLimit (최대 포지션 한도) 플러그인
-
-보유 종목 수/총금액/개별 비중 vs 한도를 비교합니다.
-POSITION Type A (positions 기반, StopLoss 패턴).
-
-입력 형식:
-- positions: 보유 포지션 (list[dict])
-  예: [{"symbol": "AAPL", "current_price": 150.0, "qty": 100, "market_value": 15000.0, ...}, ...]
-- fields: {max_positions, max_total_value, max_single_weight_pct, action}
-"""
 
 from typing import Any, Dict, List, Optional, Set
 
@@ -24,7 +13,7 @@ MAX_POSITION_LIMIT_SCHEMA = PluginSchema(
     category=PluginCategory.POSITION,
     version="1.0.0",
     description="Enforces position limits: max number of positions, max total portfolio value, and max single position weight. Triggers warning, blocking, or exit actions when limits are exceeded.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "max_positions": {
             "type": "int",
@@ -88,7 +77,6 @@ async def max_position_limit_condition(
     fields: Optional[Dict[str, Any]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """최대 포지션 한도 조건 평가"""
     if fields is None:
         fields = {}
 
@@ -106,30 +94,19 @@ async def max_position_limit_condition(
             "analysis": {"error": "No positions data"},
         }
 
-    # 포지션 정보 수집 (symbol 없는 항목은 제외)
     valid_positions: List[Dict[str, Any]] = [
         p for p in positions if isinstance(p, dict) and p.get("symbol")
     ]
     position_count = len(valid_positions)
     total_value = 0.0
     symbol_values: Dict[str, float] = {}
-    # 금액을 읽을 수 없는 포지션 → 사유. 이 포지션은 종목 수(position_count)에는
-    # 들어가지만(포지션인 건 사실이다) 총액·비중 계산에서는 빠진다 — 0 으로 뭉개면
-    # '비중 0%' 라는 거짓 사실이 되기 때문이다.
     unreadable_reasons: Dict[str, str] = {}
 
     for pos_data in valid_positions:
         symbol = pos_data["symbol"]
-        # 원값을 곱셈·float() 에 그대로 넣지 않는다. 구 코드는
-        # ``market_value = current_price * qty`` 뒤 ``float(market_value)`` 였는데,
-        # current_price 가 **정상 숫자 문자열**('150.0')이면 곱셈이 문자열 반복
-        # ('150.0150.0…' × qty)이 되고 float() 에서 ValueError 로 죽었다
-        # (실측 2026-09-12: current_price='150.0', qty=100). 'n/a'·None 은 곱셈에서
-        # TypeError. 공용 코어서로 읽고, 못 읽으면 사유를 남긴다(_position_qty).
         raw_market_value = pos_data.get("market_value")
         market_value = coerce_number(raw_market_value)
         if market_value is None or market_value == 0:
-            # market_value 가 없거나 0 이면 현재가 × 수량으로 계산한다(종전 폴백).
             raw_price = pos_data.get("current_price", 0)
             raw_qty = pos_data.get("qty", pos_data.get("quantity", 0))
             price = coerce_number(raw_price)
@@ -145,7 +122,6 @@ async def max_position_limit_condition(
         symbol_values[symbol] = market_value
         total_value += market_value
 
-    # 위반 확인
     violations = []
     count_exceeded = position_count > max_positions
     value_exceeded = max_total_value > 0 and total_value > max_total_value
@@ -155,7 +131,6 @@ async def max_position_limit_condition(
     if value_exceeded:
         violations.append(f"Total value {total_value:.0f} > max {max_total_value:.0f}")
 
-    # 개별 비중 초과 체크
     overweight_symbols = []
     if total_value > 0:
         for symbol, value in symbol_values.items():
@@ -167,7 +142,6 @@ async def max_position_limit_condition(
     any_violation = len(violations) > 0
     excess_symbols = _excess_symbols(valid_positions, max_positions, symbol_values)
 
-    # 결과 구성
     passed, failed, symbol_results = [], [], []
 
     for pos_data in valid_positions:
@@ -180,8 +154,6 @@ async def max_position_limit_condition(
         sym_dict = {"symbol": symbol, "exchange": exchange_name}
 
         if symbol in unreadable_reasons:
-            # 금액을 못 읽은 포지션은 한도 판정에 넣지 않는다 — 어느 필드가 어떤
-            # 원값이었는지를 남기고 넘어간다.
             failed.append(sym_dict)
             symbol_results.append({
                 "symbol": symbol, "exchange": exchange_name,
@@ -206,10 +178,10 @@ async def max_position_limit_condition(
                     action_taken = "hold"
             elif action == "block_new":
                 action_taken = "block_new"
-                is_passed = True  # all positions flagged
-            else:  # warn
+                is_passed = True
+            else:
                 action_taken = "warn"
-                is_passed = True  # flagged
+                is_passed = True
 
         entry = {
             "symbol": symbol, "exchange": exchange_name,
@@ -219,7 +191,6 @@ async def max_position_limit_condition(
             "action_taken": action_taken,
         }
         if current_price is None:
-            # market_value 로 금액은 읽었지만 현재가는 못 읽은 경우 — 0 으로 싣지 않는다.
             entry["current_price_unavailable_reason"] = (
                 f"현재가를 읽을 수 없음 (current_price={raw_current_price!r})"
             )
@@ -260,7 +231,6 @@ def _excess_symbols(
     max_positions: int,
     symbol_values: Dict[str, float],
 ) -> Set[str]:
-    """초과 종목 선별 (가치 가장 작은 순)"""
     if len(positions) <= max_positions:
         return set()
     sorted_syms = sorted(symbol_values.keys(), key=lambda s: symbol_values[s])

@@ -1,53 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI SC0 (Stock order acceptance push).
-
-SC0 is a Real-time WebSocket TR that pushes per-event notifications when
-a stock order (new / modify / cancel) is accepted by the exchange.
-Subscription is account-keyed (``tr_type='1'`` to register, ``'2'`` to
-unregister); a single SC0..SC4 registration enables all five
-order-event streams.
-
-The ``SC0RealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + optional ``tr_key`` — order events are account-scoped, so
-``tr_key`` is typically left blank).  The ``SC0RealResponseBody``
-combines two envelope sections preserved verbatim from the in-codebase
-Korean source:
-
-    1. **System header common fields** (~37 fields, ``lineseq`` …
-       ``filler1``) — the standard LS WS frame header.
-    2. **Order-specific fields** (~70 fields, ``ordchegb`` … ``ruseableamt``)
-       — order acceptance details.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - LS-source-declared enums are preserved verbatim:
-        * ``ordchegb`` (01=주문 / 02=정정 / 03=취소 / 11=체결 / 12=정정확인 /
-          13=취소확인 / 14=거부 / A1=접수중 / AC=접수완료);
-        * ``trcode`` (SONAT000=신규 / SONAT001=정정 / SONAT002=취소 /
-          SONAS100=체결확인);
-        * ``marketgb`` (10=KOSPI / 20=KOSDAQ / 23=KONEX);
-        * ``ordgb`` (01=현금매도 / 02=현금매수 / 03=신용매도 / 04=신용매수);
-        * ``hogagb`` (0=없음 / 1=IOC / 2=FOK);
-        * ``etfhogagb`` (00=지정가 / 03=시장가 / 05=조건부지정가);
-        * ``gmhogagb`` (0=일반 / 1=차입주식매도 / 2=기타공매도);
-        * ``gmhogayn`` (0=일반 / 1=공매도);
-        * ``cvrgordtp`` (0=일반 / 1=자동 / 2=지점 / 3=예비주문본주문);
-        * ``lpgb`` (0=해당없음 / 1=유동성공급자);
-        * ``bnstp`` (1=매도 / 2=매수);
-    - Other flag / code fields (``pgmtype``, ``singb``, ``procgb``,
-      ``futmarketgb``, ``tongsingb``, ``brwmgmyn``, ``mbrno``, …) are
-      not declared as a complete enum in the available source —
-      consume as returned by LS.
-    - Several balance / position fields are flagged "실서버 미제공" (not
-      provided on the live server) in the Korean source — preserved
-      verbatim in ``description``.
-    - ``shtcode`` prefix convention ('A' + 7-digit for stocks, 'J' +
-      7-digit for ELW) is preserved verbatim.
-    - Decimal scale and currency unit are NOT declared in the available
-      source — examples use illustrative values only.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -57,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class SC0RealRequestHeader(BlockRealRequestHeader):
-    """SC0 real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class SC0RealResponseHeader(BlockRealResponseHeader):
-    """SC0 real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class SC0RealRequestBody(BaseModel):
-    """SC0RealRequestBody — WebSocket subscription envelope for stock order acceptance push."""
 
     tr_cd: str = Field(
         default="SC0",
@@ -90,11 +37,6 @@ class SC0RealRequestBody(BaseModel):
 
 
 class SC0RealRequest(BaseModel):
-    """SC0 (stock-order acceptance) real-time subscription request.
-
-    Use ``tr_type='1'`` to register the account, ``'2'`` to unregister.
-    A single SC0..SC4 registration enables all five order-event streams.
-    """
     header: SC0RealRequestHeader = Field(
         SC0RealRequestHeader(token="", tr_type="1"),
         title="요청 헤더 (Request header)",
@@ -108,14 +50,7 @@ class SC0RealRequest(BaseModel):
 
 
 class SC0RealResponseBody(BaseModel):
-    """SC0RealResponseBody — stock order acceptance push payload.
 
-    System header (~37 fields, ``lineseq`` … ``filler1``) + order-specific
-    fields (~70 fields, ``ordchegb`` … ``ruseableamt``) preserved verbatim
-    from the in-codebase Korean source.
-    """
-
-    # ─── System header common fields ───
     lineseq: str = Field(..., title="라인일련번호 (Line sequence number)", description="Line sequence number assigned by LS.", examples=["1"])
     accno: str = Field(..., title="Push키 / 계좌번호 (Push key / account number)", description="Account number — used as the push subscription key.", examples=["12345678901"])
     user: str = Field(..., title="조작자ID (Operator user ID)", description="Operator user ID.", examples=[""])
@@ -163,7 +98,6 @@ class SC0RealResponseBody(BaseModel):
     ifinfo: str = Field(..., title="I/F정보 (I/F info)", description="Interface info string.", examples=[""])
     filler1: str = Field(..., title="예비영역 (Reserved filler 2)", description="Reserved filler region — consume as returned by LS.", examples=[""])
 
-    # ─── Order-specific fields ───
     ordchegb: str = Field(
         ...,
         title="주문체결구분 (Order / fill state code)",
@@ -341,10 +275,6 @@ class SC0RealResponseBody(BaseModel):
 
 
 class SC0RealResponse(BaseModel):
-    """SC0 (stock-order acceptance) real-time response.
-
-    Complete response model for SC0 real-time stock order acceptance data.
-    """
     header: Optional[SC0RealResponseHeader]
     body: Optional[SC0RealResponseBody]
 

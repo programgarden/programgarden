@@ -20,11 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1511(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI t1511 업종현재가 클래스입니다.
-
-    업종코드로 업종 지수, 등락률, 거래량, 52주 고저가, 하위 지수 등을 조회합니다.
-    """
 
     def __init__(self, request_data: T1511Request):
         super().__init__(

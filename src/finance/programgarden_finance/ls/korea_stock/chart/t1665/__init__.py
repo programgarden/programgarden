@@ -21,9 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1665(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1665 TR명 클래스입니다.
-    """
 
     def __init__(self, request_data: T1665Request):
         super().__init__(
@@ -92,7 +89,6 @@ class TrT1665(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1665Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1665Response]:
-        """동기 방식으로 TR명 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1665Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1665 response missing continuation data")
@@ -104,7 +100,6 @@ class TrT1665(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1665Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1665Response]:
-        """비동기 방식으로 TR명 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1665Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1665 response missing continuation data")

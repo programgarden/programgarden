@@ -1,29 +1,3 @@
-"""
-PortfolioOptimizer (평균-분산 포트폴리오 최적화) 플러그인 — PyPortfolioOpt 백엔드.
-
-Efficient Frontier 기반 평균-분산 최적화. method enum:
-- max_sharpe: 샤프비율 최대화
-- min_volatility: 분산(변동성) 최소화
-- efficient_risk: 목표 변동성 하에서 수익 최대화
-
-⚠️ HRP(계층적 리스크 패리티)는 scipy 1.18 의 hierarchy._LINKAGE_METHODS 제거로
-pyportfolioopt HRPOpt 가 AttributeError → 본 플러그인 method enum 에서 제외.
-(RiskParity 플러그인과의 중복 우려도 이로써 자연 해소.)
-
-RiskParity 와의 차별화: RiskParity 는 각 자산의 위험기여도를 균등화(inverse-vol/ERC)하는
-반면, PortfolioOptimizer 는 Efficient Frontier 위에서 샤프 최대화 / 분산 최소화를 수행한다.
-
-⚠️ 교차종목(cross-sectional) 플러그인: 공분산 행렬이 전 종목을 함께 봐야 하므로
-ConditionNode 단일 호출에 ≤100 종목만 전달하거나 NodeRunner 로 실행하라. 심볼 >100 이면
-executor 가 100개 청크로 분할(execute_batched)하여 청크별로 공분산을 오계산한다(무음 오류).
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {method, lookback, target_volatility, risk_free_rate, min_weight_pct, max_weight_pct}
-
-heavy 의존성: 'portfolio' extra (pip install 'programgarden-community[portfolio]').
-미설치/부분설치 시 MissingDependencyError(무음 no-op 금지). 헤비 import 는 함수 내부 lazy.
-"""
 
 from typing import List, Dict, Any, Optional
 import math
@@ -44,9 +18,9 @@ PORTFOLIO_OPTIMIZER_SCHEMA = PluginSchema(
         "efficient_risk (maximize return at a target volatility). HRP is intentionally "
         "excluded (scipy 1.18 broke pyportfolioopt HRPOpt). Distinct from the RiskParity "
         "plugin, which equalizes each asset's risk contribution (inverse-vol/ERC) rather "
-        "than optimizing the frontier. Cross-sectional: pass <=100 symbols in one "
-        "ConditionNode call (or use NodeRunner) — >100 triggers executor batching that "
-        "corrupts the cross-symbol covariance. Requires the 'portfolio' extra "
+        "than optimizing the frontier. Cross-sectional: the ConditionNode passes the whole "
+        "symbol list in one call (never split into batches), so the covariance sees every symbol. "
+        "Requires the 'portfolio' extra "
         "(pip install 'programgarden-community[portfolio]')."
     ),
     products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
@@ -115,7 +89,7 @@ PORTFOLIO_OPTIMIZER_SCHEMA = PluginSchema(
                 "Efficient Frontier 기반 평균-분산 포트폴리오 최적화. method: max_sharpe(샤프 최대화)/"
                 "min_volatility(분산 최소화)/efficient_risk(목표 변동성 하 수익 최대화). HRP 는 scipy 1.18 "
                 "비호환으로 제외. RiskParity(위험기여도 균등화)와 달리 프론티어 위에서 최적화. 교차종목 "
-                "플러그인이므로 ≤100 종목 또는 NodeRunner 사용. 'portfolio' extra 필요."
+                "플러그인이라 ConditionNode 가 전 종목을 한 번에 넘긴다(배치로 나누지 않음). 'portfolio' extra 필요."
             ),
             "fields.method": "최적화 방식 (max_sharpe / min_volatility / efficient_risk)",
             "fields.lookback": "종목별 최근 가격 관측치 수 (수익률·공분산 추정용)",
@@ -129,7 +103,6 @@ PORTFOLIO_OPTIMIZER_SCHEMA = PluginSchema(
 
 
 def _safe_float(x: Any) -> Optional[float]:
-    """숫자 변환 실패/NaN/inf → None (숨은 0 흡수 금지)."""
     try:
         v = float(x)
     except (TypeError, ValueError):
@@ -162,7 +135,6 @@ async def portfolio_optimizer_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """PyPortfolioOpt Efficient Frontier 포지션 배분."""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -179,7 +151,6 @@ async def portfolio_optimizer_condition(
     if not data or not isinstance(data, list):
         return _empty("No data provided")
 
-    # 종목별 그룹화 (날짜 오름차순)
     symbol_rows: Dict[str, List[Dict]] = {}
     symbol_exchange: Dict[str, str] = {}
     for row in data:
@@ -195,7 +166,7 @@ async def portfolio_optimizer_condition(
         return _empty("No symbols in data")
 
     dropped: List[Dict[str, str]] = []
-    price_map: Dict[str, Dict[str, float]] = {}  # symbol -> {date: close}
+    price_map: Dict[str, Dict[str, float]] = {}
     for sym, rows in symbol_rows.items():
         rows_sorted = sorted(rows, key=lambda x: x.get(date_field, ""))
         series: Dict[str, float] = {}
@@ -205,7 +176,6 @@ async def portfolio_optimizer_condition(
             if d is None or c is None or c <= 0:
                 continue
             series[str(d)] = c
-        # 최근 lookback 관측치만
         if len(series) > lookback:
             keep = sorted(series.keys())[-lookback:]
             series = {k: series[k] for k in keep}
@@ -221,13 +191,8 @@ async def portfolio_optimizer_condition(
         res["analysis"]["dropped_symbols"] = dropped
         return res
 
-    # 심볼 >100 경고 (executor batching 오염 방지 문서화 — 여기선 방출 경고)
     warning = None
-    if len(price_map) > 100:
-        warning = ("received >100 symbols in one call — executor batching may corrupt "
-                   "cross-symbol covariance; use NodeRunner or split to <=100")
 
-    # === heavy import (lazy) ===
     try:
         import pandas as pd
         from pypfopt import EfficientFrontier, expected_returns, risk_models
@@ -245,8 +210,7 @@ async def portfolio_optimizer_condition(
             install_hint="pip install 'programgarden-community[portfolio]' --force-reinstall",
         )
 
-    # 와이드 가격 행렬 (index=date, columns=symbol) — 정렬 불가 종목 dropna
-    prices = pd.DataFrame(price_map)  # columns=symbol, index=date(union)
+    prices = pd.DataFrame(price_map)
     prices = prices.sort_index()
     before_cols = set(prices.columns)
     aligned = prices.dropna(axis=1)
@@ -263,7 +227,6 @@ async def portfolio_optimizer_condition(
             res["analysis"]["warning"] = warning
         return res
 
-    # === Efficient Frontier 최적화 ===
     try:
         mu = expected_returns.mean_historical_return(aligned)
         S = risk_models.CovarianceShrinkage(aligned).ledoit_wolf()
@@ -272,11 +235,11 @@ async def portfolio_optimizer_condition(
             ef.min_volatility()
         elif method == "efficient_risk":
             ef.efficient_risk(target_volatility=target_vol / 100.0)
-        else:  # max_sharpe (default)
+        else:
             ef.max_sharpe(risk_free_rate=rf)
         cleaned = ef.clean_weights()
-        perf = ef.portfolio_performance(risk_free_rate=rf)  # (ret, vol, sharpe)
-    except Exception as e:  # noqa: BLE001 — OptimizationError 포함 전부 명시 error 로 (무음 금지)
+        perf = ef.portfolio_performance(risk_free_rate=rf)
+    except Exception as e:
         res = _empty(f"optimization failed ({method}): {type(e).__name__}: {e}")
         res["failed_symbols"] = [{"symbol": d["symbol"], "exchange": d["exchange"]} for d in dropped]
         res["analysis"]["dropped_symbols"] = dropped

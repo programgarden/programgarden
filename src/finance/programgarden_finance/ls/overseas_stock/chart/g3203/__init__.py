@@ -1,13 +1,3 @@
-"""
-LS증권 OpenAPI의 g3203 TR을 통한 해외주식 차트 MIN 데이터 조회 모듈
-
-이 모듈은 LS증권의 OpenAPI를 사용하여 해외주식의 분봉 차트 데이터를 조회하는 기능을 제공합니다.
-
-주요 기능:
-- 해외주식의 분봉 차트 데이터 조회
-- 지정된 시간 범위의 차트 데이터 조회
-- OHLCV (시가, 고가, 저가, 종가, 거래량) 데이터 제공
-"""
 
 from typing import Callable, Optional, Dict, Any
 import aiohttp
@@ -31,20 +21,11 @@ logger = logging.getLogger("programgarden.ls.overseas_stock.chart.g3203")
 
 
 class TrG3203(TRRequestAbstract, OccursReqAbstract):
-    """
-    차트 MIN 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: G3203Request,
     ):
-        """
-        TrG3203 생성자
-
-        Args:
-            request_data (G3203Request): 차트 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,
@@ -104,16 +85,6 @@ class TrG3203(TRRequestAbstract, OccursReqAbstract):
         return result
 
     def occurs_req(self, callback: Optional[Callable[[Optional[G3203Response], RequestStatus], None]] = None, delay: int = 1) -> list[G3203Response]:
-        """
-        동기 방식으로 연속 조회를 수행합니다.
-
-        Args:
-            callback: 상태 변경 시 호출될 콜백 함수
-            delay: 연속 조회 간격 (초)
-
-        Returns:
-            list[G3203Response]: 조회된 모든 응답 리스트
-        """
         def _updater(req_data, resp: G3203Response):
             if resp.header is None or resp.block is None:
                 raise ValueError("g3203 response missing continuation data")
@@ -125,15 +96,6 @@ class TrG3203(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def req_async(self) -> G3203Response:
-        """
-        세션을 재사용하여 비동기 HTTP 요청을 수행합니다.
-
-        Args:
-            session: 재사용할 aiohttp ClientSession
-
-        Returns:
-            G3203Response: 응답 데이터
-        """
         return await self._generic.req_async()
 
     async def _req_async_with_session(self, session: aiohttp.ClientSession) -> G3203Response:
@@ -143,16 +105,6 @@ class TrG3203(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[G3203Response], RequestStatus], None]] = None, delay: int = 1) -> list[G3203Response]:
-        """
-        비동기 방식으로 연속 조회를 수행합니다.
-
-        Args:
-            callback: 상태 변경 시 호출될 콜백 함수
-            delay: 연속 조회 간격 (초)
-
-        Returns:
-            list[G3203Response]: 조회된 모든 응답 리스트
-        """
         def _updater(req_data, resp: G3203Response):
             if resp.header is None or resp.block is None:
                 raise ValueError("g3203 response missing continuation data")

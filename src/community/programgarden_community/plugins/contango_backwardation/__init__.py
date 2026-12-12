@@ -1,14 +1,3 @@
-"""
-ContangoBackwardation (콘탱고/백워데이션) 플러그인 - 선물 전용
-
-선물 월물 간 가격 비교로 선물 기간구조(term structure) 판별.
-콘탱고: 원월물 > 근월물 (정상), 백워데이션: 근월물 > 원월물 (역전)
-
-입력 형식:
-- data: 플랫 배열 (다른 월물의 시세 데이터 포함)
-  [{symbol: "CLF26", close: 70.5, ...}, {symbol: "CLG26", close: 71.2, ...}, ...]
-- fields: {structure, spread_threshold}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -60,7 +49,6 @@ CONTANGO_BACKWARDATION_SCHEMA = PluginSchema(
     },
 )
 
-# 선물 월물 코드 매핑 (알파벳 → 월)
 MONTH_CODES = {
     "F": 1, "G": 2, "H": 3, "J": 4, "K": 5, "M": 6,
     "N": 7, "Q": 8, "U": 9, "V": 10, "X": 11, "Z": 12,
@@ -68,11 +56,9 @@ MONTH_CODES = {
 
 
 def _parse_contract_order(symbol: str) -> Optional[int]:
-    """선물 심볼에서 만기 순서 추출 (예: CLF26 → 202601, HMCEG26 → 202602)"""
     if len(symbol) < 3:
         return None
 
-    # 뒤에서 2자리가 연도, 그 앞 1자리가 월물 코드
     year_part = symbol[-2:]
     month_code = symbol[-3]
 
@@ -94,7 +80,6 @@ async def contango_backwardation_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """콘탱고/백워데이션 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -111,7 +96,6 @@ async def contango_backwardation_condition(
             "result": False, "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 최근 종가 추출
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     for row in data:
@@ -125,7 +109,6 @@ async def contango_backwardation_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # 각 종목의 최근 종가와 만기 순서
     contracts = []
     for sym, rows in symbol_data_map.items():
         order = _parse_contract_order(sym)
@@ -161,10 +144,8 @@ async def contango_backwardation_condition(
             "analysis": {"error": "Need at least 2 futures contracts for term structure analysis"},
         }
 
-    # 만기 순서대로 정렬
     contracts.sort(key=lambda x: x["order"])
 
-    # 인접 월물 간 스프레드 계산
     passed, failed, symbol_results, values = [], [], [], []
     spreads = []
 
@@ -214,7 +195,6 @@ async def contango_backwardation_condition(
         }]
         values.append({"symbol": sym, "exchange": exchange, "time_series": time_series})
 
-    # 전체 기간구조 정보
     spreads = []
     for i in range(1, len(contracts)):
         pair_spread = (contracts[i]["price"] - contracts[i - 1]["price"]) / contracts[i - 1]["price"] * 100

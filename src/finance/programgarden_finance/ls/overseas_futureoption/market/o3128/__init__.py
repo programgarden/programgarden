@@ -23,7 +23,6 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3128"
 
 
 class TrO3128(TRRequestAbstract, OccursReqAbstract):
-    """해외선물옵션 차트 일주월 조회 클래스입니다."""
 
     def __init__(
         self,
@@ -136,7 +135,6 @@ class TrO3128(TRRequestAbstract, OccursReqAbstract):
             self.request_data.header.tr_cont_key = response.header.tr_cont_key
             self.request_data.header.tr_cont = response.header.tr_cont
             if response.block is not None:
-                # continuous key for o3128 uses cts_date
                 self.request_data.body["o3128InBlock"].cts_date = response.block.cts_date
 
             response = self.req()

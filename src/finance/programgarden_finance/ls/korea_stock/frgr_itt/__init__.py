@@ -11,12 +11,6 @@ from programgarden_core.korea_alias import require_korean_alias
 
 
 class FrgrItt:
-    """
-    국내 주식 외인/기관 동향을 조회하는 FrgrItt 클래스입니다.
-
-    외인, 기관 종목별 매매동향 조회 TR을 제공합니다.
-    API 엔드포인트: /stock/frgr-itt
-    """
 
     def __init__(self, token_manager: TokenManager):
         if not token_manager:
@@ -30,9 +24,6 @@ class FrgrItt:
         header: Optional[T1702RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrT1702:
-        """
-        LS openAPI의 t1702 외인기관종목별동향을(를) 조회합니다.
-        """
 
         request_data = T1702Request(
             body={

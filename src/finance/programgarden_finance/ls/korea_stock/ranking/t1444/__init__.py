@@ -21,14 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1444(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1444 시가총액상위 클래스입니다.
-
-    업종코드별 시가총액 상위 종목의 현재가, 등락률, 거래량,
-    시가총액, 업종 내 비중, 외국인 보유비중을 조회합니다.
-
-    idx 기반 연속조회를 지원합니다 (한 번에 약 20건).
-    """
 
     def __init__(
         self,
@@ -103,18 +95,6 @@ class TrT1444(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1444Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1444Response]:
-        """
-        동기 방식으로 시가총액상위 전체를 연속조회합니다.
-
-        idx 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1444Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1444Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1444 response missing continuation data")
@@ -125,18 +105,6 @@ class TrT1444(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1444Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1444Response]:
-        """
-        비동기 방식으로 시가총액상위 전체를 연속조회합니다.
-
-        idx 기반으로 자동 페이징하여 모든 페이지를 수집합니다.
-
-        Args:
-            callback: 각 페이지 조회 시 호출될 콜백 함수
-            delay: 연속조회 간격 (초)
-
-        Returns:
-            list[T1444Response]: 조회된 모든 페이지 응답 리스트
-        """
         def _updater(req_data, resp: T1444Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1444 response missing continuation data")

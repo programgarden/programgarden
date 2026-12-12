@@ -21,9 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT1482(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI t1482 시간외거래량상위 클래스입니다.
-    """
 
     def __init__(self, request_data: T1482Request):
         super().__init__(
@@ -92,7 +89,6 @@ class TrT1482(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T1482Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1482Response]:
-        """동기 방식으로 시간외거래량상위 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1482Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1482 response missing continuation data")
@@ -102,7 +98,6 @@ class TrT1482(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T1482Response], RequestStatus], None]] = None, delay: int = 1) -> list[T1482Response]:
-        """비동기 방식으로 시간외거래량상위 전체를 연속조회합니다."""
         def _updater(req_data, resp: T1482Response):
             if resp.header is None or resp.cont_block is None:
                 raise ValueError("t1482 response missing continuation data")

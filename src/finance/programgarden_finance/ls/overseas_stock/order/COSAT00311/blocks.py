@@ -1,26 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSAT00311 (Overseas Stock Modify Order — US Markets).
-
-COSAT00311 modifies an existing US-market overseas stock order. The order type
-is always '07' (정정주문 / modify). Both the original order number (``OrgOrdNo``)
-and the revised quantity / price / price-type are required.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Enum codes (OrdPtnCode, OrdMktCode) are documented verbatim from the
-      Korean docstring in the original source.
-    - ``OrdprcPtnCode`` in InBlock1 is a plain ``str`` in the source (no enum
-      constraint declared); description lists the same codes as COSAT00301 as
-      context but uses "not declared in available source" for the enum wording.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_COSAT00311.py``
-      (ESPR 1-share modify test) plus safe placeholder values.
-      Account number placeholder ``"12345678901"`` is always used — never real accounts.
-
-SAFETY: This is a live order-modification TR. Examples are illustrative only and
-must NOT be used as-is to submit real order modifications.
-"""
 
 from typing import Literal, Optional
 from pydantic import BaseModel, PrivateAttr, Field
@@ -30,21 +7,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class COSAT00311RequestHeader(BlockRequestHeader):
-    """COSAT00311 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSAT00311ResponseHeader(BlockResponseHeader):
-    """COSAT00311 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSAT00311InBlock1(BaseModel):
-    """COSAT00311InBlock1 — input block for a US-market order modification.
-
-    ``OrdPtnCode`` is always '07' (정정주문). ``OrgOrdNo`` identifies the existing
-    order to modify. The remaining fields specify the revised order parameters.
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -80,11 +50,7 @@ class COSAT00311InBlock1(BaseModel):
         ...,
         title="주문수량 (Order quantity)",
         description=(
-            "Order quantity in shares. The guide's field note is '0 입력' (enter 0). "
-            "Observed live on 2026-09-24 (1-share US limit order): sending the "
-            "order's effective remaining quantity (1) with a new price was accepted "
-            "and returned a new order number. Changing the quantity through this TR "
-            "has not been observed; do not rely on it."
+            "Order quantity in shares. The guide's field note is '0 입력' (enter 0). Changing the quantity through this TR has not been observed; do not rely on it."
         ),
         examples=[0, 1],
     )
@@ -119,7 +85,6 @@ class COSAT00311InBlock1(BaseModel):
 
 
 class COSAT00311Request(BaseModel):
-    """COSAT00311 full request envelope (header + body + setup options)."""
 
     header: COSAT00311RequestHeader = Field(
         COSAT00311RequestHeader(
@@ -151,11 +116,6 @@ class COSAT00311Request(BaseModel):
 
 
 class COSAT00311OutBlock1(BaseModel):
-    """COSAT00311OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back in OutBlock1. Additional fields
-    ``AcntNo``, ``InptPwd``, and ``RegCommdaCode`` are appended server-side.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -238,11 +198,6 @@ class COSAT00311OutBlock1(BaseModel):
 
 
 class COSAT00311OutBlock2(BaseModel):
-    """COSAT00311OutBlock2 — order modification acknowledgment block.
-
-    Contains the LS-assigned order number for the modified order and display
-    names for the account and issue. Present only on a successful modification.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -271,7 +226,6 @@ class COSAT00311OutBlock2(BaseModel):
 
 
 class COSAT00311Response(BaseModel):
-    """COSAT00311 full response envelope."""
 
     header: Optional[COSAT00311ResponseHeader] = Field(
         None,
@@ -312,7 +266,6 @@ class COSAT00311Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

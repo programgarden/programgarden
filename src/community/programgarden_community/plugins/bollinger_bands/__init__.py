@@ -1,22 +1,8 @@
-"""
-Bollinger Bands 플러그인
-
-입력 형식 (ConditionNode와 통일):
-- data: 평탄화된 배열 [{date, close, symbol, exchange, ...}, ...]
-- fields: {period, std_dev, position}
-- field_mapping: {close_field, date_field, symbol_field, exchange_field}
-- symbols: [{exchange, symbol}, ...]
-
-출력 형식:
-- passed_symbols: [{exchange, symbol}, ...]
-- failed_symbols: [{exchange, symbol}, ...]
-- symbol_results: [{symbol, exchange, upper, middle, lower, current_price}, ...]
-- values: [{symbol, exchange, time_series: [...], ...}, ...]
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 BOLLINGER_SCHEMA = PluginSchema(
@@ -25,7 +11,7 @@ BOLLINGER_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="3.0.0",
     description="Measures how far the price has deviated from the average. Near the lower band indicates undervalued, near the upper band indicates overvalued.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "period": {
             "type": "int",
@@ -47,9 +33,9 @@ BOLLINGER_SCHEMA = PluginSchema(
             "title": "Condition Position",
             "enum": ["below_lower", "above_upper"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
-    # items { from, extract } 필수 필드 (v3.0.0+)
     required_fields=["symbol", "exchange", "date", "close"],
     optional_fields=["high", "low"],
     tags=["volatility", "mean-reversion"],
@@ -66,13 +52,13 @@ BOLLINGER_SCHEMA = PluginSchema(
             "fields.period": "이동평균 기간",
             "fields.std_dev": "표준편차 배수",
             "fields.position": "조건 위치",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_bollinger_bands(prices: List[float], period: int = 20, std_dev: float = 2.0) -> dict:
-    """볼린저 밴드 계산"""
     if len(prices) < period:
         last_price = prices[-1] if prices else 100
         return {"upper": last_price * 1.02, "middle": last_price, "lower": last_price * 0.98}
@@ -91,13 +77,13 @@ def calculate_bollinger_bands(prices: List[float], period: int = 20, std_dev: fl
 
 
 def calculate_bollinger_series(prices: List[float], period: int = 20, std_dev: float = 2.0) -> List[dict]:
-    """볼린저 밴드 시계열 계산 (time_series용)"""
     if len(prices) < period:
         return []
     
     bb_values = []
+    usable = isinstance(period, int) and period >= 1
     for i in range(period, len(prices) + 1):
-        sub_prices = prices[:i]
+        sub_prices = prices[i - period:i] if usable else prices[:i]
         result = calculate_bollinger_bands(sub_prices, period, std_dev)
         bb_values.append(result)
     
@@ -111,17 +97,6 @@ async def bollinger_condition(
     symbols: Optional[List[Dict[str, str]]] = None,
     **kwargs,
 ) -> dict:
-    """볼린저밴드 조건 평가 (새 형식: data + field_mapping)
-    
-    Args:
-        data: 평탄화된 배열 [{date, close, symbol, exchange, ...}, ...]
-        fields: {period, std_dev, position}
-        field_mapping: {필드 매핑}
-        symbols: [{exchange, symbol}, ...]
-    
-    Returns:
-        {"passed_symbols": [...], "failed_symbols": [...], "symbol_results": [...], "values": [...]}
-    """
     if field_mapping is None:
         field_mapping = {}
     
@@ -133,6 +108,7 @@ async def bollinger_condition(
     period = fields.get("period", 20)
     std_dev = fields.get("std_dev", 2.0)
     position = fields.get("position", "below_lower")
+    trigger = fields.get("trigger", "state")
     
     if not data:
         return {
@@ -143,7 +119,6 @@ async def bollinger_condition(
             "result": False,
         }
     
-    # data를 symbol별로 그룹화
     grouped_data: Dict[str, List[Dict[str, Any]]] = {}
     symbol_exchange_map: Dict[str, str] = {}
     
@@ -202,7 +177,6 @@ async def bollinger_condition(
             "current_price": current_price,
         })
         
-        # time_series 구성 (+ signal/side)
         time_series = []
         bb_start_idx = period - 1
         for i, bb_val in enumerate(bb_series):
@@ -213,7 +187,6 @@ async def bollinger_condition(
                 bb_lower = bb_val.get("lower", 0)
                 bb_upper = bb_val.get("upper", 0)
                 
-                # signal, side 결정
                 signal = None
                 side = "long"
                 if close_price < bb_lower:
@@ -221,7 +194,7 @@ async def bollinger_condition(
                     side = "long"
                 elif close_price > bb_upper:
                     signal = "sell"
-                    side = "long"  # 해외주식 기본
+                    side = "long"
                 
                 time_series.append({
                     "date": row.get(date_field, ""),
@@ -243,12 +216,17 @@ async def bollinger_condition(
             "time_series": time_series,
         })
         
+        prev_price = prices[-2] if len(prices) >= 2 else None
+        bb_prev = bb_series[-2] if len(bb_series) >= 2 else None
+
         if position == "below_lower":
-            passed_condition = current_price < bb_data["lower"]
+            state_now = current_price < bb_data["lower"]
+            state_prev = (prev_price < bb_prev["lower"]) if (bb_prev is not None and prev_price is not None) else None
         else:
-            passed_condition = current_price > bb_data["upper"]
-        
-        if passed_condition:
+            state_now = current_price > bb_data["upper"]
+            state_prev = (prev_price > bb_prev["upper"]) if (bb_prev is not None and prev_price is not None) else None
+
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

@@ -1,41 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1104 (주식현재가시세메모 / Stock current-quote memo).
-
-t1104 returns a per-row memo lookup for a single Korean stock symbol. The
-request carries one or more memo lookup directives in ``t1104InBlock1``
-(an occurs / Object Array input). Each directive specifies a memo
-category (``gubn``: 시세 / 최고저가 / Pivot / 이동평균선) plus the
-sub-key (``dat1`` / ``dat2``) to fetch. The response echoes the original
-``indx`` / ``gubn`` of each directive and attaches the looked-up value
-in ``vals``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``gubn`` enum mapping IS declared by LS for t1104
-      (1=시세 / 2=최고저가 / 3=Pivot / 4=이동평균선); the description
-      embeds the mapping.
-    - ``dat1`` enum mapping IS declared by LS for t1104
-      (1=시가 / 2=고가 / 3=저가 / 4=가중평균가); the mapping is
-      published as a directive selector under each ``gubn`` category, but
-      LS does not document which (gubn, dat1) combinations are valid —
-      consume the spec mapping verbatim without inferring cross-product
-      semantics.
-    - ``dat2`` enum mapping IS declared by LS for t1104
-      (1=당일 / 2=전일); LS publishes Length 8 for this field but the
-      enum values are single characters per the spec.
-    - ``exchgubun`` ('K' = KRX, 'N' = NXT, 'U' = unified). Per LS source
-      "그외 입력값은 KRX로 처리" — other inputs are coerced to KRX.
-    - Unit, decimal scale, format (numeric string vs. raw integer), and
-      validity-per-category semantics of the output ``vals`` field are
-      NOT declared in available source — consume as returned by LS.
-    - The interpretation of ``dat1`` when ``gubn`` selects Pivot (3) or
-      이동평균선 (4) is NOT declared in available source.
-    - ``nrec`` is serialized as a string by LS (Length 2); pass as a
-      stringified integer (e.g., ``"04"``) or empty string when no
-      occurs rows are supplied.
-"""
 
 from typing import Dict, List, Literal, Optional, Union
 
@@ -46,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1104RequestHeader(BlockRequestHeader):
-    """t1104 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1104ResponseHeader(BlockResponseHeader):
-    """t1104 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1104InBlock(BaseModel):
-    """t1104InBlock — input header for the current-quote memo query."""
 
     code: str = Field(
         ...,
@@ -90,7 +49,6 @@ class T1104InBlock(BaseModel):
 
 
 class T1104InBlock1(BaseModel):
-    """t1104InBlock1 — per-directive memo lookup row (Object Array input)."""
 
     indx: str = Field(
         ...,
@@ -142,12 +100,6 @@ class T1104InBlock1(BaseModel):
 
 
 class T1104Request(BaseModel):
-    """t1104 request envelope (header + body + setup options).
-
-    The body is a combined dict with two keys: ``t1104InBlock`` (header
-    fields) and ``t1104InBlock1`` (occurs list of memo lookup directives).
-    Pattern mirrors o3127.
-    """
 
     header: T1104RequestHeader = T1104RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -177,7 +129,6 @@ class T1104Request(BaseModel):
 
 
 class T1104OutBlock(BaseModel):
-    """t1104OutBlock — output header echoing the count of returned rows."""
 
     nrec: str = Field(
         default="",
@@ -191,12 +142,6 @@ class T1104OutBlock(BaseModel):
 
 
 class T1104OutBlock1(BaseModel):
-    """t1104OutBlock1 — one returned memo row.
-
-    Each row echoes ``indx`` / ``gubn`` from the corresponding input
-    directive and attaches the looked-up value in ``vals``. Row ordering
-    within the response list is NOT declared in available source.
-    """
 
     indx: str = Field(
         default="",
@@ -233,7 +178,6 @@ class T1104OutBlock1(BaseModel):
 
 
 class T1104Response(BaseModel):
-    """t1104 response envelope."""
 
     header: Optional[T1104ResponseHeader]
     summary_block: Optional[T1104OutBlock] = Field(

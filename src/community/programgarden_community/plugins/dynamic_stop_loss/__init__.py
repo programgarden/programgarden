@@ -1,15 +1,3 @@
-"""
-DynamicStopLoss (동적 손절) 플러그인
-
-ATR 기반 변동성 적응형 손절가 산출.
-StopLoss와 차별: 고정% 대신 변동성(ATR)에 따라 손절 폭이 자동 조절.
-
-입력 형식 (POSITION Type B - data + positions 하이브리드):
-- data: 시계열 데이터 (ATR 계산용) [{symbol, exchange, date, close, high, low, ...}]
-- positions: 보유 포지션 (list[dict])
-  예: [{"symbol": "AAPL", "current_price": 150.0, "avg_price": 140.0, "qty": 100, ...}, ...]
-- fields: {atr_period, atr_multiplier, use_positions, trailing}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -24,7 +12,7 @@ DYNAMIC_STOP_LOSS_SCHEMA = PluginSchema(
     category=PluginCategory.POSITION,
     version="1.0.0",
     description="ATR-based dynamic stop loss. Calculates stop price based on current volatility rather than fixed percentage. Higher volatility = wider stop, lower volatility = tighter stop. Supports trailing mode.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "atr_period": {
             "type": "int",
@@ -63,6 +51,7 @@ DYNAMIC_STOP_LOSS_SCHEMA = PluginSchema(
         "current_price": {"type": "float", "description": "Current market price"},
         "avg_price": {"type": "float", "description": "Average entry price from position data (absent when the position carried no avg_price; see avg_price_unavailable_reason)"},
         "avg_price_unavailable_reason": {"type": "str", "description": "Present when the position had no avg_price, so the current price was used as the reference price instead"},
+        "atr_source": {"type": "str", "description": "Always 'atr' (computed from the bars). With too few bars the stop is skipped with a reason — never evaluated on a substitute ATR"},
         "action": {"type": "str", "description": "'skip' when a position value (current_price / avg_price / quantity) could not be read and the stop was not evaluated (present only on skipped positions)"},
         "reason": {"type": "str", "description": "Why the position was skipped: names the unreadable field(s) and their raw values (present on the 'skip' action)"},
         "reference_price": {"type": "float", "description": "Reference price used for stop calculation (entry or trailing high)"},
@@ -86,7 +75,6 @@ DYNAMIC_STOP_LOSS_SCHEMA = PluginSchema(
 
 
 def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], period: int) -> Optional[float]:
-    """ATR 계산 (최신값)"""
     if len(highs) < 2 or len(highs) != len(lows) or len(highs) != len(closes):
         return None
 
@@ -101,7 +89,6 @@ def _calculate_atr(highs: List[float], lows: List[float], closes: List[float], p
     if len(trs) < period:
         return None
 
-    # Wilder 방식 ATR
     atr = sum(trs[:period]) / period
     for i in range(period, len(trs)):
         atr = (atr * (period - 1) + trs[i]) / period
@@ -116,7 +103,6 @@ async def dynamic_stop_loss_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """동적 손절 조건 평가"""
     if data is None:
         data = []
     positions = positions or []
@@ -144,7 +130,6 @@ async def dynamic_stop_loss_condition(
             "analysis": {"error": "No positions data"},
         }
 
-    # data에서 종목별 시계열 구축
     symbol_data_map: Dict[str, List[Dict]] = {}
     for row in data:
         if not isinstance(row, dict):
@@ -168,23 +153,12 @@ async def dynamic_stop_loss_condition(
         exchange_name = exchange_map.get(str(exchange), exchange)
         close_side = pos_data.get("close_side", "sell")
 
-        # 가격·수량은 **연산보다 먼저** 읽는다. 구 코드는 pos_data 원값을 그대로
-        # ``atr = current_price * 0.02`` / ``current_price <= stop_price`` 에 넣어,
-        # 값이 숫자가 아니면('n/a'·None) TypeError 로 플러그인 전체가 죽었다
-        # (실측 2026-09-12: 'n/a' → TypeError, None → TypeError). 못 읽은 값은 0 으로
-        # 뭉개지 않고 어느 필드가 어떤 원값이었는지를 남긴 뒤 건너뛴다
-        # ('안 보낸 필드는 안 보냈다고 표시' 규약, _position_qty 참조).
         raw_current_price = pos_data.get("current_price", 0)
         raw_avg_price = pos_data.get("avg_price")
-        # 하위 주문 노드가 {{ item.quantity }} / {{ item.close_side }} 로 소비하므로
-        # 전량 청산 수량과 청산 방향을 passed_symbols 에 함께 실어야 한다.
         raw_qty = pos_data.get("quantity", pos_data.get("qty", 0))
 
         current_price = coerce_number(raw_current_price)
         quantity = preserve_qty(raw_qty)
-        # avg_price 가 아예 없으면(키 없음·None) 현재가를 기준가로 쓴다 — 구 코드의
-        # ``pos_data.get("avg_price", current_price)`` 폴백을 유지하되, 폴백했다는
-        # 사실을 결과에 남긴다. 값이 있는데 못 읽는 경우는 폴백이 아니라 skip 이다.
         avg_price_fallback = raw_avg_price is None
         avg_price = current_price if avg_price_fallback else coerce_number(raw_avg_price)
 
@@ -217,7 +191,6 @@ async def dynamic_stop_loss_condition(
             "close_side": close_side,
         }
 
-        # ATR 계산
         rows = symbol_data_map.get(symbol, [])
         atr = None
 
@@ -236,14 +209,21 @@ async def dynamic_stop_loss_condition(
                 atr = _calculate_atr(highs, lows, closes, atr_period)
 
         if atr is None:
-            # ATR 계산 불가 → fallback: 현재가의 2% 사용
-            atr = current_price * 0.02
+            failed.append(sym_dict)
+            symbol_results.append({
+                "symbol": symbol, "exchange": exchange_name,
+                "current_price": current_price,
+                "action": "skip",
+                "triggered": False,
+                "atr": None,
+                "reason": (f"ATR 을 계산할 봉이 부족해 손절을 평가하지 않음 (need {atr_period + 1} bars, "
+                           f"got {len(rows)}) — 지어낸 변동성으로 대신하지 않는다"),
+            })
+            continue
 
         stop_distance = atr * atr_multiplier
 
-        # 기준가 결정
         if trailing:
-            # 트레일링: 데이터의 최고가 기준
             if rows:
                 rows_sorted = sorted(rows, key=lambda x: x.get(date_field, ""))
                 high_prices = []
@@ -269,13 +249,13 @@ async def dynamic_stop_loss_condition(
             "current_price": current_price,
             "reference_price": round(reference_price, 4),
             "atr": round(atr, 4),
+            "atr_source": "atr",
             "stop_distance": round(stop_distance, 4),
             "stop_price": round(stop_price, 4),
             "stop_pct": round(stop_pct, 2),
             "triggered": triggered,
         }
         if avg_price_fallback:
-            # 없는 값을 '현재가와 같은 평단' 으로 실지 않는다 — 폴백했음을 밝힌다.
             result_info["avg_price_unavailable_reason"] = (
                 f"포지션에 avg_price 가 없어 현재가 {current_price!r} 를 기준가로 사용 "
                 f"(avg_price={raw_avg_price!r})"

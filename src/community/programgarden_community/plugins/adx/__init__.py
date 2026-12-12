@@ -1,16 +1,3 @@
-"""
-ADX (Average Directional Index) 플러그인
-
-추세의 강도를 측정합니다. 방향과 무관하게 추세가 얼마나 강한지를 판단합니다.
-- ADX > 25: 강한 추세
-- ADX < 20: 약한 추세 (횡보)
-- +DI > -DI: 상승 추세
-- -DI > +DI: 하락 추세
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {period, threshold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -71,7 +58,6 @@ ADX_SCHEMA = PluginSchema(
 
 
 def calculate_true_range(high: float, low: float, prev_close: float) -> float:
-    """True Range 계산"""
     return max(
         high - low,
         abs(high - prev_close),
@@ -82,12 +68,6 @@ def calculate_true_range(high: float, low: float, prev_close: float) -> float:
 def calculate_directional_movement(
     high: float, low: float, prev_high: float, prev_low: float
 ) -> tuple:
-    """
-    Directional Movement 계산
-
-    Returns:
-        (+DM, -DM)
-    """
     up_move = high - prev_high
     down_move = prev_low - low
 
@@ -103,18 +83,11 @@ def calculate_adx(
     closes: List[float],
     period: int = 14
 ) -> Dict[str, float]:
-    """
-    ADX, +DI, -DI 계산 (Wilder's Smoothing)
-
-    Returns:
-        {"adx": float, "plus_di": float, "minus_di": float}
-    """
-    min_required = period * 2  # ADX 계산에 충분한 데이터
+    min_required = period * 2
 
     if len(highs) < min_required:
         return {"adx": 0.0, "plus_di": 0.0, "minus_di": 0.0}
 
-    # TR, +DM, -DM 시리즈 계산
     tr_list = []
     plus_dm_list = []
     minus_dm_list = []
@@ -131,15 +104,12 @@ def calculate_adx(
     if len(tr_list) < period:
         return {"adx": 0.0, "plus_di": 0.0, "minus_di": 0.0}
 
-    # 첫 번째 smoothed 값 (SMA)
     smoothed_tr = sum(tr_list[:period])
     smoothed_plus_dm = sum(plus_dm_list[:period])
     smoothed_minus_dm = sum(minus_dm_list[:period])
 
-    # +DI, -DI, DX 시리즈
     dx_list = []
 
-    # 첫 번째 DI 계산
     if smoothed_tr > 0:
         plus_di = (smoothed_plus_dm / smoothed_tr) * 100
         minus_di = (smoothed_minus_dm / smoothed_tr) * 100
@@ -154,7 +124,6 @@ def calculate_adx(
         dx = 0.0
     dx_list.append(dx)
 
-    # Wilder's smoothing으로 나머지 계산
     for i in range(period, len(tr_list)):
         smoothed_tr = smoothed_tr - (smoothed_tr / period) + tr_list[i]
         smoothed_plus_dm = smoothed_plus_dm - (smoothed_plus_dm / period) + plus_dm_list[i]
@@ -174,7 +143,6 @@ def calculate_adx(
             dx = 0.0
         dx_list.append(dx)
 
-    # ADX 계산 (DX의 Wilder's smoothed average)
     if len(dx_list) < period:
         adx = sum(dx_list) / len(dx_list) if dx_list else 0.0
     else:
@@ -195,16 +163,13 @@ def calculate_adx_series(
     closes: List[float],
     period: int = 14
 ) -> List[Dict[str, float]]:
-    """
-    ADX 시계열 계산
-
-    Returns:
-        [{"adx": float, "plus_di": float, "minus_di": float}, ...]
-    """
     min_required = period * 2
 
     if len(highs) < min_required:
         return []
+
+    if isinstance(period, int) and period >= 1 and len(lows) >= len(highs) and len(closes) >= len(highs):
+        return _adx_points(highs, lows, closes, period)
 
     results = []
 
@@ -215,24 +180,78 @@ def calculate_adx_series(
     return results
 
 
+def _adx_points(
+    highs: List[float],
+    lows: List[float],
+    closes: List[float],
+    period: int,
+) -> List[Dict[str, float]]:
+    n = len(highs)
+    tr_list = []
+    plus_dm_list = []
+    minus_dm_list = []
+    for i in range(1, n):
+        tr = calculate_true_range(highs[i], lows[i], closes[i-1])
+        plus_dm, minus_dm = calculate_directional_movement(
+            highs[i], lows[i], highs[i-1], lows[i-1]
+        )
+        tr_list.append(tr)
+        plus_dm_list.append(plus_dm)
+        minus_dm_list.append(minus_dm)
+
+    plus_di_steps = []
+    minus_di_steps = []
+    dx_list = []
+
+    def _step(smoothed_tr, smoothed_plus_dm, smoothed_minus_dm):
+        if smoothed_tr > 0:
+            plus_di = (smoothed_plus_dm / smoothed_tr) * 100
+            minus_di = (smoothed_minus_dm / smoothed_tr) * 100
+        else:
+            plus_di = 0.0
+            minus_di = 0.0
+        di_sum = plus_di + minus_di
+        if di_sum > 0:
+            dx = abs(plus_di - minus_di) / di_sum * 100
+        else:
+            dx = 0.0
+        plus_di_steps.append(plus_di)
+        minus_di_steps.append(minus_di)
+        dx_list.append(dx)
+
+    smoothed_tr = sum(tr_list[:period])
+    smoothed_plus_dm = sum(plus_dm_list[:period])
+    smoothed_minus_dm = sum(minus_dm_list[:period])
+    _step(smoothed_tr, smoothed_plus_dm, smoothed_minus_dm)
+    for i in range(period, len(tr_list)):
+        smoothed_tr = smoothed_tr - (smoothed_tr / period) + tr_list[i]
+        smoothed_plus_dm = smoothed_plus_dm - (smoothed_plus_dm / period) + plus_dm_list[i]
+        smoothed_minus_dm = smoothed_minus_dm - (smoothed_minus_dm / period) + minus_dm_list[i]
+        _step(smoothed_tr, smoothed_plus_dm, smoothed_minus_dm)
+
+    adx_after = {period: sum(dx_list[:period]) / period}
+    adx = adx_after[period]
+    for i in range(period, len(dx_list)):
+        adx = (adx * (period - 1) + dx_list[i]) / period
+        adx_after[i + 1] = adx
+
+    results = []
+    for i in range(period * 2, n + 1):
+        step = i - 1 - period
+        results.append({
+            "adx": round(adx_after[i - period], 2),
+            "plus_di": round(plus_di_steps[step], 2),
+            "minus_di": round(minus_di_steps[step], 2),
+        })
+    return results
+
+
 async def adx_condition(
     data: List[Dict[str, Any]],
     fields: Dict[str, Any],
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    ADX 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {period, threshold, direction}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        {passed_symbols, failed_symbols, symbol_results, values, result}
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -257,7 +276,6 @@ async def adx_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -274,7 +292,6 @@ async def adx_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -348,7 +365,6 @@ async def adx_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # ADX 계산
         adx_series = calculate_adx_series(highs, lows, closes, period)
 
         if not adx_series:
@@ -369,7 +385,6 @@ async def adx_condition(
         plus_di = current_adx["plus_di"]
         minus_di = current_adx["minus_di"]
 
-        # time_series 생성
         adx_start_idx = min_required - 1
         time_series = []
 
@@ -381,7 +396,6 @@ async def adx_condition(
                 signal = None
                 side = "long"
 
-                # 신호 생성
                 is_strong = adx_entry["adx"] >= threshold
                 is_uptrend = adx_entry["plus_di"] > adx_entry["minus_di"]
 
@@ -421,7 +435,6 @@ async def adx_condition(
             "minus_di": minus_di,
         })
 
-        # 조건 평가
         is_strong_trend = adx_val >= threshold
         is_uptrend = plus_di > minus_di
 
@@ -429,7 +442,7 @@ async def adx_condition(
             passed_condition = is_strong_trend
         elif direction == "uptrend":
             passed_condition = is_strong_trend and is_uptrend
-        else:  # downtrend
+        else:
             passed_condition = is_strong_trend and not is_uptrend
 
         if passed_condition:

@@ -1,18 +1,3 @@
-"""
-MarketInternals (시장 내부 지표) 플러그인
-
-유니버스 전체 건강도를 측정합니다:
-- advance_decline_ratio: 상승/하락 비율
-- above_ma_pct: MA 위 종목 비율
-- new_high_low_ratio: 신고/신저가 비율
-- composite: 복합 점수
-
-입력 형식:
-- data: 플랫 배열 (다종목 데이터 포함)
-- fields: {lookback, ma_period, high_low_period, metric, threshold, direction}
-
-※ 다중 종목 플러그인 - ConditionNode auto-iterate 제약 → NodeRunner 테스트 권장
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -99,7 +84,6 @@ MARKET_INTERNALS_SCHEMA = PluginSchema(
 
 
 def _calculate_advance_decline(symbol_closes: Dict[str, List[float]], lookback: int) -> float:
-    """상승/하락 비율 (%) - 상승 종목 비율"""
     advancing = 0
     total = 0
 
@@ -114,7 +98,6 @@ def _calculate_advance_decline(symbol_closes: Dict[str, List[float]], lookback: 
 
 
 def _calculate_above_ma_pct(symbol_closes: Dict[str, List[float]], ma_period: int) -> float:
-    """MA 위 종목 비율 (%)"""
     above = 0
     total = 0
 
@@ -130,7 +113,6 @@ def _calculate_above_ma_pct(symbol_closes: Dict[str, List[float]], ma_period: in
 
 
 def _calculate_new_high_low_ratio(symbol_closes: Dict[str, List[float]], period: int) -> float:
-    """신고가 종목 비율 (%)"""
     new_high = 0
     total = 0
 
@@ -151,7 +133,6 @@ async def market_internals_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """시장 내부 지표 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -173,7 +154,6 @@ async def market_internals_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -188,7 +168,6 @@ async def market_internals_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # 종목별 종가 시계열 추출
     symbol_closes: Dict[str, List[float]] = {}
     for sym, rows in symbol_data_map.items():
         rows_sorted = sorted(rows, key=lambda x: x.get(date_field, ""))
@@ -209,7 +188,6 @@ async def market_internals_condition(
             "analysis": {"error": "Need at least 2 symbols for market internals"},
         }
 
-    # 지표 계산
     ad_ratio = _calculate_advance_decline(symbol_closes, lookback)
     above_ma = _calculate_above_ma_pct(symbol_closes, ma_period)
     nh_ratio = _calculate_new_high_low_ratio(symbol_closes, high_low_period)
@@ -220,18 +198,16 @@ async def market_internals_condition(
         metric_value = above_ma
     elif metric == "new_high_low_ratio":
         metric_value = nh_ratio
-    else:  # composite
+    else:
         metric_value = (ad_ratio + above_ma + nh_ratio) / 3
 
     metric_value = round(metric_value, 2)
 
-    # 조건 평가
     if direction == "above":
         condition_met = metric_value > threshold
     else:
         condition_met = metric_value < threshold
 
-    # 개별 종목 결과
     passed, failed, symbol_results, values = [], [], [], []
     target_symbols = symbols or [
         {"symbol": s, "exchange": symbol_exchange_map.get(s, "UNKNOWN")}

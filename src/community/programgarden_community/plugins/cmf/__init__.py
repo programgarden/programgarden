@@ -1,18 +1,8 @@
-"""
-CMF (Chaikin Money Flow, 차이킨 자금흐름) 플러그인
-
-매집(accumulation)과 분산(distribution)을 거래량으로 측정. 양수=매집, 음수=분산.
-- accumulation: CMF > threshold (매집)
-- distribution: CMF < -threshold (분산)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, volume, ...}, ...]
-- fields: {period, threshold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 CMF_SCHEMA = PluginSchema(
@@ -21,7 +11,7 @@ CMF_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Measures accumulation and distribution using volume-weighted price. Positive CMF indicates accumulation (buying), negative indicates distribution (selling). Complements OBV.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "period": {
             "type": "int",
@@ -46,6 +36,7 @@ CMF_SCHEMA = PluginSchema(
             "description": "accumulation: CMF > threshold, distribution: CMF < -threshold",
             "enum": ["accumulation", "distribution"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low", "volume"],
@@ -62,6 +53,7 @@ CMF_SCHEMA = PluginSchema(
             "fields.period": "CMF 계산 기간",
             "fields.threshold": "매집/분산 기준값",
             "fields.direction": "방향 (accumulation: 매집, distribution: 분산)",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -74,11 +66,6 @@ def calculate_cmf(
     volumes: List[float],
     period: int = 20,
 ) -> Optional[float]:
-    """
-    CMF = sum(MFV, period) / sum(Volume, period)
-    MFV = MFM * Volume
-    MFM = ((Close - Low) - (High - Close)) / (High - Low)
-    """
     if len(highs) < period:
         return None
 
@@ -107,14 +94,15 @@ def calculate_cmf_series(
     volumes: List[float],
     period: int = 20,
 ) -> List[Dict[str, Any]]:
-    """CMF 시계열"""
     if len(highs) < period:
         return []
 
     results = []
+    windowed = (isinstance(period, int) and period >= 1 and len(lows) >= len(highs)
+                and len(closes) >= len(highs) and len(volumes) >= len(highs))
     for i in range(period, len(highs) + 1):
-        cmf = calculate_cmf(highs[:i], lows[:i], closes[:i], volumes[:i], period)
-        # 마지막 MFV
+        lo = i - period if windowed else 0
+        cmf = calculate_cmf(highs[lo:i], lows[lo:i], closes[lo:i], volumes[lo:i], period)
         hl_range = highs[i - 1] - lows[i - 1]
         mfm = ((closes[i - 1] - lows[i - 1]) - (highs[i - 1] - closes[i - 1])) / hl_range if hl_range > 0 else 0
         mfv = round(mfm * volumes[i - 1], 4)
@@ -129,7 +117,6 @@ async def cmf_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """CMF 조건 평가"""
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -143,6 +130,7 @@ async def cmf_condition(
     period = fields.get("period", 20)
     threshold = fields.get("threshold", 0.05)
     direction = fields.get("direction", "accumulation")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -243,12 +231,15 @@ async def cmf_condition(
             "symbol": symbol, "exchange": exchange, "cmf": current_cmf, "mfv": cmf_series[-1]["mfv"],
         })
 
+        prev_cmf = cmf_series[-2]["cmf"] if len(cmf_series) >= 2 else None
         if direction == "accumulation":
-            passed_condition = current_cmf is not None and current_cmf > threshold
+            state_now = current_cmf is not None and current_cmf > threshold
+            state_prev = (prev_cmf > threshold) if prev_cmf is not None else None
         else:
-            passed_condition = current_cmf is not None and current_cmf < -threshold
+            state_now = current_cmf is not None and current_cmf < -threshold
+            state_prev = (prev_cmf < -threshold) if prev_cmf is not None else None
 
-        (passed if passed_condition else failed).append(sym_dict)
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed, "failed_symbols": failed,

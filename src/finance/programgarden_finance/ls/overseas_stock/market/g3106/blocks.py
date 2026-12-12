@@ -1,43 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3106 (Overseas Stock 10-level orderbook + quote snapshot).
-
-g3106 returns a 10-level bid/ask orderbook combined with the
-current-price snapshot for one overseas-stock symbol. For each of
-levels 1..10 LS returns a price (``offerho`` / ``bidho``), an
-order-count (``offercnt`` / ``bidcnt``), and a remaining quantity
-(``offerrem`` / ``bidrem``). Aggregate totals (``offer`` / ``bid``)
-and aggregate count totals (``offercnt`` / ``bidcnt`` at the bottom of
-the block) are also returned.
-
-⚠️ LS API constraint observed in this codebase (overseas-stock only):
-    - Per-level prices are populated normally. Per-level remaining
-      quantities were assumed to be populated, but the 2026-10-15 03:16 KST
-      phase-0 snapshot (AAPL / NASDAQ, US regular session, one call) returned
-      a quantity only at level 1 (``offerrem1`` / ``bidrem1``, equal to the
-      side totals ``offer`` / ``bid``) and 0 on levels 2..10 — the same shape
-      as real-time GSH. One symbol at one moment; other symbols and sessions
-      are not yet confirmed.
-    - Per-level order-count fields (``offercnt1``..``offercnt10``,
-      ``bidcnt1``..``bidcnt10``) are always returned as 0 by LS for
-      overseas stock — the count side is not exposed for this market.
-    - Aggregate count totals (``offercnt`` / ``bidcnt`` without a level
-      suffix) are also always 0.
-    - Overseas futures and Korean stock TRs do expose count fields.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale and currency unit are NOT declared in the source
-      available to this codebase. The ``floatpoint`` field describes the
-      decimal-place convention LS uses for the price strings.
-    - The "always 0" notes on count fields mirror existing in-codebase
-      observations and are preserved verbatim — they are observed
-      behaviour, not inferred.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3106.py``
-      (delaygb='R', keysymbol='82TSLA', exchcd='82', symbol='TSLA') plus
-      neutral placeholder numerics.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -48,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3106RequestHeader(BlockRequestHeader):
-    """g3106 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3106ResponseHeader(BlockResponseHeader):
-    """g3106 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3106InBlock(BaseModel):
-    """g3106InBlock — input block for the 10-level orderbook + snapshot query."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -90,7 +47,6 @@ class G3106InBlock(BaseModel):
 
 
 class G3106Request(BaseModel):
-    """g3106 full request envelope (header + body + setup options)."""
 
     header: G3106RequestHeader = Field(
         G3106RequestHeader(
@@ -122,12 +78,6 @@ class G3106Request(BaseModel):
 
 
 class G3106OutBlock(BaseModel):
-    """g3106OutBlock — 10-level orderbook + current-price snapshot.
-
-    Decimal scale and currency unit are not declared in the source
-    available to this codebase. See ``floatpoint`` for LS-reported
-    decimal-place count.
-    """
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -238,7 +188,6 @@ class G3106OutBlock(BaseModel):
         description="Local exchange time at which the orderbook snapshot was taken (HHMMSS).",
         examples=["093015"],
     )
-    # Level 1
     offerho1: str = Field(
         default="",
         title="매도호가1 (Ask price level 1)",
@@ -275,7 +224,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 1 (shares).",
         examples=[0, 100],
     )
-    # Level 2
     offerho2: str = Field(
         default="",
         title="매도호가2 (Ask price level 2)",
@@ -312,7 +260,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 2 (shares).",
         examples=[0, 200],
     )
-    # Level 3
     offerho3: str = Field(
         default="",
         title="매도호가3 (Ask price level 3)",
@@ -349,7 +296,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 3 (shares).",
         examples=[0, 300],
     )
-    # Level 4
     offerho4: str = Field(
         default="",
         title="매도호가4 (Ask price level 4)",
@@ -386,7 +332,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 4 (shares).",
         examples=[0, 400],
     )
-    # Level 5
     offerho5: str = Field(
         default="",
         title="매도호가5 (Ask price level 5)",
@@ -423,7 +368,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 5 (shares).",
         examples=[0, 500],
     )
-    # Level 6
     offerho6: str = Field(
         default="",
         title="매도호가6 (Ask price level 6)",
@@ -460,7 +404,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 6 (shares).",
         examples=[0, 600],
     )
-    # Level 7
     offerho7: str = Field(
         default="",
         title="매도호가7 (Ask price level 7)",
@@ -497,7 +440,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 7 (shares).",
         examples=[0, 700],
     )
-    # Level 8
     offerho8: str = Field(
         default="",
         title="매도호가8 (Ask price level 8)",
@@ -534,7 +476,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 8 (shares).",
         examples=[0, 800],
     )
-    # Level 9
     offerho9: str = Field(
         default="",
         title="매도호가9 (Ask price level 9)",
@@ -571,7 +512,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 9 (shares).",
         examples=[0, 900],
     )
-    # Level 10
     offerho10: str = Field(
         default="",
         title="매도호가10 (Ask price level 10)",
@@ -608,7 +548,6 @@ class G3106OutBlock(BaseModel):
         description="Bid remaining quantity at level 10 (shares).",
         examples=[0, 1000],
     )
-    # Aggregates
     offercnt: str = Field(
         default="",
         title="총매도호가건수 (Total ask order count)",
@@ -642,7 +581,6 @@ class G3106OutBlock(BaseModel):
 
 
 class G3106Response(BaseModel):
-    """g3106 full response envelope."""
 
     header: Optional[G3106ResponseHeader] = Field(
         None,
@@ -679,7 +617,6 @@ class G3106Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

@@ -1,15 +1,3 @@
-"""
-MomentumRank (모멘텀 순위) 플러그인
-
-유니버스 전체 종목의 모멘텀(수익률)을 계산하고 순위를 매겨 상위/하위 N개를 선별합니다.
-DualMomentum과 차별: 개별 조건 판단이 아닌 유니버스 전체 순위 기반 필터.
-
-입력 형식:
-- data: 플랫 배열 (다종목 데이터 포함)
-- fields: {lookback, top_n, top_pct, selection, momentum_type, exclude_recent}
-
-※ 다중 종목 플러그인 - ConditionNode auto-iterate 제약 → NodeRunner 테스트 권장
-"""
 
 import math
 from typing import List, Dict, Any, Optional
@@ -99,17 +87,6 @@ MOMENTUM_RANK_SCHEMA = PluginSchema(
 
 
 def _calculate_momentum(prices: List[float], momentum_type: str = "simple", exclude_recent: int = 0) -> Optional[float]:
-    """
-    모멘텀 계산
-
-    Args:
-        prices: 종가 리스트 (오래된→최신)
-        momentum_type: simple/log/risk_adjusted
-        exclude_recent: 최근 N일 제외
-
-    Returns:
-        모멘텀 값 또는 None
-    """
     if exclude_recent > 0 and len(prices) > exclude_recent:
         prices = prices[:-exclude_recent]
 
@@ -139,7 +116,7 @@ def _calculate_momentum(prices: List[float], momentum_type: str = "simple", excl
         std = math.sqrt(variance)
         if std == 0:
             return mean_ret * 100
-        return (mean_ret / std) * 100  # 샤프 비율 유사
+        return (mean_ret / std) * 100
 
     return None
 
@@ -150,7 +127,6 @@ async def momentum_rank_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """모멘텀 순위 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -172,7 +148,6 @@ async def momentum_rank_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -187,7 +162,6 @@ async def momentum_rank_condition(
             symbol_exchange_map[sym] = row.get(exchange_field, "UNKNOWN")
         symbol_data_map[sym].append(row)
 
-    # 각 종목 모멘텀 계산
     momentum_list = []
     for sym, rows in symbol_data_map.items():
         rows_sorted = sorted(rows, key=lambda x: x.get(date_field, ""))
@@ -218,16 +192,13 @@ async def momentum_rank_condition(
             "current_price": closes[-1],
         })
 
-    # 유효한 모멘텀만 추출 후 순위 매기기
     valid = [m for m in momentum_list if m["momentum"] is not None]
     reverse = selection == "top"
     valid.sort(key=lambda x: x["momentum"], reverse=reverse)
 
-    # 순위 부여
     for i, item in enumerate(valid):
         item["rank"] = i + 1
 
-    # 선별: top_pct 우선, 아니면 top_n
     if top_pct > 0:
         n_select = max(1, int(len(valid) * top_pct / 100))
     else:

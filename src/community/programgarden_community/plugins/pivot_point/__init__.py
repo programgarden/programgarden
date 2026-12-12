@@ -1,15 +1,3 @@
-"""
-Pivot Point (피봇 포인트) 플러그인
-
-전일 고가/저가/종가를 이용하여 당일의 지지/저항 레벨을 계산합니다.
-- Standard: PP = (H+L+C)/3 기반
-- Fibonacci: PP에 피보나치 비율 적용
-- Camarilla: 레인지 기반 계산
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {pivot_type, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -78,14 +66,6 @@ PIVOT_POINT_SCHEMA = PluginSchema(
 
 
 def calculate_pivot_standard(high: float, low: float, close: float) -> Dict[str, float]:
-    """
-    Standard 피봇 포인트 계산
-
-    PP = (H + L + C) / 3
-    S1 = 2*PP - H, R1 = 2*PP - L
-    S2 = PP - (H - L), R2 = PP + (H - L)
-    S3 = L - 2*(H - PP), R3 = H + 2*(PP - L)
-    """
     pp = (high + low + close) / 3
     r1 = 2 * pp - low
     s1 = 2 * pp - high
@@ -106,14 +86,6 @@ def calculate_pivot_standard(high: float, low: float, close: float) -> Dict[str,
 
 
 def calculate_pivot_fibonacci(high: float, low: float, close: float) -> Dict[str, float]:
-    """
-    Fibonacci 피봇 포인트 계산
-
-    PP = (H + L + C) / 3
-    R1 = PP + 0.382 * (H - L), S1 = PP - 0.382 * (H - L)
-    R2 = PP + 0.618 * (H - L), S2 = PP - 0.618 * (H - L)
-    R3 = PP + 1.000 * (H - L), S3 = PP - 1.000 * (H - L)
-    """
     pp = (high + low + close) / 3
     diff = high - low
 
@@ -136,14 +108,6 @@ def calculate_pivot_fibonacci(high: float, low: float, close: float) -> Dict[str
 
 
 def calculate_pivot_camarilla(high: float, low: float, close: float) -> Dict[str, float]:
-    """
-    Camarilla 피봇 포인트 계산
-
-    PP = (H + L + C) / 3
-    R1 = C + (H - L) * 1.1/12, S1 = C - (H - L) * 1.1/12
-    R2 = C + (H - L) * 1.1/6,  S2 = C - (H - L) * 1.1/6
-    R3 = C + (H - L) * 1.1/4,  S3 = C - (H - L) * 1.1/4
-    """
     pp = (high + low + close) / 3
     diff = high - low
 
@@ -177,24 +141,11 @@ def find_nearest_level(
     pivot_levels: Dict[str, float],
     direction: str,
 ) -> Dict[str, Any]:
-    """
-    현재 가격에서 가장 가까운 레벨 찾기
-
-    Args:
-        current_price: 현재 가격
-        pivot_levels: 피봇 레벨 딕셔너리
-        direction: "support" or "resistance"
-
-    Returns:
-        {level_name, level_price, distance_pct}
-    """
     if direction == "support":
-        # 지지: 현재가 아래의 레벨 중 가장 가까운 것
         candidates = {k: v for k, v in pivot_levels.items() if v <= current_price and k != "pp"}
         if not candidates:
             candidates = {"pp": pivot_levels["pp"]}
     else:
-        # 저항: 현재가 위의 레벨 중 가장 가까운 것
         candidates = {k: v for k, v in pivot_levels.items() if v >= current_price and k != "pp"}
         if not candidates:
             candidates = {"pp": pivot_levels["pp"]}
@@ -216,9 +167,6 @@ async def pivot_point_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Pivot Point 조건 평가
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -245,7 +193,6 @@ async def pivot_point_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -262,7 +209,6 @@ async def pivot_point_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -284,7 +230,7 @@ async def pivot_point_condition(
     symbol_results = []
     values = []
 
-    min_required = 2  # 최소 2일 (전일 + 당일)
+    min_required = 2
 
     for sym_info in target_symbols:
         symbol = sym_info["symbol"]
@@ -319,7 +265,6 @@ async def pivot_point_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # time_series 생성: 각 날짜별로 전일 HLC 기반 피봇 계산
         time_series = []
 
         for i in range(1, len(rows_sorted)):
@@ -376,7 +321,6 @@ async def pivot_point_condition(
             "time_series": time_series,
         })
 
-        # 마지막 날의 피봇 결과
         if time_series:
             last_entry = time_series[-1]
             current_close_val = float(rows_sorted[-1].get(close_field, 0))
@@ -398,7 +342,6 @@ async def pivot_point_condition(
                 "distance_pct": last_entry["distance_pct"],
             })
 
-            # 조건 평가: 가장 가까운 레벨이 tolerance 이내
             passed_condition = last_entry["distance_pct"] / 100 <= tolerance
         else:
             symbol_results.append({

@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1481 (시간외등락율상위 / after-hours change-percent ranking).
-
-t1481 returns Korean stock issues ranked by after-hours single-price session
-percent change, filtered by market division (KOSPI / KOSDAQ), direction
-(gainers / losers), inclusion mode (preferreds / managed-issue exclusion), and
-volume bucket. Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``volume`` (input bucket) labels are LS-defined buckets; their
-      inclusive / exclusive endpoint semantics are NOT declared in
-      available source. Use as opaque LS-defined values.
-    - ``total`` 단위 ('억') mirrors the LS Korean source label verbatim
-      — keep as is.
-    - Decimal scale of ``price`` / ``change`` / ``offerho1`` / ``bidho1``
-      / ``value`` is NOT declared in available source.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -29,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1481RequestHeader(BlockRequestHeader):
-    """t1481 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1481ResponseHeader(BlockResponseHeader):
-    """t1481 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1481InBlock(BaseModel):
-    """t1481InBlock — input block for the after-hours change-percent ranking screen."""
 
     gubun1: Literal["0", "1", "2"] = Field(
         ...,
@@ -74,7 +50,6 @@ class T1481InBlock(BaseModel):
 
 
 class T1481Request(BaseModel):
-    """t1481 request envelope."""
 
     header: T1481RequestHeader = T1481RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -94,7 +69,6 @@ class T1481Request(BaseModel):
 
 
 class T1481OutBlock(BaseModel):
-    """t1481OutBlock — continuation block (paging cursor)."""
 
     idx: int = Field(
         ...,
@@ -105,7 +79,6 @@ class T1481OutBlock(BaseModel):
 
 
 class T1481OutBlock1(BaseModel):
-    """t1481OutBlock1 — per-issue after-hours change-percent ranking row."""
 
     hname: str = Field(
         ...,
@@ -188,7 +161,6 @@ class T1481OutBlock1(BaseModel):
 
 
 class T1481Response(BaseModel):
-    """t1481 response envelope."""
 
     header: Optional[T1481ResponseHeader]
     cont_block: Optional[T1481OutBlock] = Field(

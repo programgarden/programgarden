@@ -1,19 +1,3 @@
-"""
-Fisher Transform 플러그인 (pure-Python, stdlib only)
-
-Ehlers' Fisher Transform converts the (high+low)/2 median price into a Gaussian-like
-oscillator. The median is normalized to [-1, 1] over a lookback window, lightly
-smoothed, clamped to avoid the ``ln`` domain edge, then passed through
-``0.5 * ln((1 + x) / (1 - x))`` with a recursive 0.5 smoothing. Sharp turning points
-in the transformed series lead price reversals.
-
-입력 형식 (ConditionNode와 통일):
-- data: 플랫 배열 [{symbol, exchange, date, high, low, close, ...}, ...]
-- fields: {lookback, direction}
-- field_mapping: {high_field, low_field, close_field, date_field, symbol_field, exchange_field}
-
-pandas-ta/numpy 미사용 — CodeNode stdlib 샌드박스에 그대로 인라인 가능.
-"""
 
 import math
 from typing import List, Dict, Any, Optional
@@ -21,7 +5,13 @@ from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
 
-from .._ta_common import sanitize, group_by_symbol
+from .._ta_common import (
+    sanitize,
+    group_by_symbol,
+    apply_trigger,
+    trigger_field_schema,
+    trigger_locale_ko,
+)
 
 
 FISHER_TRANSFORM_SCHEMA = PluginSchema(
@@ -52,6 +42,7 @@ FISHER_TRANSFORM_SCHEMA = PluginSchema(
             "description": "long: pass when Fisher > 0 (bullish), short: pass when Fisher < 0 (bearish)",
             "enum": ["long", "short"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "high", "low"],
@@ -71,18 +62,13 @@ FISHER_TRANSFORM_SCHEMA = PluginSchema(
             ),
             "fields.lookback": "중앙값 정규화에 사용할 되돌림 구간",
             "fields.direction": "방향 (long: 피셔>0 통과, short: 피셔<0 통과)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_fisher_series(medians: List[float], lookback: int) -> List[Optional[float]]:
-    """Fisher Transform 시계열.
-
-    Returns a full-length list aligned to ``medians``; warmup indices
-    (< ``lookback`` - 1) are ``None``. Flat windows (max == min) normalize to the
-    neutral midpoint (x = 0) rather than dividing by zero.
-    """
     n = len(medians)
     fishers: List[Optional[float]] = [None] * n
     val_prev = 0.0
@@ -96,10 +82,9 @@ def calculate_fisher_series(medians: List[float], lookback: int) -> List[Optiona
         if hi == lo:
             x = 0.0
         else:
-            raw = (medians[i] - lo) / (hi - lo)  # 0..1
-            x = 2.0 * raw - 1.0  # -1..1
+            raw = (medians[i] - lo) / (hi - lo)
+            x = 2.0 * raw - 1.0
         val = 0.33 * x + 0.67 * val_prev
-        # clamp to avoid ln domain error at +-1
         val = max(min(val, 0.999), -0.999)
         fish = 0.5 * math.log((1.0 + val) / (1.0 - val)) + 0.5 * fish_prev
         val_prev = val
@@ -116,12 +101,6 @@ async def fisher_transform_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """Fisher Transform 조건 평가.
-
-    Returns the standard 6-key plugin dict: passed_symbols / failed_symbols /
-    symbol_results / values / result / analysis. Insufficient or flat series are
-    reported with an explicit ``error`` reason (no silent drop).
-    """
     mapping = field_mapping or {}
     high_field = mapping.get("high_field", "high")
     low_field = mapping.get("low_field", "low")
@@ -134,6 +113,7 @@ async def fisher_transform_condition(
 
     lookback = int(fields.get("lookback", 9))
     direction = fields.get("direction", "long")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -191,7 +171,6 @@ async def fisher_transform_condition(
             continue
 
         if max(medians) == min(medians):
-            # Constant price → Fisher is undefined/degenerate. Report explicitly.
             failed.append(sym_dict)
             symbol_results.append({
                 "symbol": symbol,
@@ -255,10 +234,12 @@ async def fisher_transform_condition(
             failed.append(sym_dict)
             continue
         if direction == "short":
-            passed_condition = latest_fisher < 0.0
+            state_now = latest_fisher < 0.0
+            state_prev = (latest_trigger < 0.0) if latest_trigger is not None else None
         else:
-            passed_condition = latest_fisher > 0.0
-        (passed if passed_condition else failed).append(sym_dict)
+            state_now = latest_fisher > 0.0
+            state_prev = (latest_trigger > 0.0) if latest_trigger is not None else None
+        (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
 
     return {
         "passed_symbols": passed,

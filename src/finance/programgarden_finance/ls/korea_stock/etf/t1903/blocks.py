@@ -1,42 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1903 (ETF daily history / ETF일별추이).
-
-t1903 returns a per-day historical time series for a Korean-market ETF
-or ETN issue. The response carries:
-
-    - ``OutBlock`` (``cont_block``) — header row with the continuation
-      cursor (``date``) plus the issue's Korean name, the benchmark
-      sector / index name, and the exchange-specific issue code.
-    - ``OutBlock1`` (``block``) — list of per-day rows: trade date,
-      closing price + previous-close direction + change, traded volume,
-      NAV + NAV change vs. price (``navdiff``), NAV-period change
-      (``navchange``), tracking error (``crate``), premium / discount
-      (``grate``), benchmark index value (``jisu``) + previous-close
-      change + change ratio.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and time ordering of ``OutBlock1``
-      rows are NOT declared in the source available to this codebase;
-      consume as returned by LS. Domestic ETF prices in LS feeds are
-      typically integer KRW per share, but this is not asserted as a
-      contract.
-    - ``cont_block.date`` is the LS continuation cursor; pass back
-      verbatim (in ``InBlock.date``) on follow-up requests to retrieve
-      older history.
-    - ``sign`` direction codes follow the standard LS stock convention
-      ('1' = 상한 / '2' = 상승 / '3' = 보합 / '4' = 하한 / '5' = 하락).
-    - The two NAV-related delta fields (``navdiff`` vs. ``navchange``)
-      and the two change fields (``change`` vs. previous close,
-      ``jichange`` for the index) follow the source labels exactly —
-      no attempt is made to redefine which field is "vs. price" vs.
-      "vs. previous close" beyond what the source label states.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1903.py``
-      (``shcode='069500'`` = KODEX 200).
-"""
 
 from typing import Literal, Optional
 
@@ -47,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1903RequestHeader(BlockRequestHeader):
-    """t1903 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1903ResponseHeader(BlockResponseHeader):
-    """t1903 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1903InBlock(BaseModel):
-    """t1903InBlock — input block for the ETF daily-history query."""
 
     shcode: str = Field(
         default="",
@@ -89,7 +47,6 @@ class T1903InBlock(BaseModel):
 
 
 class T1903OutBlock(BaseModel):
-    """t1903OutBlock — header / continuation block for the ETF daily-history response."""
 
     date: str = Field(
         default="",
@@ -125,12 +82,6 @@ class T1903OutBlock(BaseModel):
 
 
 class T1903OutBlock1(BaseModel):
-    """t1903OutBlock1 — per-day row in the ETF daily-history response.
-
-    Decimal scale, currency unit, and time ordering of rows are NOT
-    declared in the source available to this codebase; consume as
-    returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -240,7 +191,6 @@ class T1903OutBlock1(BaseModel):
 
 
 class T1903Request(BaseModel):
-    """t1903 request envelope."""
 
     header: T1903RequestHeader = T1903RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -261,7 +211,6 @@ class T1903Request(BaseModel):
 
 
 class T1903Response(BaseModel):
-    """t1903 response envelope."""
 
     header: Optional[T1903ResponseHeader] = None
     cont_block: Optional[T1903OutBlock] = None

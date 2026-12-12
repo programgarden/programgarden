@@ -1,23 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAQ12300 (BEP Price / Cash Account Balance Details).
-
-CSPAQ12300 returns the cash-equity account balance with BEP (break-even
-price) figures, in three response blocks:
-    - ``CSPAQ12300OutBlock1`` (block1): echo-back of the input parameters
-      (balance creation classification, fee-application code, D+2 query
-      mode, price classification).
-    - ``CSPAQ12300OutBlock2`` (block2): NOT PROVIDED by this API. LS may
-      serialize placeholder zero/empty values; none is usable account evidence.
-      Every field carries this restriction in its description and JSON schema.
-    - ``CSPAQ12300OutBlock3`` (block3): per-symbol balance rows including
-      sell / buy averages, current price, holding average, valuation, PnL,
-      sellable quantity, credit balance and loan / maturity dates.
-
-Source: the LS field table and all-block2-unavailable clarification supplied by
-the owner on 2026-09-15; see docs/cspaq12300_contract.md. Field descriptions
-follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import List, Literal, Optional
 
@@ -28,22 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAQ12300RequestHeader(BlockRequestHeader):
-    """CSPAQ12300 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAQ12300ResponseHeader(BlockResponseHeader):
-    """CSPAQ12300 response header. Standard LS response header schema."""
     pass
 
 
 class CSPAQ12300InBlock1(BaseModel):
-    """CSPAQ12300InBlock1 — input block for BEP price / cash account balance.
-
-    Defaults select all balances, no valuation fees, all D+2 quantities and
-    average unit price. The official example includes RecCnt=1 even though
-    that field is absent from its input table; retain this discrepancy.
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -91,7 +63,6 @@ class CSPAQ12300InBlock1(BaseModel):
 
 
 class CSPAQ12300Request(BaseModel):
-    """CSPAQ12300 full request envelope (header + body + setup options)."""
 
     header: CSPAQ12300RequestHeader = CSPAQ12300RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -108,15 +79,9 @@ class CSPAQ12300Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="CSPAQ12300",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class CSPAQ12300OutBlock1(BaseModel):
-    """CSPAQ12300OutBlock1 — input echo-back block.
-
-    Returns the resolved account context together with the input parameters
-    as observed by the server.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -169,7 +134,6 @@ class CSPAQ12300OutBlock1(BaseModel):
 
 
 def _unavailable_summary_field(default, label: str, length: str, *, deprecated: bool = False):
-    """Keep the LS all-block2 omission visible on every field's schema."""
     return Field(
         default=default,
         title=f"{label} (not provided)",
@@ -189,12 +153,6 @@ def _unavailable_summary_field(default, label: str, length: str, *, deprecated: 
 
 
 class CSPAQ12300OutBlock2(BaseModel):
-    """Unavailable account summary; all fields are broker placeholders.
-
-    The official table lists these fields as required, but the owner confirms
-    this entire block is not provided. Preserve its wire shape for compatibility
-    without presenting any of its numeric values as observed account data.
-    """
 
     RecCnt: int = _unavailable_summary_field(0, "Record count", "5")
     BrnNm: str = _unavailable_summary_field("", "Branch name", "40")
@@ -266,19 +224,12 @@ class CSPAQ12300OutBlock2(BaseModel):
     RepayRqrdAmtD2: int = _unavailable_summary_field(0, "D+2 required repayment", "16")
     LoanAmt: int = _unavailable_summary_field(0, "Loan amount", "16")
 
-    # Retained only for compatibility; the supplied block2 field is EvalPnlSum.
     EvalPnl: int = _unavailable_summary_field(
         0, "Legacy evaluation PnL (absent from the supplied source)", "unknown", deprecated=True
     )
 
 
 class CSPAQ12300OutBlock3(BaseModel):
-    """CSPAQ12300OutBlock3 — per-symbol balance row.
-
-    Each row describes one held symbol with sell / buy averages, current
-    price, holding average, balance valuation, evaluation PnL and return
-    rate, sellable quantity, credit balance and credit loan / maturity dates.
-    """
 
     IsuNo: str = Field(
         default="",
@@ -366,12 +317,7 @@ class CSPAQ12300OutBlock3(BaseModel):
         default=0.0,
         title="손익율 (Return rate)",
         description=(
-            "Raw broker PnL fraction, retained without rescaling in this model. "
-            "For the average-cost, commission-excluded request (UprcTpCode=0, "
-            "CmsnAppTpCode=0), the owner example 0.378333 matches 22700/60000. "
-            "A 2026-09-15 live observation -0.003759 matches -30/7980. "
-            "The evidence collector multiplies by 100 only when explicit "
-            "EvalPnl/PchsAmt confirms this fraction within six-decimal rounding."
+            'Raw broker PnL fraction, retained without rescaling in this model. For the average-cost, commission-excluded request (UprcTpCode=0, CmsnAppTpCode=0), 0.378333 matches 22700/60000.'
         ),
         examples=[0.0, 0.378333],
     )
@@ -567,7 +513,6 @@ class CSPAQ12300OutBlock3(BaseModel):
 
 
 class CSPAQ12300Response(BaseModel):
-    """CSPAQ12300 full API response envelope."""
 
     header: Optional[CSPAQ12300ResponseHeader] = None
     block1: Optional[CSPAQ12300OutBlock1] = Field(

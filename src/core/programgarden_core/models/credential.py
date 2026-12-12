@@ -1,9 +1,3 @@
-"""
-ProgramGarden Core - Credential 모델
-
-인증 정보 (Credential Layer)
-자동 반복 credential 관리 시스템
-"""
 
 from typing import Optional, List, Dict, Any
 from datetime import datetime
@@ -11,70 +5,32 @@ from pydantic import BaseModel, ConfigDict, Field
 from enum import Enum
 
 
-# ============================================================
-# Credential Data Item
-# ============================================================
-
 class CredentialDataItem(BaseModel):
-    """
-    Credential 데이터 항목 (단일 필드)
-
-    Example:
-        {"key": "appkey", "value": "PSxxxxxxxx", "type": "password", "label": "App Key"}
-    """
     key: str = Field(..., description="필드 키 (appkey, bot_token 등)")
     value: Any = Field(default=None, description="실제 값")
     type: Optional[str] = Field(default=None, description="credential 타입/용도 (password, text, boolean 등)")
     label: Optional[str] = Field(default=None, description="UI 표시용 라벨 (선택)")
 
 
-# ============================================================
-# Credential Type Schema (자동 반복)
-# ============================================================
-
 class CredentialTypeSchema(BaseModel):
-    """
-    Schema definition for a credential type.
-    Defines what fields are needed for a specific service.
-    """
     type_id: str = Field(..., description="Unique identifier (e.g., 'broker_ls_overseas_stock')")
     name: str = Field(..., description="Display name (e.g., 'LS Securities')")
     description: Optional[str] = Field(default=None)
     
-    # json_dynamic_widget 형식의 폼 스키마 (필수)
     widget_schema: Dict[str, Any] = Field(
         ...,
         description="json_dynamic_widget 형식의 폼 스키마"
     )
     
-    # For plugin-defined credentials
     plugin_id: Optional[str] = Field(default=None, description="Plugin that defines this type")
 
 
 class Credential(BaseModel):
-    """
-    Stored credential instance (자동 반복).
-    Contains encrypted credential data.
-
-    Example:
-        {
-            "credential_id": "broker-cred",
-            "name": "LS증권 API",
-            "credential_type": "broker_ls_overseas_stock",
-            "data": [
-                {"key": "appkey", "value": "PSxxxxxxxx", "type": "password", "label": "App Key"},
-                {"key": "appsecret", "value": "xxxxxxxx", "type": "password", "label": "App Secret"}
-            ]
-        }
-    """
     credential_id: str = Field(..., description="Unique credential ID")
     user_id: str = Field(default="default", description="Owner user ID")
     name: str = Field(..., description="User-friendly name (e.g., '내 LS증권 계정')")
     credential_type: str = Field(..., description="Type ID (e.g., 'broker_ls')")
 
-    # Credential data as list of key-value items or encrypted string
-    # In production, values would be encrypted with KMS
-    # 암호화된 경우 "ENC:..." 형태의 문자열로 저장됨
     data: Any = Field(
         default_factory=list,
         description="Credential 데이터 (key-value 항목 리스트 또는 암호화된 문자열)"
@@ -88,12 +44,7 @@ class Credential(BaseModel):
     )
 
 
-# Built-in credential type schemas
-# 디자인(레이아웃, 간격, 스타일) 요소는 포함하지 않음 - 클라이언트 개발자가 직접 구현
 BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
-    # ============================================================
-    # LS증권 해외주식 (overseas_stock) - 모의투자 미지원
-    # ============================================================
     "broker_ls_overseas_stock": CredentialTypeSchema(
         type_id="broker_ls_overseas_stock",
         name="LS증권 해외주식",
@@ -125,9 +76,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             ]
         }
     ),
-    # ============================================================
-    # LS증권 해외선물 (overseas_futures) - 실거래·모의투자 둘 다 지원(등록 폼에서 모드 선택)
-    # ============================================================
     "broker_ls_overseas_futures": CredentialTypeSchema(
         type_id="broker_ls_overseas_futures",
         name="LS증권 해외선물",
@@ -159,9 +107,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             ]
         }
     ),
-    # ============================================================
-    # LS증권 국내주식 (korea_stock) - 모의투자 미지원 (실전 전용)
-    # ============================================================
     "broker_ls_korea_stock": CredentialTypeSchema(
         type_id="broker_ls_korea_stock",
         name="LS증권 국내주식",
@@ -193,9 +138,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             ]
         }
     ),
-    # ============================================================
-    # Telegram Bot
-    # ============================================================
     "telegram": CredentialTypeSchema(
         type_id="telegram",
         name="Telegram Bot",
@@ -227,9 +169,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             ]
         }
     ),
-    # ============================================================
-    # OpenAI
-    # ============================================================
     "openai": CredentialTypeSchema(
         type_id="openai",
         name="OpenAI",
@@ -261,9 +200,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             ]
         }
     ),
-    # ============================================================
-    # Slack Webhook
-    # ============================================================
     "slack": CredentialTypeSchema(
         type_id="slack",
         name="Slack Webhook",
@@ -288,9 +224,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             ]
         }
     ),
-    # ============================================================
-    # Discord Webhook
-    # ============================================================
     "discord": CredentialTypeSchema(
         type_id="discord",
         name="Discord Webhook",
@@ -315,9 +248,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             ]
         }
     ),
-    # ============================================================
-    # HTTP Authentication Types (HTTPRequestNode용)
-    # ============================================================
     "http_bearer": CredentialTypeSchema(
         type_id="http_bearer",
         name="HTTP Bearer Token",
@@ -456,9 +386,6 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
             "dynamic_description": "커스텀 HTTP Credential은 동적으로 key-value 쌍을 정의할 수 있습니다. 서버 API를 통해 관리하세요."
         }
     ),
-    # ============================================================
-    # LLM API (AI Agent 노드용)
-    # ============================================================
     "llm_openai": CredentialTypeSchema(
         type_id="llm_openai",
         name="OpenAI (LLM)",
@@ -680,19 +607,13 @@ BUILTIN_CREDENTIAL_SCHEMAS: Dict[str, CredentialTypeSchema] = {
 }
 
 
-# ============================================================
-# Legacy Models (기존 호환성 유지)
-# ============================================================
-
 class ProductType(str, Enum):
-    """상품 유형"""
 
     OVERSEAS_STOCK = "overseas_stock"
     OVERSEAS_FUTURES = "overseas_futures"
 
 
 class AccountInfo(BaseModel):
-    """계좌 정보"""
 
     account_number: str = Field(..., description="계좌번호")
     product: ProductType = Field(..., description="상품 유형")
@@ -703,13 +624,6 @@ class AccountInfo(BaseModel):
 
 
 class BrokerCredential(BaseModel):
-    """
-    증권사 인증 정보 (Credential Layer)
-
-    OpenAPI 앱키/시크릿키, 계좌번호 등 인증 정보.
-    암호화 저장되며, Definition에서 credential_id로만 참조.
-    AI에게 실제 키 값은 노출되지 않음.
-    """
 
     credential_id: str = Field(..., description="인증 정보 고유 ID")
     name: str = Field(..., description="인증 정보 이름 (예: LS증권 메인계좌)")
@@ -718,19 +632,16 @@ class BrokerCredential(BaseModel):
         description="증권사 제공자 (현재 LS증권만 지원)",
     )
 
-    # 인증 정보 (암호화 저장)
     auth: Dict[str, str] = Field(
         default_factory=dict,
         description="인증 정보 (app_key, app_secret - 암호화됨)",
     )
 
-    # 연결된 계좌 목록
     accounts: List[AccountInfo] = Field(
         default_factory=list,
         description="연결된 계좌 목록",
     )
 
-    # 메타데이터
     created_at: datetime = Field(
         default_factory=datetime.utcnow,
         description="생성 시간",
@@ -744,7 +655,6 @@ class BrokerCredential(BaseModel):
         description="마지막 사용 시간",
     )
 
-    # 상태
     is_valid: bool = Field(
         default=True,
         description="유효성 여부 (토큰 만료 등)",
@@ -755,27 +665,24 @@ class BrokerCredential(BaseModel):
     )
 
     def get_default_account(self, product: ProductType = None) -> Optional[AccountInfo]:
-        """기본 계좌 반환"""
         for account in self.accounts:
             if product and account.product != product:
                 continue
             if account.is_default:
                 return account
-        # 기본 계좌 없으면 첫 번째 계좌 반환
         if product:
             matching = [a for a in self.accounts if a.product == product]
             return matching[0] if matching else None
         return self.accounts[0] if self.accounts else None
 
     def to_summary(self) -> Dict[str, Any]:
-        """AI 에이전트용 요약 정보 (키 값 제외)"""
         return {
             "credential_id": self.credential_id,
             "name": self.name,
             "provider": self.provider,
             "accounts": [
                 {
-                    "account_number": f"***{acc.account_number[-4:]}",  # 마스킹
+                    "account_number": f"***{acc.account_number[-4:]}",
                     "product": acc.product,
                     "alias": acc.alias,
                 }
@@ -786,39 +693,26 @@ class BrokerCredential(BaseModel):
 
 
 class DBType(str, Enum):
-    """데이터베이스 유형"""
 
     POSTGRES = "postgres"
     MYSQL = "mysql"
 
 
 class DBCredential(BaseModel):
-    """
-    데이터베이스 인증 정보 (Credential Layer)
-
-    외부 DB 연결 정보 (PostgreSQL, MySQL 등).
-    암호화 저장되며, Node에서 connection_id로 참조.
-    
-    사용자는 워크플로우 JSON에서 다음과 같이 참조:
-    {{ secrets.mydb.host }}, {{ secrets.mydb.password }}
-    """
 
     credential_id: str = Field(..., description="인증 정보 고유 ID")
     name: str = Field(..., description="인증 정보 이름 (예: Production DB)")
     db_type: DBType = Field(..., description="데이터베이스 유형")
 
-    # 연결 정보 (암호화 저장)
     host: str = Field(..., description="DB 서버 호스트")
     port: int = Field(default=5432, description="DB 서버 포트")
     database: str = Field(..., description="데이터베이스 이름")
     username: str = Field(..., description="사용자명")
     password: str = Field(..., description="비밀번호 (암호화됨)")
 
-    # SSL 설정
     ssl_enabled: bool = Field(default=False, description="SSL 사용 여부")
     ssl_verify: bool = Field(default=True, description="SSL 인증서 검증 여부")
 
-    # 메타데이터
     created_at: datetime = Field(
         default_factory=datetime.utcnow,
         description="생성 시간",
@@ -828,7 +722,6 @@ class DBCredential(BaseModel):
         description="수정 시간",
     )
 
-    # 상태
     is_valid: bool = Field(
         default=True,
         description="유효성 여부",
@@ -840,7 +733,6 @@ class DBCredential(BaseModel):
     )
 
     def to_summary(self) -> Dict[str, Any]:
-        """AI 에이전트용 요약 정보 (민감정보 마스킹)"""
         return {
             "credential_id": self.credential_id,
             "name": self.name,
@@ -849,20 +741,18 @@ class DBCredential(BaseModel):
             "port": self.port,
             "database": self.database,
             "username": self.username,
-            "password": "***",  # 마스킹
+            "password": "***",
             "ssl_enabled": self.ssl_enabled,
             "is_valid": self.is_valid,
         }
 
     def get_connection_string(self) -> str:
-        """연결 문자열 생성 (복호화된 password 필요)"""
         if self.db_type == DBType.POSTGRES:
             return f"postgresql://{self.username}:{self.password}@{self.host}:{self.port}/{self.database}"
         elif self.db_type == DBType.MYSQL:
             return f"mysql://{self.username}:{self.password}@{self.host}:{self.port}/{self.database}"
         raise ValueError(f"Unsupported db_type: {self.db_type}")
 
-# Keep the published native "telegram" type readable while the platform uses telegram_bot.
 BUILTIN_CREDENTIAL_SCHEMAS["telegram_bot"] = BUILTIN_CREDENTIAL_SCHEMAS["telegram"].model_copy(
     update={"type_id": "telegram_bot"}
 )

@@ -1,38 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSOQ00201 (Overseas Stock Comprehensive Balance Valuation).
-
-COSOQ00201 returns a comprehensive snapshot of an overseas stock account's
-balance and valuation as of ``BaseDt`` (YYYYMMDD), broken down into:
-
-    - OutBlock1: input echo (account / base date / filters).
-    - OutBlock2: overall valuation summary (returns, KRW-converted totals,
-      per-day estimated deposit, loan amount, etc.).
-    - OutBlock3: per-currency balance detail (deposit, valuation, P&L,
-      base FX rate, etc.).
-    - OutBlock4: per-symbol balance detail (quantity, unit price,
-      foreign-currency valuation, base FX rate, loan terms, etc.).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Field length, currency unit, decimal scale, and complete enum
-      mappings are NOT declared in the source available to this codebase.
-      Where the Korean spec is silent the description states "consume
-      as returned by LS" and does not invent additional values.
-    - ``examples`` come from
-      ``src/finance/example/overseas_stock/run_cosoq00201.py`` where
-      present, plus safe placeholder values
-      (``"12345678901"`` for account numbers — never real accounts).
-
-Note on amount-field types:
-    Several fields that semantically represent monetary amounts are
-    declared as ``float`` (``DpsConvEvalAmt``, ``StkConvEvalAmt``, …).
-    LS may return these as numeric or stringified-numeric depending on
-    the gateway; Pydantic v2 coerces stringified numerics into ``float``
-    automatically. The decimal scale is not declared in the source
-    available to this codebase — consume the value as returned by LS.
-"""
 
 from typing import List, Literal, Optional
 
@@ -43,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class COSOQ00201RequestHeader(BlockRequestHeader):
-    """COSOQ00201 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSOQ00201ResponseHeader(BlockResponseHeader):
-    """COSOQ00201 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSOQ00201InBlock1(BaseModel):
-    """COSOQ00201InBlock1 — input block for overseas stock comprehensive balance valuation."""
 
     RecCnt: int = Field(
         default=1,
@@ -92,7 +54,6 @@ class COSOQ00201InBlock1(BaseModel):
 
 
 class COSOQ00201Request(BaseModel):
-    """COSOQ00201 full request envelope (header + body + setup options)."""
     header: COSOQ00201RequestHeader = COSOQ00201RequestHeader(
         content_type="application/json; charset=utf-8",
         authorization="",
@@ -115,11 +76,6 @@ class COSOQ00201Request(BaseModel):
 
 
 class COSOQ00201OutBlock1(BaseModel):
-    """COSOQ00201OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back in OutBlock1 along with the
-    account number. The actual valuation data lives in OutBlock2 / 3 / 4.
-    """
     RecCnt: int = Field(
         default=0,
         title="레코드갯수 (Record count)",
@@ -162,12 +118,6 @@ class COSOQ00201OutBlock1(BaseModel):
 
 
 class COSOQ00201OutBlock2(BaseModel):
-    """COSOQ00201OutBlock2 — overall valuation summary.
-
-    Aggregated valuation across all currencies, expressed in KRW where
-    converted (``…ConvEvalAmt``) and in KRW directly for ``WonEvalSumAmt``
-    / ``WonDpsBalAmt``. Decimal scale not declared in available source.
-    """
     RecCnt: int = Field(
         default=0,
         title="레코드갯수 (Record count)",
@@ -234,12 +184,6 @@ class COSOQ00201OutBlock2(BaseModel):
 
 
 class COSOQ00201OutBlock3(BaseModel):
-    """COSOQ00201OutBlock3 — per-currency balance detail row.
-
-    One record per currency present in the account. Foreign-currency
-    fields are denominated in ``CrcyCode``; converted-valuation fields
-    are expressed in KRW. Decimal scale not declared in available source.
-    """
     CrcyCode: str = Field(
         default="",
         title="통화코드 (Currency code)",
@@ -327,12 +271,6 @@ class COSOQ00201OutBlock3(BaseModel):
 
 
 class COSOQ00201OutBlock4(BaseModel):
-    """COSOQ00201OutBlock4 — per-symbol balance detail row.
-
-    One record per held symbol. Foreign-currency fields are in
-    ``CrcyCode``; converted-valuation fields are in KRW. Decimal scale
-    not declared in available source — consume as returned by LS.
-    """
     CrcyCode: str = Field(
         default="",
         title="통화코드 (Currency code)",
@@ -373,11 +311,7 @@ class COSOQ00201OutBlock4(BaseModel):
         default=0.0,
         title="해외증권잔고수량 (Overseas-stock balance quantity)",
         description=(
-            "Holdings quantity. Float typed — fractional positions "
-            "(``AstkBalTpCode='20'``) arrive as decimal strings "
-            "(e.g. '0.847972', measured on prod 2026-08-24). The former int "
-            "typing did not truncate; it raised a Pydantic ValidationError and "
-            "killed the whole balance parse."
+            "Holdings quantity. Float typed — fractional positions (``AstkBalTpCode='20'``) arrive as decimal strings (e.g. '0.847972')."
         ),
         examples=[0.0, 100.0, 0.847972],
     )
@@ -529,7 +463,6 @@ class COSOQ00201OutBlock4(BaseModel):
 
 
 class COSOQ00201Response(BaseModel):
-    """COSOQ00201 full response envelope."""
     header: Optional[COSOQ00201ResponseHeader] = Field(
         None,
         title="응답 헤더 (Response header)",
@@ -591,7 +524,6 @@ class COSOQ00201Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

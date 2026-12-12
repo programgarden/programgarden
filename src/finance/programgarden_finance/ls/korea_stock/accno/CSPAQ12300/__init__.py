@@ -23,11 +23,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrCSPAQ12300(TRAccnoAbstract):
-    """
-    LS증권 OpenAPI CSPAQ12300 BEP단가조회/현물계좌잔고내역 API용 클래스입니다.
-
-    계좌의 종목별 잔고 내역, BEP 단가, 평가손익 등을 조회합니다.
-    """
 
     def __init__(
         self,

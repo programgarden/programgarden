@@ -1,13 +1,7 @@
-"""
-This file defines abstract classes for handling TR requests and responses.
-These classes perform TR requests, manage request state, and provide functionality
-for retrying requests asynchronously and for processing continuous (repeated) requests.
-"""
 
 from abc import ABC, abstractmethod
 import asyncio
 import logging
-import math
 import threading
 import time
 from typing import Any, Callable, Dict, Literal, Optional, TypeVar
@@ -17,34 +11,26 @@ import requests
 
 from programgarden_finance.ls.models import SetupOptions
 from programgarden_finance.ls.token_manager import TokenManager
-from programgarden_finance.ls import replay_transport as _replay
 
 from .status import RequestStatus
 
 logger = logging.getLogger("programgarden.ls.tr_base")
 
+_clock = time.monotonic
+
+INFLIGHT_HOLD_CAP_SECONDS = 30.0
+INFLIGHT_POLL_SECONDS = 0.05
+
 
 TRresponse = TypeVar("TRresponse")
 
 
-# Shared registry for the optional account-level cumulative rate-limit gate.
-# LS enforces ONE request budget per account across ALL TRs (not per TR code),
-# so every request for a given account must also pass through a single shared
-# bucket keyed by an account identifier. Keyed separately from the per-TR
-# ``_shared_rate_data`` so the two gates never collide.
 _ACCOUNT_RATE_REGISTRY: Dict[str, dict] = {}
 
 
 class _RateBucket:
-    """Sliding-window rate-limit bucket shared across instances by key.
 
-    Mirrors the per-TR sliding-window logic in :class:`TRRequestAbstract`, but is
-    used for the account-level cumulative gate. A request must acquire a slot
-    here *in addition to* its per-TR bucket, so mixing different TRs on one
-    account can no longer exceed the account budget.
-    """
-
-    def __init__(self, count: int, seconds: int, key: str):
+    def __init__(self, count: int, seconds: float, key: str):
         self.count = count
         self.seconds = seconds
         shared = _ACCOUNT_RATE_REGISTRY.get(key)
@@ -54,15 +40,14 @@ class _RateBucket:
             _ACCOUNT_RATE_REGISTRY[key] = shared
         self._lock = shared["lock"]
         self._cond = shared["cond"]
-        # share the same list object so mutations are visible across instances
         self.timestamps: list[float] = shared["timestamps"]
 
     def _cleanup(self) -> None:
-        now = time.time()
+        now = _clock()
         with self._lock:
             self.timestamps[:] = [
                 ts for ts in self.timestamps
-                if math.ceil((now - ts) * 100) / 100 < self.seconds
+                if now - ts < self.seconds
             ]
             try:
                 self._cond.notify_all()
@@ -70,106 +55,87 @@ class _RateBucket:
                 pass
 
     def acquire(self) -> None:
-        """Block (sync) until a cumulative slot is free, then record the request."""
         with self._cond:
             while True:
                 self._cleanup()
                 if len(self.timestamps) < self.count:
-                    self.timestamps.append(time.time())
+                    self.timestamps.append(_clock())
                     try:
                         self._cond.notify_all()
                     except Exception:
                         pass
                     return
                 oldest = min(self.timestamps)
-                wait_time = self.seconds - (time.time() - oldest)
+                wait_time = self.seconds - (_clock() - oldest)
                 if wait_time <= 0:
                     continue
                 self._cond.wait(wait_time)
 
     async def acquire_async(self) -> None:
-        """Await (async) until a cumulative slot is free, then record the request."""
         while True:
             await asyncio.to_thread(self._cleanup)
             with self._lock:
                 if len(self.timestamps) < self.count:
-                    self.timestamps.append(time.time())
+                    self.timestamps.append(_clock())
                     try:
                         self._cond.notify_all()
                     except Exception:
                         pass
                     return
                 oldest = min(self.timestamps)
-                wait_time = self.seconds - (time.time() - oldest)
+                wait_time = self.seconds - (_clock() - oldest)
                 if wait_time <= 0:
                     continue
             await asyncio.sleep(wait_time)
 
 
 class TRRequestAbstract(ABC):
-    """TR 코드 추상 클래스 (in_block 타입을 제너릭으로)"""
 
-    # registry for shared rate-limit data keyed by TR code or custom key
     _shared_rate_data: Dict[str, dict] = {}
 
     def __init__(
         self,
         rate_limit_count: int,
-        rate_limit_seconds: int,
+        rate_limit_seconds: float,
         on_rate_limit: Literal["stop", "wait"] = "wait",
         rate_limit_key: Optional[str] = None,
         account_rate_limit_count: Optional[int] = None,
         account_rate_limit_seconds: Optional[int] = None,
         account_rate_limit_key: Optional[str] = None,
+        rate_limit_from_reply: bool = False,
     ):
-        """
-        TR 요청을 초기화합니다.
-
-        Args:
-            rate_limit_count (int): 요청 속도 제한 횟수
-            rate_limit_seconds (int): 요청 속도 제한 시간 (초)
-            on_rate_limit (Literal["stop", "wait"]): 속도 제한 초과 시 동작 방식, stop은 요청 안함, wait는 대기 후 재시도
-            rate_limit_key (Optional[str]): 속도 제한 상태를 공유할 키 (기본: None, 인스턴스별로 별도 관리)
-            account_rate_limit_count (Optional[int]): 계정 단위 누적 제한 횟수 (LS 는 계정 단위로 모든 TR 합산 제한)
-            account_rate_limit_seconds (Optional[int]): 계정 단위 누적 제한 기간(초)
-            account_rate_limit_key (Optional[str]): 계정 식별 키. 셋 모두 지정 시 per-TR 게이트에 더해 계정 누적 게이트가 활성화됨 (기본 None = 비활성, 동작 불변)
-        """
         super().__init__()
 
-        # allow sharing rate-limit state across instances by explicit key only
         if rate_limit_key:
-            # create or reuse shared storage for this key
             shared = TRRequestAbstract._shared_rate_data.get(rate_limit_key)
             if shared is None:
                 shared = {
                     "lock": threading.RLock(),
                     "cond": None,
-                    "timestamps": []
+                    "timestamps": [],
+                    "inflight": [],
                 }
-                # ensure the condition uses the same lock
                 shared["cond"] = threading.Condition(shared["lock"])
                 TRRequestAbstract._shared_rate_data[rate_limit_key] = shared
 
             self._lock = shared["lock"]
             self._sync_cond = shared["cond"]
-            # share the same list object so mutations are visible across instances
             self.request_timestamps = shared["timestamps"]
+            self._inflight = shared.setdefault("inflight", [])
         else:
-            self._lock = threading.RLock()  # 변경: sync/async 혼합 안전
+            self._lock = threading.RLock()
             self._sync_cond = threading.Condition(self._lock)
             self.request_timestamps: list[float] = []
+            self._inflight: list[float] = []
 
         self.rate_limit_count = rate_limit_count
         self.rate_limit_seconds = rate_limit_seconds
+        self.rate_limit_from_reply = bool(rate_limit_from_reply)
 
-        # 동작 모드: "stop" (기본) -> 초과 시 에러, "wait" -> 대기 후 재시도
         if on_rate_limit not in ("stop", "wait"):
             raise ValueError("on_rate_limit must be 'stop' or 'wait'")
         self.on_rate_limit = on_rate_limit
 
-        # 계정 단위 누적 게이트 (opt-in). 셋 모두 주어질 때만 활성화하며, 그렇지
-        # 않으면 None 으로 두어 기존 동작을 100% 보존한다. 활성화되면 wait 경로의
-        # 요청이 per-TR 게이트에 더해 계정 공유 버킷도 통과해야 한다.
         self._account_bucket: Optional[_RateBucket] = None
         if account_rate_limit_key and account_rate_limit_count and account_rate_limit_seconds:
             self._account_bucket = _RateBucket(
@@ -179,37 +145,22 @@ class TRRequestAbstract(ABC):
             )
 
     def _build_json_body(self, request_data):
-        """
-        Build a JSON-serializable body from request_data.body.
-
-        Handles values that may be:
-        - None -> serialized as None (JSON null)
-        - objects with `model_dump()` (pydantic v2) -> use model_dump()
-        - lists/tuples -> recursively serialize each element
-        - dicts -> recursively serialize values
-        - primitives -> left as-is
-        """
 
         def _serialize(value):
-            # None -> null in JSON
             if value is None:
                 return None
 
-            # pydantic v2 models expose model_dump
             if hasattr(value, "model_dump") and callable(getattr(value, "model_dump")):
                 return value.model_dump()
 
-            # lists/tuples -> recursively serialize
             if isinstance(value, (list, tuple)):
                 return [
                     _serialize(v) for v in value
                 ]
 
-            # dicts -> recursively serialize values
             if isinstance(value, dict):
                 return {k: _serialize(v) for k, v in value.items()}
 
-            # fallback: assume JSON-serializable primitive
             return value
 
         body = {}
@@ -219,66 +170,70 @@ class TRRequestAbstract(ABC):
         return body
 
     async def execute_async_with_session(self, session: aiohttp.ClientSession, url: str, request_data, timeout: int = 10):
-        """
-        비동기 TR 요청을 실행합니다.
-        """
-        if _replay.active_transport() is not None:
-            # Offline replay only (default off): a recorded answer, never the network.
-            return _replay.answer_request(self, url, request_data)
         try:
             if self.on_rate_limit == "stop":
                 if self.is_rate_limited():
                     raise ValueError("Rate limit exceeded")
-                await self.record_request_async()
+                stamp = await self.record_request_async()
             else:
-                await self.wait_until_available_async()
+                stamp = await self.wait_until_available_async()
+            if self.rate_limit_from_reply:
+                self._mark_inflight(stamp)
 
-            headers = request_data.header.model_dump(by_alias=True)
-            jsons = self._build_json_body(request_data)
+            try:
+                headers = request_data.header.model_dump(by_alias=True)
+                jsons = self._build_json_body(request_data)
 
-            async with session.post(
-                url=url,
-                headers=headers,
-                json=jsons,
-            ) as response:
+                async with session.post(
+                    url=url,
+                    headers=headers,
+                    json=jsons,
+                ) as response:
+                    if self.rate_limit_from_reply:
+                        self._anchor_window_at_reply(stamp)
 
-                try:
-                    response_json = await response.json()
-                except aiohttp.ContentTypeError:
-                    response_json = None
+                    try:
+                        response_json = await response.json()
+                    except aiohttp.ContentTypeError:
+                        response_json = None
 
-                headers = dict(response.headers)
+                    headers = dict(response.headers)
 
-                if response.status >= 400:
-                    return response, response_json or {}, headers
+                    if response.status >= 400:
+                        return response, response_json or {}, headers
 
-                response.raise_for_status()
-                return response, response_json, headers
+                    response.raise_for_status()
+                    return response, response_json, headers
+            finally:
+                if self.rate_limit_from_reply:
+                    self._release_inflight(stamp)
 
         except aiohttp.ClientError as e:
             raise e
 
     def execute_sync(self, url: str, request_data, timeout: int = 10):
-        """
-        동기 TR 요청을 실행합니다.
-        """
-        if _replay.active_transport() is not None:
-            # Offline replay only (default off): a recorded answer, never the network.
-            return _replay.answer_request(self, url, request_data)
         try:
             if self.on_rate_limit == "stop":
                 if self.is_rate_limited():
                     raise ValueError("Rate limit exceeded")
-                self.record_request()
+                stamp = self.record_request()
             else:
-                self.wait_until_available()
+                stamp = self.wait_until_available()
+            if self.rate_limit_from_reply:
+                self._mark_inflight(stamp)
 
-            resp = requests.post(
-                url=url,
-                headers=request_data.header.model_dump(by_alias=True),
-                json=self._build_json_body(request_data),
-                timeout=timeout,
-            )
+            try:
+                resp = requests.post(
+                    url=url,
+                    headers=request_data.header.model_dump(by_alias=True),
+                    json=self._build_json_body(request_data),
+                    timeout=timeout,
+                )
+                if self.rate_limit_from_reply:
+                    self._anchor_window_at_reply(stamp)
+            finally:
+                if self.rate_limit_from_reply:
+                    self._release_inflight(stamp)
 
             try:
                 response_json = resp.json()
@@ -298,158 +253,147 @@ class TRRequestAbstract(ABC):
             raise
 
     def is_rate_limited(self) -> bool:
-        """
-        현재 요청이 속도 제한을 초과하는지 확인합니다.
-        Returns:
-            bool: 제한 초과 시 True
-        """
-        # 락으로 보호
         with self._lock:
-            # 오래된 타임스탬프 정리
             self.cleanup_timestamps()
             return len(self.request_timestamps) >= self.rate_limit_count
 
     def cleanup_timestamps(self) -> None:
-        """
-        현재 rate_limit_seconds 보다 오래된 요청 타임스탬프를 제거합니다.
-        주기적으로 호출하거나 is_rate_limited / record_request에서 호출합니다.
-        """
 
-        # remove timestamps older than rate_limit_seconds
-        now = time.time()
+        now = _clock()
         with self._lock:
-            # mutate list in-place so shared lists reflect changes across instances
             new_list = [
                 ts for ts in self.request_timestamps
-                if math.ceil((now - ts) * 100) / 100 < self.rate_limit_seconds
+                if now - ts < self.rate_limit_seconds
+                or (ts in self._inflight and now - ts < INFLIGHT_HOLD_CAP_SECONDS)
             ]
             self.request_timestamps[:] = new_list
+            self._inflight[:] = [ts for ts in self._inflight if now - ts < INFLIGHT_HOLD_CAP_SECONDS]
 
-            # 오래된 항목이 제거되면 대기중인 스레드가 깨워서 다시 시도하도록 알림
             try:
                 self._sync_cond.notify_all()
             except Exception:
                 pass
 
-    def record_request(self):
-        """
-        요청 시각을 기록합니다. 기록 전에 오래된 항목을 정리하여 리스트가 불필요하게 커지지 않도록 합니다.
-        """
-        # 락으로 보호
+    def _mark_inflight(self, stamp: Optional[float]) -> None:
+        if stamp is None:
+            return
         with self._lock:
-            # 오래된 타임스탬프 정리 후 기록
-            self.cleanup_timestamps()
-            self.request_timestamps.append(time.time())
+            if stamp in self.request_timestamps and stamp not in self._inflight:
+                self._inflight.append(stamp)
 
-            # 새 요청을 기록했으므로 대기중인 스레드에 알림(append로 인해 더 블록될 수도 있으나 notify는 안전)
+    def _release_inflight(self, stamp: Optional[float]) -> None:
+        if stamp is None:
+            return
+        with self._lock:
+            try:
+                self._inflight.remove(stamp)
+            except ValueError:
+                return
             try:
                 self._sync_cond.notify_all()
             except Exception:
                 pass
 
-    async def record_request_async(self) -> None:
-        """
-        비동기 환경에서 호출해도 이벤트 루프를 블로킹하지 않도록
-        record_request를 스레드에서 실행하는 래퍼입니다.
-        """
+    def _next_release_in(self, now: float) -> float:
+        waits = []
+        for ts in self.request_timestamps:
+            if ts in self._inflight:
+                waits.append(min(INFLIGHT_POLL_SECONDS, ts + INFLIGHT_HOLD_CAP_SECONDS - now))
+            else:
+                waits.append(ts + self.rate_limit_seconds - now)
+        return min(waits)
 
-        await asyncio.to_thread(self.record_request)
+    def _anchor_window_at_reply(self, stamp: Optional[float]) -> None:
+        with self._lock:
+            if stamp is not None:
+                try:
+                    self.request_timestamps.remove(stamp)
+                except ValueError:
+                    pass
+                try:
+                    self._inflight.remove(stamp)
+                except ValueError:
+                    pass
+            self.request_timestamps.append(_clock())
+            try:
+                self._sync_cond.notify_all()
+            except Exception:
+                pass
 
-    def wait_until_available(self) -> None:
-        """
-        sync 환경에서 rate limit 슬롯이 확보될 때까지 대기하고,
-        확보되면 즉시 요청 시각을 기록합니다.
-        동작 모드가 'wait'일 때 사용됩니다.
-        """
+    def record_request(self) -> float:
+        with self._lock:
+            self.cleanup_timestamps()
+            stamp = _clock()
+            self.request_timestamps.append(stamp)
 
-        # 계정 누적 게이트 우선 통과 (활성화된 경우). 계정 한도를 모든 TR 합산으로
-        # 강제하므로, 이후 per-TR 게이트와 함께 두 단계를 모두 지나야 한다.
+            try:
+                self._sync_cond.notify_all()
+            except Exception:
+                pass
+            return stamp
+
+    async def record_request_async(self) -> float:
+
+        return await asyncio.to_thread(self.record_request)
+
+    def wait_until_available(self) -> float:
+
         if self._account_bucket is not None:
             self._account_bucket.acquire()
 
         with self._sync_cond:
             while True:
-                # cleanup & check
                 self.cleanup_timestamps()
                 if len(self.request_timestamps) < self.rate_limit_count:
-                    # 슬롯 확보 -> 기록하고 리턴
-                    self.request_timestamps.append(time.time())
-                    # notify others that we've mutated timestamps
+                    stamp = _clock()
+                    self.request_timestamps.append(stamp)
                     try:
                         self._sync_cond.notify_all()
                     except Exception:
                         pass
-                    return
+                    return stamp
 
-                # 슬롯 없음 -> 대기해야 함
-                now = time.time()
-                oldest = min(self.request_timestamps)
-                wait_time = self.rate_limit_seconds - (now - oldest)
+                wait_time = self._next_release_in(_clock())
                 if wait_time <= 0:
-                    # 타임스탬프가 만료되었을 가능성 있으므로 바로 재시도
                     continue
-                # 조건 변수로 기다리되, 최대 wait_time 만큼 기다림 -> 깰 때 재검사
                 self._sync_cond.wait(wait_time)
 
-    async def wait_until_available_async(self) -> None:
-        """
-        async 환경에서 rate limit 슬롯이 확보될 때까지 대기하고,
-        확보되면 즉시 요청 시각을 기록합니다.
-        동작 모드가 'wait'일 때 사용됩니다.
-        (간단한 폴링 기반으로 구현하여 이벤트 루프를 블로킹하지 않음)
-        """
-        # 계정 누적 게이트 우선 통과 (활성화된 경우). 계정 한도를 모든 TR 합산으로
-        # 강제하므로, 이후 per-TR 게이트와 함께 두 단계를 모두 지나야 한다.
+    async def wait_until_available_async(self) -> float:
         if self._account_bucket is not None:
             await self._account_bucket.acquire_async()
 
         while True:
-            # cleanup in thread to avoid blocking loop
             await asyncio.to_thread(self.cleanup_timestamps)
             with self._lock:
 
-                # 2개 제한이면, timestamps가 그보다 적으면 요청 가능
                 if len(self.request_timestamps) < self.rate_limit_count:
 
-                    # 슬롯 확보 -> 기록하고 리턴
-                    self.request_timestamps.append(time.time())
+                    stamp = _clock()
+                    self.request_timestamps.append(stamp)
 
                     try:
                         self._sync_cond.notify_all()
                     except Exception:
                         pass
-                    return
+                    return stamp
 
-                # 갯수가 넘어가버리면, 기다리는 시간 계산
-                now = time.time()
-                oldest = min(self.request_timestamps)
-                wait_time = self.rate_limit_seconds - (now - oldest)
+                wait_time = self._next_release_in(_clock())
 
-                # 기다린 시간 넘겼으면 다시 진행
                 if wait_time <= 0:
-                    # loop to recheck immediately
                     continue
 
-            # 다음 요청까지 남은 시간까지 대기
             await asyncio.sleep(wait_time)
 
     @abstractmethod
     async def req_async(self, **kwargs) -> TRresponse:
-        """
-        비동기 방식으로 TR 요청을 수행하는 메서드
-        """
         pass
 
     @abstractmethod
     def req(self, **kwargs) -> TRresponse:
-        """
-        TR 요청을 수행하는 메서드
-        """
         pass
 
 
 class RetryReqAbstract(ABC):
-    """ 요청을 반복적으로 시도하는 추상 클래스 """
 
     @abstractmethod
     def retry_req(
@@ -458,17 +402,6 @@ class RetryReqAbstract(ABC):
         max_retries: int = 3,
         delay: int = 5
     ) -> TRresponse:
-        """
-        요청을 최대 지정된 횟수만큼 반복하여 시도하는 메서드입니다.
-
-        Args:
-            callback (callable): 응답을 처리할 콜백 함수
-            max_retries (int): 최대 반복 횟수
-            delay (int): 반복 간격 (초 단위)
-
-        Returns:
-            TRresponse: 최종 응답 객체
-        """
         pass
 
     @abstractmethod
@@ -478,22 +411,10 @@ class RetryReqAbstract(ABC):
         max_retries: int = 3,
         delay: int = 5
     ) -> TRresponse:
-        """
-        동시성 요청을 최대 지정된 횟수만큼 반복하여 시도하는 메서드입니다.
-
-        Args:
-            callback (callable): 응답을 처리할 콜백 함수
-            max_retries (int): 최대 반복 횟수
-            delay (int): 반복 간격 (초 단위)
-
-        Returns:
-            TRresponse: 최종 응답 객체
-        """
         pass
 
 
 class OccursReqAbstract(ABC):
-    """ 연속 요청을 처리하는 추상 클래스 """
 
     @abstractmethod
     def occurs_req(
@@ -501,31 +422,19 @@ class OccursReqAbstract(ABC):
         callback: Optional[Callable[[Optional[TRresponse], RequestStatus], None]] = None,
         delay: int = 1
     ):
-        """
-        연속 요청을 처리하는 동기성 메서드입니다.
-        Args:
-            callback (Callable[[Optional[TRresponse], RequestStatus], None]): 응답을 처리할 콜백 함수
-            delay (int): 요청 간의 지연 시간 (초 단위)
-        """
         pass
 
     @abstractmethod
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[TRresponse], RequestStatus], None]] = None, delay: int = 1):
-        """
-        연속 요청을 처리하는 동시성 메서드입니다.
-        Args:
-            callback (Callable[[Optional[TRresponse], RequestStatus], None]): 응답을 처리할 콜백 함수
-            delay (int): 요청 간의 지연 시간 (초 단위)
-        """
         pass
 
 
 class TRAccnoAbstract(TRRequestAbstract, RetryReqAbstract):
-    """ 계좌 요청 추상 클래스 """
+    """"""
 
 
 class TROrderAbstract(TRRequestAbstract):
-    """ 주문 요청 추상 클래스 """
+    """"""
 
 
 def set_tr_header_options(
@@ -534,14 +443,10 @@ def set_tr_header_options(
     options: Optional[SetupOptions],
     request_data: Any,
 ) -> None:
-    """
-    Sets the header and options for the request data.
-    """
 
     if header:
         request_data.header = header
 
-    # ensure authorization is present on the request header
     req_header = getattr(request_data, "header", None)
     if not getattr(req_header, "authorization", None):
         request_data.header.authorization = token_manager.get_bearer_token()
@@ -556,13 +461,6 @@ def set_tr_header_options(
 
     req_options.token_manager = token_manager
 
-    # 계정 단위 rate-limit 스코프 (A-1): per-TR 슬라이딩 윈도우 버킷의 공유 키를
-    # 로그인 계정(appkey)으로 네임스페이스한다. 같은 계정의 동시 연결(흔히 "계정당
-    # 최대 3 연결"로 인용되지만 LS 가이드에 없는 미확인 수치)은 하나의 버킷을 공유해
-    # 계정 한도를 함께 지키고, 한 프로세스에서
-    # 여러 계정을 운용해도 서로 다른 계정은 버킷이 분리되어 간섭하지 않는다.
-    # per-TR 의 rate_limit_count/seconds 수치는 그대로 두고 버킷 "키"만 바꾸므로,
-    # 단일 계정 배포는 동작이 100% 불변(appkey 1개 → 동일 버킷)이다.
     appkey = getattr(token_manager, "appkey", None)
     base_key = getattr(req_options, "rate_limit_key", None)
     if appkey and base_key and not str(base_key).startswith(f"{appkey}:"):

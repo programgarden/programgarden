@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3102 (Overseas Stock time-and-sales / tick-by-tick).
-
-g3102 returns a time-and-sales feed for one overseas-stock symbol —
-each ``OutBlock1`` row is a single trade tick (local + Korean
-date / time, price, change-vs-previous, OHLC, executed quantity, side
-classifier). The response supports continuation via ``cts_seq``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and ``cgubun`` enum codes are NOT
-      enumerated in the source available to this codebase. Where
-      classification is generic, the description states "consume as
-      returned by LS" rather than inventing additional codes.
-    - Time ordering of ``OutBlock1`` rows is NOT declared in the source —
-      consumers should not assume ascending or descending order.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3102.py``
-      (delaygb='R', keysymbol='82TSLA', exchcd='82', symbol='TSLA',
-      readcnt=30) plus neutral placeholder numerics.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -30,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3102RequestHeader(BlockRequestHeader):
-    """g3102 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3102ResponseHeader(BlockResponseHeader):
-    """g3102 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3102InBlock(BaseModel):
-    """g3102InBlock — input block for the time-and-sales query."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -90,7 +65,6 @@ class G3102InBlock(BaseModel):
 
 
 class G3102Request(BaseModel):
-    """g3102 full request envelope (header + body + setup options)."""
 
     header: G3102RequestHeader = Field(
         G3102RequestHeader(
@@ -122,11 +96,6 @@ class G3102Request(BaseModel):
 
 
 class G3102OutBlock(BaseModel):
-    """g3102OutBlock — input echo + continuation control block.
-
-    ``cts_seq`` and ``rec_count`` together drive paged retrieval of the
-    underlying ``OutBlock1`` rows.
-    """
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -170,14 +139,6 @@ class G3102OutBlock(BaseModel):
 
 
 class G3102OutBlock1(BaseModel):
-    """g3102OutBlock1 — single trade-tick row.
-
-    Decimal scale and currency unit are not declared in the source
-    available to this codebase. The ``floatpoint`` field describes the
-    decimal-place convention LS uses for the price strings on this row.
-    Time ordering across consecutive rows is not declared — consume as
-    returned by LS.
-    """
 
     locdate: str = Field(
         default="",
@@ -282,7 +243,6 @@ class G3102OutBlock1(BaseModel):
 
 
 class G3102Response(BaseModel):
-    """g3102 full response envelope."""
 
     header: Optional[G3102ResponseHeader] = Field(
         None,
@@ -324,7 +284,6 @@ class G3102Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

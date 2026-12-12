@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3136 (Overseas futures/options intraday tick query).
-
-o3136 returns an intraday tick-by-tick list for one overseas futures or options
-contract. Supports both today (당일) and previous day (전일) queries. The
-response uses a two-block structure: OutBlock holds the continuation sequence
-number; OutBlock1 holds the tick records.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale, currency unit: NOT declared in source; documented accordingly.
-    - ``sign`` enum codes: consume as returned by LS.
-    - Time ordering of OutBlock1 list rows: consume as returned by LS.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3136.py``
-      (gubun='0', mktgb='F', shcode='', readcnt=20, cts_seq=0) plus neutral placeholders.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3136RequestHeader(BlockRequestHeader):
-    """o3136 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3136ResponseHeader(BlockResponseHeader):
-    """o3136 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3136InBlock(BaseModel):
-    """o3136InBlock — input block for the overseas futures/options intraday tick query."""
 
     gubun: Literal["0", "1"] = Field(
         ...,
@@ -74,7 +54,6 @@ class O3136InBlock(BaseModel):
 
 
 class O3136Request(BaseModel):
-    """o3136 full request envelope (header + body + setup options)."""
 
     header: O3136RequestHeader = Field(
         O3136RequestHeader(
@@ -106,7 +85,6 @@ class O3136Request(BaseModel):
 
 
 class O3136OutBlock(BaseModel):
-    """o3136OutBlock — continuation control block."""
 
     cts_seq: int = Field(
         default=0,
@@ -120,11 +98,6 @@ class O3136OutBlock(BaseModel):
 
 
 class O3136OutBlock1(BaseModel):
-    """o3136OutBlock1 — one intraday tick record.
-
-    Decimal scale and currency unit are not declared in the source available
-    to this codebase. Time ordering: consume as returned by LS.
-    """
 
     ovsdate: str = Field(
         default="",
@@ -189,7 +162,6 @@ class O3136OutBlock1(BaseModel):
 
 
 class O3136Response(BaseModel):
-    """o3136 full response envelope."""
 
     header: Optional[O3136ResponseHeader] = Field(
         None,
@@ -234,7 +206,6 @@ class O3136Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

@@ -1,31 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSAQ00102 (Overseas Stock Account Order History).
-
-COSAQ00102 returns the order history for an overseas stock account, including:
-
-    - Per-account aggregated buy / sell execution amount and quantity (OutBlock2).
-    - Per-order detail rows: order/execution time, price, quantity, instrument
-      info, communication channel, currency, broker info, and loan flags
-      (OutBlock3).
-
-``SrtOrdNo`` (start order number) selects the starting point: the guide lists
-``999999999`` for reverse order (역순) and ``0`` for forward order (정순).
-Further pages are requested with the common header continuation fields
-(``tr_cont="Y"`` + the previous ``tr_cont_key``); ``TrCOSAQ00102.occurs_req``
-does this and leaves the body unchanged. The guide defines no body cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Field length, currency unit, decimal scale, and complete enum mappings
-      are NOT declared in the source available to this codebase. Where the
-      Korean spec uses "등" (etc.), the description states "consume as
-      returned by LS" and does not invent additional enum values.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_cosaq00102.py``
-      where present, plus safe placeholder values (``"12345678901"`` for
-      account numbers — never real accounts).
-"""
 
 from typing import List, Literal, Optional
 
@@ -36,22 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class COSAQ00102RequestHeader(BlockRequestHeader):
-    """COSAQ00102 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSAQ00102ResponseHeader(BlockResponseHeader):
-    """COSAQ00102 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSAQ00102InBlock1(BaseModel):
-    """COSAQ00102InBlock1 — input block for overseas stock account order history.
-
-    Use ``SrtOrdNo=999999999`` for the most recent orders (reverse order) and
-    ``SrtOrdNo=0`` to start from the earliest (forward order). Later pages use
-    the header continuation key (``occurs_req``), not a body cursor.
-    """
 
     RecCnt: int = Field(
         default=1,
@@ -163,7 +127,6 @@ class COSAQ00102InBlock1(BaseModel):
 
 
 class COSAQ00102Request(BaseModel):
-    """COSAQ00102 full request envelope (header + body + setup options)."""
     header: COSAQ00102RequestHeader = Field(
         COSAQ00102RequestHeader(
             content_type="application/json; charset=utf-8",
@@ -194,12 +157,6 @@ class COSAQ00102Request(BaseModel):
 
 
 class COSAQ00102OutBlock1(BaseModel):
-    """COSAQ00102OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back in OutBlock1. Use this only for
-    verification / continuation handling — the actual data rows live in
-    OutBlock3 (per-order detail) and the aggregate summary in OutBlock2.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -291,13 +248,6 @@ class COSAQ00102OutBlock1(BaseModel):
 
 
 class COSAQ00102OutBlock2(BaseModel):
-    """COSAQ00102OutBlock2 — account-level execution aggregate.
-
-    Returns one record per account (request scope) summarising aggregated
-    buy and sell executed amounts and quantities for the queried period.
-    Currency unit and decimal scale are not declared in the source available
-    to this codebase — consume the values as returned by LS.
-    """
     RecCnt: int = Field(
         default=0,
         title="레코드갯수 (Record count)",
@@ -360,13 +310,6 @@ class COSAQ00102OutBlock2(BaseModel):
 
 
 class COSAQ00102OutBlock3(BaseModel):
-    """COSAQ00102OutBlock3 — per-order detail row.
-
-    One record per order (or order-modification / cancellation) within the
-    requested window. Field length, decimal scale, and currency unit are not
-    declared in the source available to this codebase — consume as returned
-    by LS.
-    """
     MgmtBrnNo: str = Field(
         default="",
         title="관리지점번호 (Managing branch number)",
@@ -431,11 +374,7 @@ class COSAQ00102OutBlock3(BaseModel):
         default=0,
         title="주문처리유형코드 (Order processing type code)",
         description=(
-            "Numeric code for the order processing type. Enum mapping not "
-            "declared in available source — consume as returned by LS. "
-            "A 2026-09-16 read-only capture of 2026-08-19 orders returned 0 "
-            "for both normal and cancelled rows, with different OrdTrxPtnNm "
-            "values. This code alone does not establish order state."
+            'Numeric code for the order processing type. Enum mapping not declared in available source — consume as returned by LS. This code alone does not establish order state.'
         ),
         examples=[0],
     )
@@ -509,11 +448,7 @@ class COSAQ00102OutBlock3(BaseModel):
         default="",
         title="정정취소구분코드 (Modify/cancel type code)",
         description=(
-            "Modify/cancel classification code. Enum mapping not declared in "
-            "available source — consume as returned by LS. "
-            "A 2026-09-16 read-only capture of 2026-08-19 orders returned an "
-            "empty string for both normal and cancelled rows. Preserve the "
-            "raw code/name pair; an empty code is not proof of no cancellation."
+            'Modify/cancel classification code. Enum mapping not declared in available source — consume as returned by LS. Preserve the raw code/name pair; an empty code is not proof of no cancellation.'
         ),
         examples=[""],
     )
@@ -572,11 +507,7 @@ class COSAQ00102OutBlock3(BaseModel):
         default=0.0,
         title="확인수량 (Confirmed quantity)",
         description=(
-            "Confirmed quantity. Exact semantics not declared in available source. "
-            "Four observed one-share unfilled-cancellation pairs had CnfQty=1 "
-            "on the cancel row and CnfQty=0 on its original row (history date "
-            "2026-08-19, captured 2026-09-16). This observation does not define "
-            "partial-fill, amendment or cumulative quantity semantics."
+            'Confirmed quantity. Exact semantics not declared in available source.'
         ),
         examples=[0, 100],
     )
@@ -640,7 +571,6 @@ class COSAQ00102OutBlock3(BaseModel):
 
 
 class COSAQ00102Response(BaseModel):
-    """COSAQ00102 full response envelope."""
     header: Optional[COSAQ00102ResponseHeader] = Field(
         None,
         title="응답 헤더 (Response header)",
@@ -685,7 +615,6 @@ class COSAQ00102Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

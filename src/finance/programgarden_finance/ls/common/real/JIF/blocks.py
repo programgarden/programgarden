@@ -1,27 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI JIF (장운영정보 / market-status real-time TR).
-
-JIF is a WebSocket real-time TR that pushes market session-state changes
-(open / close / circuit-breaker / sidecar / volatility-interruption etc.)
-across all venues that LS exposes through one stream. ``tr_key`` is fixed
-to '0' for this TR; all session events for all markets are multiplexed by
-``jangubun`` (market division).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``jangubun`` market-division codes ('1'=KOSPI / '2'=KOSDAQ /
-      '5'=KRX 파생 / '6'=NXT / '8'=KRX 야간 / '9'=US / 'A'=CN_AM /
-      'B'=CN_PM / 'C'=HK_AM / 'D'=HK_PM / 'E'=JP_AM / 'F'=JP_PM) are
-      preserved verbatim per the LS Korean source comment in the prior
-      blocks.py.
-    - ``jstatus`` session-state codes are LS-defined; the available
-      source enumerates only a subset ('21' market open, '41' market
-      closed, '61'~'68' CB / sidecar / VI) and explicitly notes "등"
-      (etc.) — full enum is NOT declared, treat as open-ended.
-    - ``tr_key`` is fixed to '0' for JIF per LS source.
-"""
 
 from typing import Optional
 
@@ -32,17 +8,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class JIFRealRequestHeader(BlockRealRequestHeader):
-    """JIF real-time request header. Inherits the standard LS real-time header schema."""
     pass
 
 
 class JIFRealResponseHeader(BlockRealResponseHeader):
-    """JIF real-time response header. Inherits the standard LS real-time header schema."""
     pass
 
 
 class JIFRealRequestBody(BaseModel):
-    """JIF real-time request body — TR code + venue key."""
 
     tr_cd: str = Field(
         default="JIF",
@@ -60,7 +33,6 @@ class JIFRealRequestBody(BaseModel):
 
 
 class JIFRealRequest(BaseModel):
-    """JIF real-time subscription request envelope."""
 
     header: JIFRealRequestHeader = Field(
         JIFRealRequestHeader(
@@ -78,7 +50,6 @@ class JIFRealRequest(BaseModel):
 
 
 class JIFRealResponseBody(BaseModel):
-    """JIF real-time response body — venue division + session-state event."""
 
     jangubun: str = Field(
         ...,
@@ -106,7 +77,6 @@ class JIFRealResponseBody(BaseModel):
 
 
 class JIFRealResponse(BaseModel):
-    """JIF real-time response envelope."""
 
     header: Optional[JIFRealResponseHeader]
     body: Optional[JIFRealResponseBody]

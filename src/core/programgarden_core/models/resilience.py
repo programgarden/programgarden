@@ -1,18 +1,3 @@
-"""
-Resilience 모델 - Retry/Fallback 공통 시스템
-
-외부 API를 호출하는 노드들의 실패 처리를 위한 공통 모델.
-BaseMessagingNode를 상속하는 모든 노드에서 사용.
-
-Usage:
-    class MyAPINode(BaseMessagingNode):
-        resilience: ResilienceConfig = Field(
-            default_factory=lambda: ResilienceConfig(
-                retry=RetryConfig(enabled=True, max_retries=3),
-                fallback=FallbackConfig(mode=FallbackMode.SKIP),
-            )
-        )
-"""
 
 from enum import Enum
 from typing import List, Optional, Dict, Any
@@ -24,18 +9,18 @@ from pydantic import BaseModel, Field, model_validator
 
 class RetryableError(str, Enum):
     """재시도 가능한 에러 유형"""
-    TIMEOUT = "timeout"              # 요청 타임아웃
-    RATE_LIMIT = "rate_limit"        # Rate limit 초과 (429)
-    NETWORK_ERROR = "network_error"  # 네트워크 연결 실패
-    SERVER_ERROR = "server_error"    # 서버 오류 (5xx)
-    PARSE_ERROR = "parse_error"      # 응답 파싱 실패 (AI 노드용)
+    TIMEOUT = "timeout"
+    RATE_LIMIT = "rate_limit"
+    NETWORK_ERROR = "network_error"
+    SERVER_ERROR = "server_error"
+    PARSE_ERROR = "parse_error"
 
 
 class FallbackMode(str, Enum):
     """실패 시 동작 모드"""
-    ERROR = "error"                  # 워크플로우 중단 (기본값, 안전)
-    SKIP = "skip"                    # 이 노드 건너뛰고 다음으로
-    DEFAULT_VALUE = "default_value"  # 기본값 반환
+    ERROR = "error"
+    SKIP = "skip"
+    DEFAULT_VALUE = "default_value"
 
 
 class RetryConfig(BaseModel):
@@ -78,7 +63,6 @@ class FallbackConfig(BaseModel):
 
     @model_validator(mode="after")
     def _validate_default_value(self) -> "FallbackConfig":
-        """mode=DEFAULT_VALUE일 때 default_value 필수 검증 (L-3)."""
         if self.mode == FallbackMode.DEFAULT_VALUE and self.default_value is None:
             raise ValueError(
                 "fallback.mode='default_value'일 때 default_value는 필수입니다. "
@@ -124,7 +108,6 @@ class ResilienceConfig(BaseModel):
 
     @model_validator(mode="after")
     def _validate_cross_config(self) -> "ResilienceConfig":
-        """Retry/Fallback 교차 검증 (L-4b)."""
         logger = logging.getLogger("programgarden_core.resilience")
         if self.retry.enabled and self.retry.max_retries == 0:
             logger.warning(
@@ -135,21 +118,6 @@ class ResilienceConfig(BaseModel):
 
 @dataclass
 class RetryEvent:
-    """
-    재시도 이벤트 (Listener 콜백용)
-
-    UI에서 "재시도 중 (2/3)..." 표시용.
-
-    Attributes:
-        job_id: Job 식별자
-        node_id: 노드 ID
-        attempt: 현재 시도 (1부터 시작)
-        max_retries: 최대 재시도 횟수
-        error_type: 에러 유형
-        error_message: 에러 메시지
-        next_retry_in: 다음 재시도까지 대기 시간 (초)
-        timestamp: 이벤트 발생 시각
-    """
     job_id: str
     node_id: str
     attempt: int

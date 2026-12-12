@@ -1,19 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CIDBQ01800 (Overseas Futures Order History).
-
-CIDBQ01800 returns the order history for overseas futures/options, including per-order
-detail rows with execution status, pricing, modification/cancellation tracking, and
-order classification metadata.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      Korean source label is appended in parentheses for AI chatbot Korean↔English mapping.
-    - Field length, decimal scale, and complete enum mappings are NOT declared in the
-      source available to this codebase. Where ambiguous, descriptions state
-      "consume as returned by LS."
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_CIDBQ01800.py``
-      where present, plus safe placeholder values ("12345678901" for account numbers).
-"""
 
 from typing import List, Literal, Optional
 
@@ -24,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDBQ01800RequestHeader(BlockRequestHeader):
-    """CIDBQ01800 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDBQ01800ResponseHeader(BlockResponseHeader):
-    """CIDBQ01800 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDBQ01800InBlock1(BaseModel):
-    """CIDBQ01800InBlock1 — input block for overseas futures order history query."""
 
     RecCnt: int = Field(
         default=1,
@@ -107,7 +88,6 @@ class CIDBQ01800InBlock1(BaseModel):
 
 
 class CIDBQ01800Request(BaseModel):
-    """CIDBQ01800 full request envelope (header + body + setup options)."""
 
     header: CIDBQ01800RequestHeader = Field(
         CIDBQ01800RequestHeader(
@@ -139,11 +119,6 @@ class CIDBQ01800Request(BaseModel):
 
 
 class CIDBQ01800OutBlock1(BaseModel):
-    """CIDBQ01800OutBlock1 — input echo block with query summary.
-
-    LS echoes the request inputs back including the resolved account number.
-    The actual per-order records are in OutBlock2.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -227,23 +202,12 @@ class CIDBQ01800OutBlock1(BaseModel):
 
 
 class CIDBQ01800OutBlock2(BaseModel):
-    """CIDBQ01800OutBlock2 — per-order detail row (Occurs).
-
-    One record per order (including modify/cancel records). Field length, decimal scale,
-    and complete enum mappings are not declared in the source available to this codebase —
-    consume as returned by LS.
-    """
 
     OvrsFutsOrdNo: str = Field(
         default="",
         title="Overseas futures order number (해외선물주문번호)",
         description=(
-            "LS-issued order number for the overseas futures order. Observed "
-            "zero-padded to 10 digits (\"0000000027\", LS paper, 2026-10-15) "
-            "while the order TRs (CIDBT00100/00900/01000 ``OvrsFutsOrdNo``) and "
-            "the TC1/TC2/TC3 frames (``ordr_no``) carry the same order as "
-            "\"27\": compare order numbers by their integer value, e.g. "
-            "``extension.execution_history.normalize_broker_identity``."
+            'LS-issued order number for the overseas futures order. ``extension.execution_history.normalize_broker_identity``.'
         ),
         examples=["", "0000000027"],
     )
@@ -252,10 +216,7 @@ class CIDBQ01800OutBlock2(BaseModel):
         default="",
         title="Overseas futures original order number (해외선물원주문번호)",
         description=(
-            "Original order number for modify/cancel records: the direct "
-            "predecessor in the order chain. Observed zero-padded like "
-            "``OvrsFutsOrdNo``, and \"0000000000\" (not blank) on a new "
-            "order's row (LS paper, 2026-10-15)."
+            'Original order number for modify/cancel records: the direct predecessor in the order chain.'
         ),
         examples=["0000000000", "0000000027"],
     )
@@ -590,9 +551,7 @@ class CIDBQ01800OutBlock2(BaseModel):
         default="",
         title="Overseas futures order number 2 (해외선물주문번호2)",
         description=(
-            "Secondary order number as returned by LS. Exact semantics not "
-            "declared in available source; in the 2026-10-15 paper capture it "
-            "equalled ``OvrsFutsOrdNo`` (zero-padded) on every row."
+            'Secondary order number as returned by LS.'
         ),
         examples=["", "0000000027"],
     )
@@ -601,9 +560,7 @@ class CIDBQ01800OutBlock2(BaseModel):
         default="",
         title="Overseas futures original order number 2 (해외선물원주문번호2)",
         description=(
-            "Secondary original order number. Exact semantics not declared in "
-            "available source; in the 2026-10-15 paper capture it equalled "
-            "``OvrsFutsOrgOrdNo`` (zero-padded) on every row."
+            'Secondary original order number.'
         ),
         examples=["", "0000000000"],
     )
@@ -617,7 +574,6 @@ class CIDBQ01800OutBlock2(BaseModel):
 
 
 class CIDBQ01800Response(BaseModel):
-    """CIDBQ01800 full response envelope."""
 
     header: Optional[CIDBQ01800ResponseHeader] = Field(
         None,
@@ -658,7 +614,6 @@ class CIDBQ01800Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

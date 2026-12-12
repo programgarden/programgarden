@@ -1,30 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3190 (Overseas Stock listed-symbol master).
-
-g3190 returns the listed-symbol master for one country / exchange code
-combination. Each ``OutBlock1`` row is a single listed issue carrying
-the exchange-side identifiers (LS key symbol, ticker, ISIN), Korean /
-English issue names, currency, decimal-place convention, industry,
-share / capital metadata, lot sizes, base / previous-close, listing /
-expiry dates, suspend flag, business date, sell-only flag, stamp-tax
-flag, tick-size type, and various market-segment flags
-(VCM / CAS / POS / fractional). The response supports continuation via
-``cts_value``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, lot-size unit, ``natcode`` country
-      codes, ``exgubun`` exchange codes, and the enum codes for
-      ``suspend`` / ``sellonly`` / ``stamp`` / ``ticktype`` /
-      ``vcmf`` / ``casf`` / ``posf`` / ``point`` are NOT enumerated in
-      the source available to this codebase. Where the Korean label is
-      generic, the description states "consume as returned by LS".
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3190.py``
-      (delaygb='R', natcode='US', exgubun='2', readcnt=500,
-      cts_value='') plus neutral placeholder values.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -35,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3190RequestHeader(BlockRequestHeader):
-    """g3190 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3190ResponseHeader(BlockResponseHeader):
-    """g3190 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3190InBlock(BaseModel):
-    """g3190InBlock — input block for the listed-symbol master batch query."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -92,7 +62,6 @@ class G3190InBlock(BaseModel):
 
 
 class G3190Request(BaseModel):
-    """g3190 full request envelope (header + body + setup options)."""
 
     header: G3190RequestHeader = Field(
         G3190RequestHeader(
@@ -124,11 +93,6 @@ class G3190Request(BaseModel):
 
 
 class G3190OutBlock(BaseModel):
-    """g3190OutBlock — input echo + continuation control block.
-
-    ``cts_value`` and ``rec_count`` together drive paged retrieval of
-    the underlying ``OutBlock1`` rows.
-    """
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -166,14 +130,6 @@ class G3190OutBlock(BaseModel):
 
 
 class G3190OutBlock1(BaseModel):
-    """g3190OutBlock1 — single listed-issue master row.
-
-    Decimal scale, currency unit, lot-size unit, and the enum codes for
-    suspend / sellonly / stamp / ticktype / market-segment flags are
-    not declared in the source available to this codebase. The
-    ``floatpoint`` field describes the decimal-place convention LS uses
-    for the price strings on this row.
-    """
 
     keysymbol: str = Field(
         default="",
@@ -400,7 +356,6 @@ class G3190OutBlock1(BaseModel):
 
 
 class G3190Response(BaseModel):
-    """g3190 full response envelope."""
 
     header: Optional[G3190ResponseHeader] = Field(
         None,
@@ -442,7 +397,6 @@ class G3190Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

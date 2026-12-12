@@ -1,29 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1537 (테마종목별시세조회 / per-theme stock list).
-
-t1537 returns the constituent stock list for a given theme ``tmcode``,
-together with a theme-summary block (rising-stock count, total constituent
-count, rising-stock ratio, theme name).
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``sign`` 5-way direction ('1'..'5') mirrors LS convention used in
-      neighbouring TRs (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락).
-    - ``jniltime`` (전일동시간) reference-time alignment (cumulative-to-
-      cumulative same-clock vs full-day) is NOT declared in the available
-      source.
-    - ``yeprice`` (예상체결가) is the LS-published expected match price
-      (typically used during pre-/post-auction phases); availability and
-      semantics during continuous trading not declared.
-    - ``value`` (누적거래대금) and ``marketcap`` (시가총액) units are
-      explicitly declared as 백만 (millions of KRW) per the LS Korean
-      source comments.
-    - ``uprate`` is encoded as ``int`` per LS source; the unit (percent ×
-      100 / percent / fraction) is NOT declared in the available source.
-    - Time ordering of OutBlock1 rows not declared.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -34,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1537RequestHeader(BlockRequestHeader):
-    """t1537 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1537ResponseHeader(BlockResponseHeader):
-    """t1537 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1537InBlock(BaseModel):
-    """t1537InBlock — input block for the per-theme stock-list query."""
 
     tmcode: str = Field(
         ...,
@@ -55,7 +26,6 @@ class T1537InBlock(BaseModel):
 
 
 class T1537Request(BaseModel):
-    """t1537 request envelope."""
 
     header: T1537RequestHeader = T1537RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -75,7 +45,6 @@ class T1537Request(BaseModel):
 
 
 class T1537OutBlock(BaseModel):
-    """t1537OutBlock — theme-summary continuation block."""
 
     upcnt: int = Field(
         default=0,
@@ -104,7 +73,6 @@ class T1537OutBlock(BaseModel):
 
 
 class T1537OutBlock1(BaseModel):
-    """t1537OutBlock1 — per-stock row within the theme."""
 
     hname: str = Field(
         default="",
@@ -193,7 +161,6 @@ class T1537OutBlock1(BaseModel):
 
 
 class T1537Response(BaseModel):
-    """t1537 response envelope."""
 
     header: Optional[T1537ResponseHeader] = None
     cont_block: Optional[T1537OutBlock] = Field(

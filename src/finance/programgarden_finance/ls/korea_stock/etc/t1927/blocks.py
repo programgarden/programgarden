@@ -1,28 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1927 (Domestic Stock per-issue short-selling daily trend).
-
-t1927 returns the daily short-selling trend for a single issue across a
-date range: short-sell volume / value, share of total volume, average
-short-sell price, cumulative short-sell volume, and uptick-rule applied /
-exempted breakdowns.
-
-Response carries:
-    - ``OutBlock`` (``cont_block``) — single-field continuation cursor
-      (``date``).
-    - ``OutBlock1`` (``block``) — list of per-day rows.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale of price / value fields and time ordering of rows are
-      NOT declared in the source available to this codebase; consume as
-      returned by LS.
-    - ``cont_block.date`` is the LS continuation cursor; pass back verbatim
-      on follow-up requests.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1927.py``.
-"""
 
 from typing import Literal, Optional
 
@@ -33,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1927RequestHeader(BlockRequestHeader):
-    """t1927 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1927ResponseHeader(BlockResponseHeader):
-    """t1927 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1927InBlock(BaseModel):
-    """t1927InBlock — input block for the per-issue short-selling daily trend query."""
 
     shcode: str = Field(
         default="",
@@ -75,7 +47,6 @@ class T1927InBlock(BaseModel):
 
 
 class T1927OutBlock(BaseModel):
-    """t1927OutBlock — continuation block (date cursor)."""
 
     date: str = Field(
         default="",
@@ -90,12 +61,6 @@ class T1927OutBlock(BaseModel):
 
 
 class T1927OutBlock1(BaseModel):
-    """t1927OutBlock1 — per-day short-selling trend row.
-
-    Decimal scale of price / value fields and time ordering of rows are
-    NOT declared in the source available to this codebase; consume as
-    returned by LS.
-    """
 
     date: str = Field(
         default="",
@@ -209,7 +174,6 @@ class T1927OutBlock1(BaseModel):
 
 
 class T1927Request(BaseModel):
-    """t1927 request envelope."""
 
     header: T1927RequestHeader = T1927RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -230,7 +194,6 @@ class T1927Request(BaseModel):
 
 
 class T1927Response(BaseModel):
-    """t1927 response envelope."""
 
     header: Optional[T1927ResponseHeader] = None
     cont_block: Optional[T1927OutBlock] = None

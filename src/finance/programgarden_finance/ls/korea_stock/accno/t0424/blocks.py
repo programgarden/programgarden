@@ -1,25 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t0424 (Korean Stock Account Balance v2).
-
-t0424 returns the cash-equity account balance with two parallel data sets:
-    - ``T0424OutBlock`` (cont_block): aggregate snapshot of the whole account —
-      estimated net asset, realized PnL, total purchase amount, estimated D+2
-      cash, total valuation, and total unrealized PnL.
-    - ``T0424OutBlock1`` (block): per-symbol holding rows including balance
-      quantity, average / BEP cost, today's and previous-day buy / sell flow,
-      and per-row valuation, unrealized PnL and return rate.
-
-Pricing is configurable on the request side via ``prcgb`` (average cost vs.
-BEP cost) and ``chegb`` (settlement-based vs. trade-based balance). The
-``charge`` flag toggles whether transaction costs (fees, taxes, credit
-interest) are included in the returned figures.
-
-Continuation paging uses ``cts_expcode`` — feed the value returned in
-``T0424OutBlock`` back into the next request's ``T0424InBlock.cts_expcode``.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -30,21 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T0424RequestHeader(BlockRequestHeader):
-    """t0424 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T0424ResponseHeader(BlockResponseHeader):
-    """t0424 response header. Carries continuation flags (``tr_cont`` / ``tr_cont_key``)."""
     pass
 
 
 class T0424InBlock(BaseModel):
-    """t0424InBlock — input block for Korean stock account balance v2.
-
-    Pass ``cts_expcode=""`` on the first call. To page through additional
-    holdings, feed back the ``cts_expcode`` returned in ``T0424OutBlock``.
-    """
 
     prcgb: Literal["1", "2"] = Field(
         ...,
@@ -98,7 +69,6 @@ class T0424InBlock(BaseModel):
 
 
 class T0424Request(BaseModel):
-    """t0424 full request envelope (header + body + setup options)."""
 
     header: T0424RequestHeader = T0424RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -115,16 +85,9 @@ class T0424Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="t0424",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class T0424OutBlock(BaseModel):
-    """t0424OutBlock — account-level aggregate + continuation block.
-
-    Returns the whole-account snapshot (estimated net asset, realized PnL,
-    total purchase amount, etc.) together with the IDXCTS-style continuation
-    key. ``cts_expcode == ""`` indicates no further pages.
-    """
 
     sunamt: int = Field(
         default=0,
@@ -192,12 +155,6 @@ class T0424OutBlock(BaseModel):
 
 
 class T0424OutBlock1(BaseModel):
-    """t0424OutBlock1 — per-symbol holding row.
-
-    Each row describes one held symbol with balance quantity, average / BEP
-    cost, today's / previous-day buy and sell flow, and the row-level
-    valuation, unrealized PnL and return rate.
-    """
 
     expcode: str = Field(
         default="",
@@ -430,7 +387,6 @@ class T0424OutBlock1(BaseModel):
 
 
 class T0424Response(BaseModel):
-    """t0424 full API response envelope."""
 
     header: Optional[T0424ResponseHeader] = None
     cont_block: Optional[T0424OutBlock] = Field(

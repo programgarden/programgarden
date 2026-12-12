@@ -1,21 +1,8 @@
-"""
-MFI (Money Flow Index, 자금흐름지수) 플러그인
-
-거래량 가중 RSI. 자금의 유입/유출 강도를 측정합니다.
-- Typical Price = (High + Low + Close) / 3
-- Money Flow = Typical Price × Volume
-- Positive/Negative MF 분리 → Money Flow Ratio → MFI = 100 - (100 / (1 + MFR))
-
-참고: Gene Quong & Avrum Soudack, "Volume-weighted RSI"
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, high, low, [volume]}, ...]
-- fields: {period, overbought, oversold, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 MFI_SCHEMA = PluginSchema(
@@ -24,7 +11,7 @@ MFI_SCHEMA = PluginSchema(
     category=PluginCategory.TECHNICAL,
     version="1.0.0",
     description="Volume-weighted RSI measuring money flow strength. Uses Typical Price × Volume to identify capital inflow/outflow. Similar to RSI but incorporates volume for higher reliability. Entry when MFI crosses overbought/oversold thresholds.",
-    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES],
+    products=[ProductType.OVERSEAS_STOCK, ProductType.OVERSEAS_FUTURES, ProductType.KOREA_STOCK],
     fields_schema={
         "period": {
             "type": "int",
@@ -57,6 +44,7 @@ MFI_SCHEMA = PluginSchema(
             "description": "below: buy when MFI < oversold, above: sell when MFI > overbought",
             "enum": ["below", "above"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "high", "low"],
@@ -76,6 +64,7 @@ MFI_SCHEMA = PluginSchema(
             "fields.overbought": "과매수 기준값",
             "fields.oversold": "과매도 기준값",
             "fields.direction": "방향 (below: MFI < 과매도 시 매수, above: MFI > 과매수 시 매도)",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -88,32 +77,16 @@ def calculate_mfi(
     volumes: List[float],
     period: int = 14,
 ) -> Optional[float]:
-    """
-    MFI (Money Flow Index) 계산 (마지막 값)
-
-    Args:
-        highs: 고가 리스트
-        lows: 저가 리스트
-        closes: 종가 리스트
-        volumes: 거래량 리스트 (없으면 1.0으로 가정)
-        period: 기간
-
-    Returns:
-        MFI 값 (0~100) 또는 None
-    """
     if len(closes) < period + 1:
         return None
 
     if len(volumes) < len(closes):
         volumes = [1.0] * len(closes)
 
-    # Typical Price 계산
     typical_prices = [(h + l + c) / 3.0 for h, l, c in zip(highs, lows, closes)]
 
-    # Money Flow = TP × Volume
     money_flows = [tp * v for tp, v in zip(typical_prices, volumes)]
 
-    # 마지막 period+1 개 사용
     tp_window = typical_prices[-(period + 1):]
     mf_window = money_flows[-(period + 1):]
 
@@ -125,7 +98,6 @@ def calculate_mfi(
             pos_mf += mf_window[i]
         elif tp_window[i] < tp_window[i - 1]:
             neg_mf += mf_window[i]
-        # 동일하면 neutral (둘 다 추가 안 함)
 
     if neg_mf == 0:
         return 100.0
@@ -141,12 +113,6 @@ def calculate_mfi_series(
     volumes: List[float],
     period: int = 14,
 ) -> List[float]:
-    """
-    MFI 시계열 계산
-
-    Returns:
-        MFI 값 리스트 (period+1 이후부터 계산 가능)
-    """
     if len(closes) < period + 1:
         return []
 
@@ -184,18 +150,6 @@ async def mfi_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    MFI 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {period, overbought, oversold, direction}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        표준 플러그인 결과
-    """
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     high_field = mapping.get("high_field", "high")
@@ -210,6 +164,7 @@ async def mfi_condition(
     overbought = fields.get("overbought", 80.0)
     oversold = fields.get("oversold", 20.0)
     direction = fields.get("direction", "below")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -287,11 +242,9 @@ async def mfi_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # MFI 시계열 계산
         mfi_series = calculate_mfi_series(highs_list, lows_list, closes_list, vols_list, period)
         current_mfi = mfi_series[-1] if mfi_series else None
 
-        # time_series 생성
         start_idx = period + 1
         time_series = []
         for i, mfi_val in enumerate(mfi_series):
@@ -324,11 +277,14 @@ async def mfi_condition(
         })
 
         if current_mfi is not None:
+            prev_mfi = mfi_series[-2] if len(mfi_series) >= 2 else None
             if direction == "below":
-                passed_condition = current_mfi < oversold
+                state_now = current_mfi < oversold
+                state_prev = (prev_mfi < oversold) if prev_mfi is not None else None
             else:
-                passed_condition = current_mfi > overbought
-            (passed if passed_condition else failed).append(sym_dict)
+                state_now = current_mfi > overbought
+                state_prev = (prev_mfi > overbought) if prev_mfi is not None else None
+            (passed if apply_trigger(state_now, state_prev, trigger) else failed).append(sym_dict)
         else:
             failed.append(sym_dict)
 

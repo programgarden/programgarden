@@ -1,24 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t8450 (주식현재가호가조회2 / unified KRX+NXT+통합 orderbook).
-
-t8450 returns a 10-level orderbook for a Korean stock symbol with KRX, NXT,
-and unified (통합) sub-blocks side-by-side. The KRX side carries best bid/ask
-prices, quantities, expected-cross fields, and after-hours queue depth; the
-NXT and 통합 sides carry best-quantity-only views (NXT prices are not
-provided in this TR — use realtime NH1 / NVI for NXT prices). KRX and NXT
-midpoint metadata is also exposed.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, ``hotime`` format, and the meaning of
-      the unprefixed ``offerho{i}`` / ``bidho{i}`` price levels (KRX-only
-      vs. KRX+NXT consolidated) are NOT declared explicitly in the
-      available source; consume as returned by LS.
-    - ``ho_status`` codes for KRX and NXT are not enumerated in the
-      available source for this TR; treat as opaque LS-defined codes.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -29,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T8450RequestHeader(BlockRequestHeader):
-    """t8450 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T8450ResponseHeader(BlockResponseHeader):
-    """t8450 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T8450InBlock(BaseModel):
-    """t8450InBlock — input block for the unified KRX+NXT+통합 orderbook query."""
 
     shcode: str = Field(
         ...,
@@ -56,7 +32,6 @@ class T8450InBlock(BaseModel):
 
 
 class T8450Request(BaseModel):
-    """t8450 request envelope."""
 
     header: T8450RequestHeader = T8450RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -76,11 +51,6 @@ class T8450Request(BaseModel):
 
 
 class T8450OutBlock(BaseModel):
-    """t8450OutBlock — orderbook block with KRX 10-level + NXT/통합 quantity-only sub-blocks.
-
-    Decimal scale, currency unit, and ``hotime`` format are NOT declared in
-    the source available to this codebase; consume as returned by LS.
-    """
 
     hname: str = Field(..., title="한글명 (Korean name)", description="Korean issue name.", examples=["삼성전자"])
     price: int = Field(..., title="현재가 (Current price)", description="Current price for the issue.", examples=[79800])
@@ -220,7 +190,6 @@ class T8450OutBlock(BaseModel):
 
 
 class T8450Response(BaseModel):
-    """t8450 response envelope."""
 
     header: Optional[T8450ResponseHeader]
     block: Optional[T8450OutBlock] = Field(

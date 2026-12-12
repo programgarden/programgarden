@@ -1,8 +1,3 @@
-"""Synchronous local order journaling, independent of DSL and checkpoints.
-
-Handlers must perform local disk operations only. A prepared operation whose
-outcome is unknown must raise on replay; it must never authorize another send.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -41,26 +36,21 @@ class OrderLifecycleMetadata:
 
 class OrderLifecycleHandler(Protocol):
     def prepare(self, metadata: OrderLifecycleMetadata) -> Mapping[str, Any] | None:
-        """Durably prepare, return a prior accepted inner result, or raise."""
         ...
 
     def accepted(self, metadata: OrderLifecycleMetadata, result: Mapping[str, Any]) -> Mapping[str, Any] | None:
-        """Durably record acceptance and return additive parent/status fields."""
         ...
 
     def rejected(self, metadata: OrderLifecycleMetadata, result: Mapping[str, Any]) -> None:
-        """Record only a definitive broker rejection, never transport ambiguity."""
         ...
 
 
 def operation_key(job_id: str, node_id: str, cycle: int, iteration_index: int, invocation_id: str) -> str:
-    """Identify an invocation, not its order facts; changed facts must conflict."""
     payload = [job_id, node_id, cycle, iteration_index, invocation_id]
     return "order-v1:" + hashlib.sha256(json.dumps(payload, separators=(",", ":")).encode()).hexdigest()
 
 
 def exact_futures_credential(connection: Mapping[str, Any], context: Any) -> dict[str, Any]:
-    """Resolve only the declared broker and credential; never a product slot."""
     broker_id, credential_id = connection.get("broker_node_id"), connection.get("credential_id")
     if not isinstance(broker_id, str) or not broker_id or not isinstance(credential_id, str) or not credential_id:
         raise ValueError("Futures connection requires broker_node_id and credential_id")
@@ -85,8 +75,6 @@ def exact_futures_credential(connection: Mapping[str, Any], context: Any) -> dic
         fields = ("broker_node_id", "credential_id", "product", "paper_trading")
         if any(registered.get(key) != connection.get(key) for key in fields):
             raise ValueError("Futures connection does not match its broker output")
-    # A restored broker output can resolve its exact workflow credential without
-    # reusing a credential from another broker's most recent execution.
     credential = context.get_workflow_credential(credential_id)
     if not credential:
         credential = context.get_credential(f"broker_credentials:{broker_id}:{credential_id}")
@@ -98,7 +86,6 @@ def exact_futures_credential(connection: Mapping[str, Any], context: Any) -> dic
 
 
 def inject_futures_connection(node: Any, config: dict[str, Any], workflow: Any, context: Any) -> dict[str, Any]:
-    """Preserve an explicit route, or require exactly one compatible broker."""
     if config.get("connection") is not None:
         return config
     candidates = []

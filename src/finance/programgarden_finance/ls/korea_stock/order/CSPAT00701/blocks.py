@@ -1,29 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CSPAT00701 (Korea Stock Spot Modify Order).
-
-CSPAT00701 modifies the price / quantity / order-price type of an existing Korean
-spot equity order. ``OrgOrdNo`` is the original order number returned by
-CSPAT00601 in OutBlock2.OrdNo. InBlock1 carries the modify parameters; OutBlock1
-echoes them back; OutBlock2 returns the new LS-assigned order number plus the
-parent order number (``PrntOrdNo``) for chained-modify lineage.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      The Korean source label is appended in parentheses inside ``title`` for
-      AI chatbot Korean<->English mapping.
-    - Enum codes (OrdprcPtnCode, OrdCndiTpCode) are documented verbatim from
-      the Korean docstring in the original source. Note: '12' (midpoint) is
-      not in the modify-supported set per source -- preserved verbatim.
-    - OutBlock fields whose enum mapping is not declared in available source
-      use "consume as returned by LS."
-    - ``examples`` come from ``src/finance/example/korea_stock/run_CSPAT00701.py``
-      (modify against an intentionally non-existent OrgOrdNo for safe testing)
-      plus safe placeholder values. Account number placeholder ``"12345678901"``
-      is always used -- never real accounts.
-
-SAFETY: This is a live order-modify TR. Examples are illustrative only and
-must NOT be used as-is to modify real orders.
-"""
 
 from typing import Literal, Optional
 
@@ -34,23 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CSPAT00701RequestHeader(BlockRequestHeader):
-    """CSPAT00701 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CSPAT00701ResponseHeader(BlockResponseHeader):
-    """CSPAT00701 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CSPAT00701InBlock1(BaseModel):
-    """CSPAT00701InBlock1 -- input block for a Korean spot modify order.
-
-    Modifies the price / quantity / order-price type of an existing order
-    identified by ``OrgOrdNo`` (the OrdNo returned by CSPAT00601). Only fields
-    eligible for modification are accepted -- LS rejects modifying instruments,
-    accounts, or buy/sell direction.
-    """
 
     OrgOrdNo: int = Field(
         ...,
@@ -110,7 +75,6 @@ class CSPAT00701InBlock1(BaseModel):
 
 
 class CSPAT00701Request(BaseModel):
-    """CSPAT00701 full request envelope (header + body + setup options)."""
 
     header: CSPAT00701RequestHeader = Field(
         CSPAT00701RequestHeader(
@@ -142,11 +106,6 @@ class CSPAT00701Request(BaseModel):
 
 
 class CSPAT00701OutBlock1(BaseModel):
-    """CSPAT00701OutBlock1 -- input echo block.
-
-    LS echoes the InBlock1 inputs back along with server-appended fields
-    (account number, password, communication medium, basket / strategy fields).
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -266,12 +225,6 @@ class CSPAT00701OutBlock1(BaseModel):
 
 
 class CSPAT00701OutBlock2(BaseModel):
-    """CSPAT00701OutBlock2 -- modify acknowledgment block.
-
-    Returned on a successful modify submission. ``OrdNo`` is the new LS-assigned
-    order number for the modified order; ``PrntOrdNo`` is the parent order
-    number used for chained-modify lineage.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -456,12 +409,6 @@ class CSPAT00701OutBlock2(BaseModel):
 
 
 class CSPAT00701Response(BaseModel):
-    """CSPAT00701 full response envelope.
-
-    ``rsp_cd`` codes are not declared in available source -- inspect ``rsp_msg``
-    for accept / reject reasons. A modify against a non-existent ``OrgOrdNo``
-    typically returns a non-success ``rsp_cd`` with descriptive ``rsp_msg``.
-    """
 
     header: Optional[CSPAT00701ResponseHeader] = Field(
         None,
@@ -506,7 +453,6 @@ class CSPAT00701Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

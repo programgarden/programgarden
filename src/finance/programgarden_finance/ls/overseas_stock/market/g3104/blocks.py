@@ -1,27 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI g3104 (Overseas Stock security master / detail info).
-
-g3104 returns the per-issue security master record for one
-overseas-stock symbol — Korean / English issue names, exchange / nation
-labels, industry, security type, currency, decimal-place convention,
-trading restrictions, share count, tick / lot sizes, OHLC, prior close,
-52-week range, market-cap, PER / EPS, FX rate, and alt lot sizes.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale, currency unit, and the enum codes used by ``suspend``
-      / ``sellonly`` are NOT enumerated in the source available to this
-      codebase. Where the source is generic, the description states
-      "consume as returned by LS" rather than inventing additional codes.
-    - ``examples`` come from ``src/finance/example/overseas_stock/run_g3104.py``
-      (delaygb='R', keysymbol='82TSLA', exchcd='82', symbol='TSLA') plus
-      neutral placeholder numerics.
-    - Note: the original docstring claimed ``high52p``/``low52p`` as
-      ``float``, but the actual annotations are ``str``. Annotations are
-      preserved.
-"""
 
 from typing import Dict, Literal, Optional
 
@@ -32,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class G3104RequestHeader(BlockRequestHeader):
-    """g3104 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class G3104ResponseHeader(BlockResponseHeader):
-    """g3104 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class G3104InBlock(BaseModel):
-    """g3104InBlock — input block for the security-master detail query."""
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -74,7 +47,6 @@ class G3104InBlock(BaseModel):
 
 
 class G3104Request(BaseModel):
-    """g3104 full request envelope (header + body + setup options)."""
 
     header: G3104RequestHeader = Field(
         G3104RequestHeader(
@@ -106,13 +78,6 @@ class G3104Request(BaseModel):
 
 
 class G3104OutBlock(BaseModel):
-    """g3104OutBlock — security-master detail block.
-
-    Decimal scale, currency unit, and lot-size unit are not declared in
-    the source available to this codebase. The ``floatpoint`` field
-    describes the decimal-place convention LS uses for the price
-    strings.
-    """
 
     delaygb: Literal["R"] = Field(
         default="R",
@@ -349,7 +314,6 @@ class G3104OutBlock(BaseModel):
 
 
 class G3104Response(BaseModel):
-    """g3104 full response envelope."""
 
     header: Optional[G3104ResponseHeader] = Field(
         None,
@@ -386,7 +350,6 @@ class G3104Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

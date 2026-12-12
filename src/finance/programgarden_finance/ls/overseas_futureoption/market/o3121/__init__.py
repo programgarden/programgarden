@@ -18,20 +18,11 @@ logger = logging.getLogger("programgarden.ls.overseas_futureoption.market.o3121"
 
 
 class TrO3121(TRRequestAbstract):
-    """
-    LS증권 OpenAPI의 o3121 해외선물옵션 마스터 조회를 위한 클래스입니다.
-    """
 
     def __init__(
         self,
         request_data: O3121Request,
     ):
-        """
-        TrO3121 생성자
-
-        Args:
-            request_data (O3121Request): 조회를 위한 입력 데이터
-        """
         super().__init__(
             rate_limit_count=request_data.options.rate_limit_count,
             rate_limit_seconds=request_data.options.rate_limit_seconds,

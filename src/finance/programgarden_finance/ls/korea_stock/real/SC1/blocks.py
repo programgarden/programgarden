@@ -1,47 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI SC1 (Stock order execution push).
-
-SC1 is a Real-time WebSocket TR that pushes per-event notifications when
-a stock order is executed (filled).  Subscription is account-keyed
-(``tr_type='1'`` to register, ``'2'`` to unregister); a single SC0..SC4
-registration enables all five order-event streams.
-
-The ``SC1RealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + optional ``tr_key`` — order events are account-scoped, so
-``tr_key`` is typically left blank).  The ``SC1RealResponseBody`` is
-also reused (via inheritance) by:
-
-    * ``SC2RealResponseBody`` — modify-confirm (ordxctptncode='12')
-    * ``SC3RealResponseBody`` — cancel-confirm  (ordxctptncode='13')
-    * ``SC4RealResponseBody`` — order-reject    (ordxctptncode='14')
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - LS-source-declared enums are preserved verbatim:
-        * ``ordxctptncode`` (01=주문 / 02=정정 / 03=취소 / 11=체결 /
-          12=정정확인 / 13=취소확인 / 14=거부);
-        * ``trcode`` (SONAT000=신규 / SONAT001=정정 / SONAT002=취소 /
-          SONAS100=체결확인);
-        * ``ordprcptncode`` (00=지정가 / 03=시장가);
-        * ``ordtrdptncode`` (00=위탁 / 01=신용 / 04=선물대용);
-        * ``ordmktcode`` (10=KOSPI / 20=KOSDAQ);
-        * ``ordptncode`` (01=현금매도 / 02=현금매수);
-        * ``ordcndi`` (0=없음 / 1=IOC / 2=FOK);
-        * ``mgntrncode`` (000=보통);
-        * ``cvrgordtp`` (0=일반 / 1=자동 / 2=지점 / 3=예비주문본주문);
-        * ``bnstp`` (1=매도 / 2=매수);
-    - Other flag / code fields are not declared as a complete enum in
-      the available source — consume as returned by LS.
-    - Several balance / position fields are flagged "실서버 미제공" (not
-      provided on the live server) in the Korean source — preserved
-      verbatim in ``description``.
-    - ``shtnIsuno`` 'A' + 7-digit (stocks) / 'J' + 7-digit (ELW) prefix
-      convention is preserved verbatim.
-    - Decimal scale and currency unit are NOT declared in the available
-      source — examples use illustrative values only.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, Field, PrivateAttr
@@ -51,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class SC1RealRequestHeader(BlockRealRequestHeader):
-    """SC1 real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class SC1RealResponseHeader(BlockRealResponseHeader):
-    """SC1 real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class SC1RealRequestBody(BaseModel):
-    """SC1RealRequestBody — WebSocket subscription envelope for stock order execution push."""
 
     tr_cd: str = Field(
         default="SC1",
@@ -84,10 +37,6 @@ class SC1RealRequestBody(BaseModel):
 
 
 class SC1RealRequest(BaseModel):
-    """SC1 (stock-order execution) real-time subscription request.
-
-    Use ``tr_type='1'`` to register the account, ``'2'`` to unregister.
-    """
     header: SC1RealRequestHeader = Field(
         SC1RealRequestHeader(token="", tr_type="1"),
         title="요청 헤더 (Request header)",
@@ -101,12 +50,6 @@ class SC1RealRequest(BaseModel):
 
 
 class SC1RealResponseBody(BaseModel):
-    """SC1RealResponseBody — stock order execution push payload (~130 fields).
-
-    Inherited by SC2 / SC3 / SC4 RealResponseBody.  ``ordxctptncode`` value
-    differentiates the subtype: '11'=fill, '12'=modify-confirm,
-    '13'=cancel-confirm, '14'=reject.
-    """
 
     grpId: str = Field(..., title="그룹Id (Group ID)", description="Group ID for batched order tracking.", examples=[""])
     trchno: str = Field(..., title="트렌치번호 (Tranche number)", description="Tranche number.", examples=[""])
@@ -325,10 +268,6 @@ class SC1RealResponseBody(BaseModel):
 
 
 class SC1RealResponse(BaseModel):
-    """SC1 (stock-order execution) real-time response.
-
-    Complete response model for SC1 real-time stock order execution data.
-    """
     header: Optional[SC1RealResponseHeader]
     body: Optional[SC1RealResponseBody]
 

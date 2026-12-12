@@ -1,16 +1,8 @@
-"""
-VWAP (거래량가중평균가격) 플러그인
-
-거래량 가중 평균가격. 가격이 VWAP 위면 매수 우위, 아래면 매도 우위.
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, volume, ...}, ...]
-- fields: {direction, band_multiplier}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 
 
 VWAP_SCHEMA = PluginSchema(
@@ -36,6 +28,7 @@ VWAP_SCHEMA = PluginSchema(
             "ge": 0.0,
             "le": 5.0,
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close", "volume"],
@@ -53,6 +46,7 @@ VWAP_SCHEMA = PluginSchema(
             "description": "거래량 가중 평균가격입니다. 가격이 VWAP 위면 매수 우위, 아래면 매도 우위를 나타냅니다. 표준편차 밴드 옵션을 지원합니다.",
             "fields.direction": "가격 위치 (above: VWAP 위, below: VWAP 아래)",
             "fields.band_multiplier": "표준편차 밴드 배수 (0 = 밴드 없음)",
+            **trigger_locale_ko(),
         },
     },
 )
@@ -64,10 +58,6 @@ def calculate_vwap(
     highs: Optional[List[float]] = None,
     lows: Optional[List[float]] = None,
 ) -> Optional[float]:
-    """
-    VWAP 계산: sum(TP * Volume) / sum(Volume)
-    TP = (High + Low + Close) / 3, high/low 없으면 close 사용
-    """
     if not closes or not volumes or len(closes) != len(volumes):
         return None
 
@@ -96,7 +86,6 @@ def calculate_vwap_series(
     lows: Optional[List[float]] = None,
     band_multiplier: float = 0.0,
 ) -> List[Dict[str, Any]]:
-    """VWAP 시계열 + 밴드 계산"""
     if not closes or not volumes:
         return []
 
@@ -125,7 +114,6 @@ def calculate_vwap_series(
         upper_band = None
         lower_band = None
         if band_multiplier > 0 and len(tp_values) > 1:
-            # 누적 표준편차
             mean = sum(tp_values) / len(tp_values)
             variance = sum((x - mean) ** 2 for x in tp_values) / len(tp_values)
             std = variance ** 0.5
@@ -147,7 +135,6 @@ async def vwap_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """VWAP 조건 평가"""
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     volume_field = mapping.get("volume_field", "volume")
@@ -160,6 +147,7 @@ async def vwap_condition(
 
     direction = fields.get("direction", "above")
     band_multiplier = fields.get("band_multiplier", 0.0)
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -272,7 +260,6 @@ async def vwap_condition(
 
         values.append({"symbol": symbol, "exchange": exchange, "time_series": time_series})
 
-        # 최종 VWAP 값
         last_vwap = vwap_series[-1]["vwap"] if vwap_series else 0
         current_close = closes[-1]
 
@@ -285,12 +272,16 @@ async def vwap_condition(
             "lower_band": vwap_series[-1]["lower_band"] if vwap_series else None,
         })
 
+        prev_vwap = vwap_series[-2]["vwap"] if len(vwap_series) >= 2 else None
+        prev_close = closes[-2] if len(closes) >= 2 else None
         if direction == "above":
-            passed_condition = current_close > last_vwap and last_vwap > 0
+            state_now = current_close > last_vwap and last_vwap > 0
+            state_prev = (prev_close > prev_vwap and prev_vwap > 0) if (prev_vwap is not None and prev_close is not None) else None
         else:
-            passed_condition = current_close < last_vwap and last_vwap > 0
+            state_now = current_close < last_vwap and last_vwap > 0
+            state_prev = (prev_close < prev_vwap and prev_vwap > 0) if (prev_vwap is not None and prev_close is not None) else None
 
-        if passed_condition:
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

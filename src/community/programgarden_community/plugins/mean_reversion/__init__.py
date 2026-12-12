@@ -1,18 +1,8 @@
-"""
-Mean Reversion (평균 회귀) 플러그인
-
-가격이 이동평균에서 크게 벗어났을 때 평균으로 회귀할 것을 예상하는 전략입니다.
-- 가격이 MA 아래로 크게 이탈: 과매도 (매수 신호)
-- 가격이 MA 위로 크게 이탈: 과매수 (매도 신호)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, ...}, ...]
-- fields: {ma_period, deviation, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
 from programgarden_core.registry.plugin_registry import PluginCategory, ProductType
+from .._ta_common import apply_trigger, trigger_field_schema, trigger_locale_ko
 import math
 
 
@@ -47,6 +37,7 @@ MEAN_REVERSION_SCHEMA = PluginSchema(
             "description": "oversold: buy when price below MA-threshold, overbought: sell when price above MA+threshold",
             "enum": ["oversold", "overbought"],
         },
+        "trigger": trigger_field_schema(),
     },
     required_data=["data"],
     required_fields=["symbol", "exchange", "date", "close"],
@@ -67,20 +58,19 @@ MEAN_REVERSION_SCHEMA = PluginSchema(
             "fields.ma_period": "이동평균 계산 기간",
             "fields.deviation": "표준편차 배수 (신호 기준)",
             "fields.direction": "방향 (oversold: 과매도 매수, overbought: 과매수 매도)",
+            **trigger_locale_ko(),
         },
     },
 )
 
 
 def calculate_sma(values: List[float], period: int) -> float:
-    """단순 이동평균 계산"""
     if len(values) < period:
         return sum(values) / len(values) if values else 0.0
     return sum(values[-period:]) / period
 
 
 def calculate_std(values: List[float], period: int) -> float:
-    """표준편차 계산"""
     if len(values) < period:
         subset = values
     else:
@@ -99,19 +89,14 @@ def calculate_mean_reversion_series(
     ma_period: int = 20,
     deviation: float = 2.0
 ) -> List[Dict[str, float]]:
-    """
-    평균 회귀 시계열 계산
-
-    Returns:
-        [{"ma": float, "std": float, "upper": float, "lower": float, "deviation_pct": float}, ...]
-    """
     if len(closes) < ma_period:
         return []
 
     results = []
 
+    usable = isinstance(ma_period, int) and ma_period >= 1
     for i in range(ma_period, len(closes) + 1):
-        subset = closes[:i]
+        subset = closes[i - ma_period:i] if usable else closes[:i]
         ma = calculate_sma(subset, ma_period)
         std = calculate_std(subset, ma_period)
 
@@ -138,9 +123,6 @@ async def mean_reversion_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Mean Reversion 조건 평가
-    """
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     date_field = mapping.get("date_field", "date")
@@ -154,6 +136,7 @@ async def mean_reversion_condition(
     ma_period = fields.get("ma_period", 20)
     deviation = fields.get("deviation", 2.0)
     direction = fields.get("direction", "oversold")
+    trigger = fields.get("trigger", "state")
 
     if not data or not isinstance(data, list):
         return {
@@ -165,7 +148,6 @@ async def mean_reversion_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -182,7 +164,6 @@ async def mean_reversion_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -248,7 +229,6 @@ async def mean_reversion_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 평균 회귀 계산
         mr_series = calculate_mean_reversion_series(closes, ma_period, deviation)
 
         if not mr_series:
@@ -266,7 +246,6 @@ async def mean_reversion_condition(
         current_mr = mr_series[-1]
         current_close = closes[-1]
 
-        # time_series 생성
         start_idx = ma_period - 1
         time_series = []
 
@@ -279,12 +258,11 @@ async def mean_reversion_condition(
                 signal = None
                 side = "long"
 
-                # 과매도/과매수 신호
                 if close_price < mr_entry["lower"]:
-                    signal = "buy"  # 과매도
+                    signal = "buy"
                     side = "long"
                 elif close_price > mr_entry["upper"]:
-                    signal = "sell"  # 과매수
+                    signal = "sell"
                     side = "long"
 
                 time_series.append({
@@ -320,13 +298,16 @@ async def mean_reversion_condition(
             "deviation_pct": current_mr["deviation_pct"],
         })
 
-        # 조건 평가
+        prev_mr = mr_series[-2] if len(mr_series) >= 2 else None
+        prev_close = closes[-2] if len(closes) >= 2 else None
         if direction == "oversold":
-            passed_condition = current_close < current_mr["lower"]
-        else:  # overbought
-            passed_condition = current_close > current_mr["upper"]
+            state_now = current_close < current_mr["lower"]
+            state_prev = (prev_close < prev_mr["lower"]) if (prev_mr is not None and prev_close is not None) else None
+        else:
+            state_now = current_close > current_mr["upper"]
+            state_prev = (prev_close > prev_mr["upper"]) if (prev_mr is not None and prev_close is not None) else None
 
-        if passed_condition:
+        if apply_trigger(state_now, state_prev, trigger):
             passed.append(sym_dict)
         else:
             failed.append(sym_dict)

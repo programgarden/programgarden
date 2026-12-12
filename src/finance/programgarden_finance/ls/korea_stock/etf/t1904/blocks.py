@@ -1,48 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1904 (ETF constituents / PDF inquiry / ETF구성종목조회).
-
-t1904 returns the constituent basket (PDF = Portfolio Deposit File) for
-a Korean-market ETF on a specific PDF-application date. The response
-carries:
-
-    - ``OutBlock`` (``cont_block``) — ETF summary block: today-or-not
-      flag, PDF date, ETF current quote (price + sign + change + diff +
-      volume), NAV + previous-day NAV (with direction / change / ratio),
-      sector reference, front-month future reference, benchmark index
-      reference, ETF total NAV (in 100M-KRW units), constituent-issue
-      count, CU share count, cash position, management company,
-      aggregate evaluation / market-cap totals, and the
-      exchange-specific issue code.
-    - ``OutBlock1`` (``block``) — list of per-constituent rows: short
-      code, name, current price + previous-close direction + change +
-      ratio, traded volume, traded value (in 백만 / million KRW units),
-      unit count for index / cash / collateral / contracts, par price /
-      setup-cash amount, evaluation amount, constituent market cap,
-      PDF date, weight in evaluation amount, per-constituent vs.
-      ETF return spread, and the exchange-specific issue code.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Decimal scale and currency unit of price / NAV / cap / weight
-      fields are NOT declared in the source available to this codebase
-      beyond what the source label states (e.g., 백만 = million KRW for
-      ``value``, 억원 = 100M KRW for ``etftotcap``); consume as returned
-      by LS.
-    - ``sign`` direction codes follow the standard LS stock convention
-      ('1' = 상한 / '2' = 상승 / '3' = 보합 / '4' = 하한 / '5' = 하락).
-    - ``sgb`` Literal["1", "2"] — '1' = evaluation amount (평가금액),
-      '2' = security count (증권수). Source declares this enum.
-    - ``chk_tday`` (당일구분) code values are NOT declared in the source
-      available to this codebase; consume as returned by LS. Likely
-      "is the queried PDF date today's basket" but exact code mapping
-      is not asserted.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1904.py``
-      (``shcode='069500'`` = KODEX 200, ``sgb='1'`` = sort by
-      evaluation amount).
-"""
 
 from typing import Literal, Optional
 
@@ -53,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1904RequestHeader(BlockRequestHeader):
-    """t1904 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1904ResponseHeader(BlockResponseHeader):
-    """t1904 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1904InBlock(BaseModel):
-    """t1904InBlock — input block for the ETF constituents / PDF inquiry."""
 
     shcode: str = Field(
         default="",
@@ -102,12 +54,6 @@ class T1904InBlock(BaseModel):
 
 
 class T1904OutBlock(BaseModel):
-    """t1904OutBlock — ETF summary block in the constituents response.
-
-    Decimal scale and currency unit of price / NAV / cap fields beyond
-    the source labels (e.g., 억원 for ``etftotcap``) are NOT declared
-    in the source available to this codebase; consume as returned by LS.
-    """
 
     chk_tday: str = Field(
         default="",
@@ -357,12 +303,6 @@ class T1904OutBlock(BaseModel):
 
 
 class T1904OutBlock1(BaseModel):
-    """t1904OutBlock1 — per-constituent row in the ETF PDF response.
-
-    Decimal scale and currency unit of price / value / cap / weight
-    fields beyond the source labels are NOT declared in the source
-    available to this codebase; consume as returned by LS.
-    """
 
     shcode: str = Field(
         default="",
@@ -484,7 +424,6 @@ class T1904OutBlock1(BaseModel):
 
 
 class T1904Request(BaseModel):
-    """t1904 request envelope."""
 
     header: T1904RequestHeader = T1904RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -505,7 +444,6 @@ class T1904Request(BaseModel):
 
 
 class T1904Response(BaseModel):
-    """t1904 response envelope."""
 
     header: Optional[T1904ResponseHeader] = None
     cont_block: Optional[T1904OutBlock] = None

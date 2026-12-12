@@ -1,21 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI o3121 (Overseas futures/options master list query).
-
-o3121 returns a list of overseas futures and options instrument master records.
-The query supports filtering by market type (futures 'F' or options 'O') and
-optional underlying product code.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses.
-    - Decimal scale, currency unit, multiplier semantics: NOT declared in
-      source; documented accordingly.
-    - Options-specific fields (XrcPrc, OptTpCode, Moneyness, etc.): enum
-      values and semantics documented as declared in source; undeclared
-      values noted accordingly.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_o3121.py``
-      (MktGb='O', BscGdsCd='') plus neutral placeholder values.
-"""
 
 from typing import Dict, List, Literal, Optional
 
@@ -26,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class O3121RequestHeader(BlockRequestHeader):
-    """o3121 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class O3121ResponseHeader(BlockResponseHeader):
-    """o3121 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class O3121InBlock(BaseModel):
-    """o3121InBlock — input block for the overseas futures/options master list query."""
 
     MktGb: Optional[Literal["F", "O"]] = Field(
         default=None,
@@ -61,7 +40,6 @@ class O3121InBlock(BaseModel):
 
 
 class O3121Request(BaseModel):
-    """o3121 full request envelope (header + body + setup options)."""
 
     header: O3121RequestHeader = Field(
         O3121RequestHeader(
@@ -93,11 +71,6 @@ class O3121Request(BaseModel):
 
 
 class O3121OutBlock(BaseModel):
-    """o3121OutBlock — one overseas futures/options instrument master record.
-
-    Decimal scale, currency unit, multiplier, and tick-value semantics are
-    not declared in the source available to this codebase.
-    """
 
     Symbol: str = Field(
         default="",
@@ -377,7 +350,6 @@ class O3121OutBlock(BaseModel):
 
 
 class O3121Response(BaseModel):
-    """o3121 full response envelope."""
 
     header: Optional[O3121ResponseHeader] = Field(
         None,
@@ -417,7 +389,6 @@ class O3121Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

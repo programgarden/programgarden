@@ -21,9 +21,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT8451(TRRequestAbstract, OccursReqAbstract):
-    """
-    LS증권 OpenAPI의 t8451 주식차트(일주월년) API용 클래스입니다.
-    """
 
     def __init__(
         self,
@@ -97,16 +94,6 @@ class TrT8451(TRRequestAbstract, OccursReqAbstract):
         return await self._generic.req_async()
 
     def occurs_req(self, callback: Optional[Callable[[Optional[T8451Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8451Response]:
-        """
-        동기 방식으로 연속 조회를 수행합니다.
-
-        Args:
-            callback: 상태 변경 시 호출될 콜백 함수
-            delay: 연속 조회 간격 (초)
-
-        Returns:
-            list[T8451Response]: 조회된 모든 응답 리스트
-        """
         def _updater(req_data, resp: T8451Response):
             if resp.header is None or resp.block is None:
                 raise ValueError("t8451 response missing continuation data")
@@ -117,16 +104,6 @@ class TrT8451(TRRequestAbstract, OccursReqAbstract):
         return self._generic.occurs_req(_updater, callback=callback, delay=delay)
 
     async def occurs_req_async(self, callback: Optional[Callable[[Optional[T8451Response], RequestStatus], None]] = None, delay: int = 1) -> list[T8451Response]:
-        """
-        비동기 방식으로 연속 조회를 수행합니다.
-
-        Args:
-            callback: 상태 변경 시 호출될 콜백 함수
-            delay: 연속 조회 간격 (초)
-
-        Returns:
-            list[T8451Response]: 조회된 모든 응답 리스트
-        """
         def _updater(req_data, resp: T8451Response):
             if resp.header is None or resp.block is None:
                 raise ValueError("t8451 response missing continuation data")

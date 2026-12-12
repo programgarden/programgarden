@@ -1,26 +1,3 @@
-"""LS Securities OpenAPI CIDBQ03000 overseas futures deposit/balance models.
-
-The response describes account deposit/balance state for ``TrdDt`` and may
-contain individual currency rows and an aggregate target such as ``TOT(USD)``.
-
-Metadata sources:
-    - The LS request/response table supplied by the user on 2026-09-09 defines
-      field labels, string lengths, numeric lengths/scales and account types.
-      These describe the wire format; the model adds no new validation limits.
-    - The supplied response example contains ``TOT(USD)`` and ``rsp_cd="00136"``.
-    - The repository example uses a blank ``TrdDt``. The supplied table does not
-      define that convention or the available historical query period.
-    - The owner clarified on 2026-09-15 that CustmMnyioAmt is the current
-      business day's net deposits/withdrawals, not a cumulative balance.
-      Individual transaction timing and the exact reset clock remain unknown.
-    - Date-specific responses do not establish arithmetic relationships
-      between the P&L and commission fields.
-
-Keep the returned currency target and snapshot fields separate. Do not treat
-snapshot components as independent additions to reported equity without a
-confirmed accounting identity. The labels/example do not establish a formula
-between liquidation P&L, final settlement P&L, valuation P&L and commission.
-"""
 
 from typing import List, Literal, Optional
 
@@ -31,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDBQ03000RequestHeader(BlockRequestHeader):
-    """CIDBQ03000 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDBQ03000ResponseHeader(BlockResponseHeader):
-    """CIDBQ03000 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDBQ03000InBlock1(BaseModel):
-    """CIDBQ03000InBlock1 — input block for overseas futures deposit/balance status query."""
 
     RecCnt: int = Field(
         default=1,
@@ -72,7 +46,6 @@ class CIDBQ03000InBlock1(BaseModel):
 
 
 class CIDBQ03000Request(BaseModel):
-    """CIDBQ03000 full request envelope (header + body + setup options)."""
 
     header: CIDBQ03000RequestHeader = Field(
         CIDBQ03000RequestHeader(
@@ -104,11 +77,6 @@ class CIDBQ03000Request(BaseModel):
 
 
 class CIDBQ03000OutBlock1(BaseModel):
-    """CIDBQ03000OutBlock1 — input echo block with account identity.
-
-    LS echoes the request inputs plus resolved account number and password.
-    The per-currency balance details are in OutBlock2.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -150,14 +118,6 @@ class CIDBQ03000OutBlock1(BaseModel):
 
 
 class CIDBQ03000OutBlock2(BaseModel):
-    """CIDBQ03000OutBlock2 — per-currency deposit/balance detail row (Occurs).
-
-    The supplied example returns a list containing a ``TOT(USD)`` aggregate row.
-    Keep aggregate and individual currency rows separate; summing them can double
-    count the same balance. Numeric lengths/scales describe the wire format,
-    not conversion rates or arithmetic identities. The separately confirmed
-    daily scope of CustmMnyioAmt does not establish an exact reset clock.
-    """
 
     AcntNo: str = Field(
         default="",
@@ -198,10 +158,7 @@ class CIDBQ03000OutBlock2(BaseModel):
         default=0.0,
         title="Customer deposit/withdrawal amount (고객입출금금액)",
         description=(
-            "Net customer deposits/withdrawals for the current business day, "
-            "as confirmed by the owner on 2026-09-15; not cumulative cash or balance. "
-            "This daily snapshot does not identify individual transaction times. "
-            "LS numeric length/scale 19.2 (two decimal places). Currency target: CrcyObjCode."
+            'This daily snapshot does not identify individual transaction times. LS numeric length/scale 19.2 (two decimal places). Currency target: CrcyObjCode.'
         ),
         examples=[5000.0, -2000.0, 0.0],
     )
@@ -328,7 +285,6 @@ class CIDBQ03000OutBlock2(BaseModel):
 
 
 class CIDBQ03000Response(BaseModel):
-    """CIDBQ03000 full response envelope."""
 
     header: Optional[CIDBQ03000ResponseHeader] = Field(
         None,
@@ -366,13 +322,10 @@ class CIDBQ03000Response(BaseModel):
         description="Error message when an exception or HTTP error occurred. None on success.",
     )
     _raw_data: Optional[Response] = PrivateAttr(default=None)
-    # Only whitelisted, non-identity fields used by account snapshot accounting.
-    # Preserve wire numeric precision and distinguish absent values from defaults.
     _account_snapshot_rows: Optional[List[dict]] = PrivateAttr(default=None)
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

@@ -62,15 +62,6 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBQ01400RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ) -> TrCIDBQ01400:
-        """
-        LS openAPI의 CIDBQ01400 해외선물 체결내역개별 조회(주문가능수량)를 조회합니다.
-
-        Args:
-            body (CIDBQ01400InBlock1): 조회를 위한 입력 데이터입니다.
-
-        Returns:
-            TrCIDBQ01400: 조회를 위한 TrCIDBQ01400 인스턴스
-        """
 
         request_data = CIDBQ01400Request(
             body={
@@ -96,7 +87,6 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBQ01500RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ):
-        """해외선물 미결제잔고내역 조회를 조회합니다."""
 
         request_data = CIDBQ01500Request(
             body={
@@ -123,9 +113,6 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBQ01800RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ):
-        """
-        해외선물 주문내역 조회를 조회합니다.
-        """
 
         request_data = CIDBQ01800Request(
             body={
@@ -151,9 +138,6 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBQ02400RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ):
-        """
-        해외선물 주문체결내역 상세 조회를 조회합니다.
-        """
 
         request_data = CIDBQ02400Request(
             body={
@@ -179,9 +163,6 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBQ03000RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ):
-        """
-        해외선물 예수금/잔고현황 조회를 조회합니다.
-        """
 
         request_data = CIDBQ03000Request(
             body={
@@ -207,9 +188,6 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDBQ05300RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ):
-        """
-        해외선물 예탁자산 조회를 조회합니다.
-        """
 
         request_data = CIDBQ05300Request(
             body={
@@ -235,9 +213,6 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         header: Optional[CIDEQ00800RequestHeader] = None,
         options: Optional[SetupOptions] = None,
     ):
-        """
-        해외선물 일자별 미결제 잔고내역조회합니다.
-        """
 
         request_data = CIDEQ00800Request(
             body={
@@ -264,47 +239,8 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
         spec_refresh_hours: int = 6,
         commission_rate: float = 7.5,
         capture_daily_snapshots: bool = False,
+        tick_subscriptions: bool = True,
     ):
-        """
-        계좌 추적기 생성 (보유포지션, 예수금, 미체결 실시간 추적)
-
-        Args:
-            market_client: 시세 API 클라이언트 (overseas_futureoption().market()) - 필수
-                - o3121 종목 명세 조회에 필요
-            real_client: 실시간 클라이언트 (overseas_futureoption().real()) - 필수
-            refresh_interval: API 갱신 주기 (초, 기본 60초)
-            spec_refresh_hours: 종목 명세 갱신 주기 (시간, 기본 6시간)
-            commission_rate: 계약당 수수료 (USD, 편도. 기본 $7.5)
-
-        Returns:
-            FuturesAccountTracker: 계좌 추적기 인스턴스
-
-        Example:
-            ```python
-            # 사용 예시
-            market = overseas_futureoption().market()
-            real = overseas_futureoption().real()
-            await real.connect()
-            
-            tracker = accno.account_tracker(
-                market_client=market,
-                real_client=real,
-                commission_rate=7.5,  # 계약당 $7.5
-            )
-            await tracker.start()
-
-            # 콜백 등록
-            tracker.on_position_change(lambda positions: print(positions))
-            tracker.on_balance_change(lambda balance: print(balance))
-
-            # 종목 명세 조회
-            spec = tracker.get_symbol_spec("NQH25")
-            print(f"Tick Size: {spec.tick_size}, Tick Value: {spec.tick_value}")
-
-            # 종료
-            await tracker.stop()
-            ```
-        """
         from decimal import Decimal
         from ..extension import FuturesAccountTracker
 
@@ -316,6 +252,7 @@ class Accno(metaclass=EnforceKoreanAliasMeta):
             spec_refresh_hours=spec_refresh_hours,
             commission_rate=Decimal(str(commission_rate)),
             capture_daily_snapshots=capture_daily_snapshots,
+            tick_subscriptions=tick_subscriptions,
         )
 
     계좌추적기 = account_tracker

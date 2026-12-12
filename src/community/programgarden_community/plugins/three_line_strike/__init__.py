@@ -1,14 +1,3 @@
-"""
-Three Line Strike (삼선 타격) 플러그인
-
-3연속 같은 방향 캔들 후 반대 방향의 대형 캔들(Strike)이 나타나는 패턴입니다.
-- Bullish: 3연속 음봉 + 4번째 양봉이 전체를 감싸는 패턴 (매수 반전)
-- Bearish: 3연속 양봉 + 4번째 음봉이 전체를 감싸는 패턴 (매도 반전)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, open, high, low, close, ...}, ...]
-- fields: {pattern, min_body_pct}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -61,17 +50,14 @@ THREE_LINE_STRIKE_SCHEMA = PluginSchema(
 
 
 def is_bullish_candle(open_price: float, close_price: float) -> bool:
-    """양봉 여부"""
     return close_price > open_price
 
 
 def is_bearish_candle(open_price: float, close_price: float) -> bool:
-    """음봉 여부"""
     return close_price < open_price
 
 
 def body_ratio(open_price: float, high: float, low: float, close_price: float) -> float:
-    """캔들 몸통 비율 (몸통 크기 / 전체 범위)"""
     total_range = high - low
     if total_range <= 0:
         return 0.0
@@ -83,52 +69,33 @@ def detect_bullish_three_line_strike(
     candles: List[Dict[str, float]],
     min_body_pct: float = 0.3,
 ) -> Dict[str, Any]:
-    """
-    Bullish Three Line Strike 패턴 감지
-
-    3연속 음봉 + 4번째 양봉이 3개 음봉의 시가~종가 전체를 감싸는 패턴
-
-    Args:
-        candles: 최근 4개 캔들 [{open, high, low, close}, ...]
-        min_body_pct: 최소 몸통 비율
-
-    Returns:
-        {detected, confidence, details}
-    """
     if len(candles) < 4:
         return {"detected": False, "confidence": 0, "details": "Insufficient candles"}
 
     c1, c2, c3, c4 = candles[-4], candles[-3], candles[-2], candles[-1]
 
-    # 1~3번째: 연속 음봉
     if not all(is_bearish_candle(c["open"], c["close"]) for c in [c1, c2, c3]):
         return {"detected": False, "confidence": 0, "details": "First 3 candles not all bearish"}
 
-    # 4번째: 양봉
     if not is_bullish_candle(c4["open"], c4["close"]):
         return {"detected": False, "confidence": 0, "details": "4th candle not bullish"}
 
-    # 각 캔들 몸통 비율 확인
     for i, c in enumerate([c1, c2, c3, c4]):
         ratio = body_ratio(c["open"], c["high"], c["low"], c["close"])
         if ratio < min_body_pct:
             return {"detected": False, "confidence": 0, "details": f"Candle {i+1} body ratio {ratio:.2f} < {min_body_pct}"}
 
-    # 연속 하락 확인: 각 음봉의 종가가 이전보다 낮아야 함
     if not (c2["close"] < c1["close"] and c3["close"] < c2["close"]):
         return {"detected": False, "confidence": 0, "details": "Bearish candles not consecutively lower"}
 
-    # 4번째 양봉이 3개 음봉 범위를 감싸는지 확인
-    three_candle_open = c1["open"]  # 첫 음봉의 시가 (가장 높은 시작점)
-    three_candle_close = c3["close"]  # 마지막 음봉의 종가 (가장 낮은 끝점)
+    three_candle_open = c1["open"]
+    three_candle_close = c3["close"]
 
-    # Strike candle: 시가가 3번째 캔들 종가 이하, 종가가 1번째 캔들 시가 이상
     engulfing = c4["open"] <= three_candle_close and c4["close"] >= three_candle_open
 
     if not engulfing:
         return {"detected": False, "confidence": 0, "details": "4th candle does not engulf all 3"}
 
-    # 신뢰도 계산
     strike_body = abs(c4["close"] - c4["open"])
     three_range = abs(three_candle_open - three_candle_close)
     confidence = min(strike_body / three_range, 2.0) / 2.0 if three_range > 0 else 0.5
@@ -144,45 +111,33 @@ def detect_bearish_three_line_strike(
     candles: List[Dict[str, float]],
     min_body_pct: float = 0.3,
 ) -> Dict[str, Any]:
-    """
-    Bearish Three Line Strike 패턴 감지
-
-    3연속 양봉 + 4번째 음봉이 3개 양봉의 시가~종가 전체를 감싸는 패턴
-    """
     if len(candles) < 4:
         return {"detected": False, "confidence": 0, "details": "Insufficient candles"}
 
     c1, c2, c3, c4 = candles[-4], candles[-3], candles[-2], candles[-1]
 
-    # 1~3번째: 연속 양봉
     if not all(is_bullish_candle(c["open"], c["close"]) for c in [c1, c2, c3]):
         return {"detected": False, "confidence": 0, "details": "First 3 candles not all bullish"}
 
-    # 4번째: 음봉
     if not is_bearish_candle(c4["open"], c4["close"]):
         return {"detected": False, "confidence": 0, "details": "4th candle not bearish"}
 
-    # 각 캔들 몸통 비율 확인
     for i, c in enumerate([c1, c2, c3, c4]):
         ratio = body_ratio(c["open"], c["high"], c["low"], c["close"])
         if ratio < min_body_pct:
             return {"detected": False, "confidence": 0, "details": f"Candle {i+1} body ratio {ratio:.2f} < {min_body_pct}"}
 
-    # 연속 상승 확인: 각 양봉의 종가가 이전보다 높아야 함
     if not (c2["close"] > c1["close"] and c3["close"] > c2["close"]):
         return {"detected": False, "confidence": 0, "details": "Bullish candles not consecutively higher"}
 
-    # 4번째 음봉이 3개 양봉 범위를 감싸는지 확인
-    three_candle_open = c1["open"]  # 첫 양봉의 시가 (가장 낮은 시작점)
-    three_candle_close = c3["close"]  # 마지막 양봉의 종가 (가장 높은 끝점)
+    three_candle_open = c1["open"]
+    three_candle_close = c3["close"]
 
-    # Strike candle: 시가가 3번째 캔들 종가 이상, 종가가 1번째 캔들 시가 이하
     engulfing = c4["open"] >= three_candle_close and c4["close"] <= three_candle_open
 
     if not engulfing:
         return {"detected": False, "confidence": 0, "details": "4th candle does not engulf all 3"}
 
-    # 신뢰도 계산
     strike_body = abs(c4["close"] - c4["open"])
     three_range = abs(three_candle_close - three_candle_open)
     confidence = min(strike_body / three_range, 2.0) / 2.0 if three_range > 0 else 0.5
@@ -200,9 +155,6 @@ async def three_line_strike_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    Three Line Strike 조건 평가
-    """
     mapping = field_mapping or {}
     open_field = mapping.get("open_field", "open")
     high_field = mapping.get("high_field", "high")
@@ -226,7 +178,6 @@ async def three_line_strike_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -243,7 +194,6 @@ async def three_line_strike_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -265,7 +215,7 @@ async def three_line_strike_condition(
     symbol_results = []
     values = []
 
-    min_required = 4  # 최소 4일 필요
+    min_required = 4
 
     detect_fn = detect_bullish_three_line_strike if pattern == "bullish" else detect_bearish_three_line_strike
 
@@ -302,7 +252,6 @@ async def three_line_strike_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # 캔들 데이터 추출
         candles = []
         for row in rows_sorted:
             try:
@@ -327,7 +276,6 @@ async def three_line_strike_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # time_series: 4개씩 슬라이딩 윈도우로 패턴 감지
         time_series = []
 
         for i in range(len(rows_sorted)):
@@ -374,7 +322,6 @@ async def three_line_strike_condition(
             "time_series": time_series,
         })
 
-        # 마지막 윈도우의 결과
         last_window = candles[-4:]
         last_result = detect_fn(last_window, min_body_pct)
 

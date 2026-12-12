@@ -74,9 +74,6 @@ logger = logging.getLogger(__name__)
 
 
 class Real(RealRequestAbstract, BaseReal):
-    """
-    LS증권 OpenAPI 실시간 클래스 (해외선물옵션)
-    """
 
     def __init__(
         self,
@@ -102,35 +99,24 @@ class Real(RealRequestAbstract, BaseReal):
         if not token_manager:
             raise ValueError("token_manager is required")
         self.token_manager = token_manager
-        self._tc123_connect = False  # 해외선물 주문 구독 상태
+        self._tc123_connect = False
 
     def _account_event_registrations(self):
-        """해외선물 계좌 실시간(TC1/TC2/TC3) 한 가족만 재연결 재등록 대상으로 둡니다."""
         return [("_tc123_connect", self._add_real_order)]
 
     def _add_real_order(self):
-        """해외선물 주문 실시간 구독 (TC1/TC2/TC3)
-        
-        TC1: 주문접수(HO01 ACK / HO04 Pending), TC2: 주문응답(HO02 확인 / HO03 거부),
-        TC3: 주문체결(CH01). 가이드 apis[30] svc_id 정의 기준이며, TC2 는 체결이 아닙니다.
-        어떤 것으로 요청해도 증권사에서 전부 자동 등록되므로 한 번만 요청합니다.
-        """
-        import asyncio
-        import json
-        
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
         if self._ws is None:
             raise RuntimeError("WebSocket is not connected")
 
-        # TC1, TC2, TC3 중 하나로 요청하면 모두 자동 등록됨
         if self._tc123_connect is False:
-            self._tc123_connect = True  # 중복 등록 방지
+            self._tc123_connect = True
             req = TC1RealRequest(
                 header=TC1RealRequestHeader(
                     token=self._token_manager.access_token,
-                    tr_type="1"  # 1: 등록
+                    tr_type="1"
                 ),
                 body=TC1RealRequestBody(
                     tr_cd="TC1",
@@ -142,23 +128,9 @@ class Real(RealRequestAbstract, BaseReal):
                 "[해외선물 Real] TC1/TC2/TC3 주문 실시간 구독 요청: tr_cd=%s tr_type=%s tr_key=%r",
                 req.body.tr_cd, req.header.tr_type, req.body.tr_key,
             )
-            asyncio.create_task(self._ws.send(json.dumps(req_dict)))
+            self._send_frame(req_dict)
 
     def _remove_real_order(self):
-        """해외선물 주문 실시간 해제 (TC1/TC2/TC3 계좌해제, ``tr_type="2"``)
-
-        마지막 리스너가 빠질 때(`_on_remove_message`) 호출됩니다. 등록돼 있을 때만
-        한 번 보내고 플래그를 내립니다. 본문은 등록과 같은 ``tr_cd="TC1"``,
-        ``tr_key=""`` 입니다 — 가이드 apis[30] 은 ``tr_cd`` 를 필수 필드로, ``tr_key``
-        만 "계좌등록/해제 일 경우 필수값 아님"으로 둡니다.
-
-        Phase-0 F2(LS 모의 해외선물, 2026-10-15): 한 소켓에서 이 해제를 보내면 그
-        소켓만 이벤트가 끊기고, 같은 토큰으로 등록한 다른 소켓은 계속 받았습니다.
-        실계좌에서는 관측하지 않았습니다.
-        """
-        import asyncio
-        import json
-
         if not self._connected_event.is_set():
             raise RuntimeError("WebSocket is not connected")
 
@@ -169,7 +141,7 @@ class Real(RealRequestAbstract, BaseReal):
             req = TC1RealRequest(
                 header=TC1RealRequestHeader(
                     token=self._token_manager.access_token,
-                    tr_type="2"  # 2: 계좌해제
+                    tr_type="2"
                 ),
                 body=TC1RealRequestBody(
                     tr_cd="TC1",
@@ -181,7 +153,7 @@ class Real(RealRequestAbstract, BaseReal):
                 "[해외선물 Real] TC1/TC2/TC3 주문 실시간 해제 요청: tr_cd=%s tr_type=%s",
                 req.body.tr_cd, req.header.tr_type,
             )
-            asyncio.create_task(self._ws.send(json.dumps(req_dict)))
+            self._send_frame(req_dict)
             self._tc123_connect = False
 
     @require_korean_alias

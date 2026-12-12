@@ -1,9 +1,3 @@
-"""Persist positively linked terminal cancellations, separately from executions.
-
-Only the observed COSAQ00102 unfilled-original/cancel-child pattern is accepted.
-An acknowledgement, an absent pending row, a name or CnfQty alone is insufficient.
-Partial cancellation recovery remains held until its broker semantics are verified.
-"""
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -78,7 +72,6 @@ def cancellation_quantity(conn, tracker, day, number, symbol, side):
 
 
 def record_cancellations(tracker, cancellations):
-    """Validate the entire batch against owned orders and atomically persist it."""
     with sqlite3.connect(tracker.db_path) as conn:
         conn.execute("BEGIN IMMEDIATE")
         initialize_cancellations(conn)

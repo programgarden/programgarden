@@ -23,10 +23,6 @@ logger = logging.getLogger("programgarden.ls.overseas_stock.accno.COSOQ02701")
 
 
 class TrCOSOQ02701(TRAccnoAbstract):
-    """LS OpenAPI의 COSOQ02701 외화 예수금 및 주문 가능 금액을 조회하는 클래스입니다.
-
-    Uses GenericTR for consistent behavior and error propagation.
-    """
 
     def __init__(self, request_data: COSOQ02701Request):
         super().__init__(

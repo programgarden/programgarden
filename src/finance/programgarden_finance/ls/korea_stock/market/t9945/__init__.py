@@ -20,9 +20,6 @@ from programgarden_finance.ls.status import RequestStatus
 
 
 class TrT9945(TRRequestAbstract, RetryReqAbstract):
-    """
-    LS증권 OpenAPI의 t9945 주식마스터조회API용 클래스입니다.
-    """
 
     def __init__(
         self,

@@ -1,26 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CDPCQ04700 (Account Transaction History).
-
-CDPCQ04700 returns the account transaction history (deposit / withdrawal /
-trade ledger) for a date range. The reviewed REST contract has five blocks:
-    - ``CDPCQ04700OutBlock1`` (block1): echo-back of the input parameters.
-    - ``CDPCQ04700OutBlock2`` (block2): summary — account display name and
-      record count.
-    - ``CDPCQ04700OutBlock3`` (block3): per-transaction detail rows
-      including transaction date, classification, summary text, quantity /
-      amount, fees and taxes.
-    - ``CDPCQ04700OutBlock4`` (block4): PnL/turnover/commission summary.
-    - ``CDPCQ04700OutBlock5`` (block5): inflow/outflow/trade summary.
-
-The schema is not evidence that LS populates every field for every account or
-query. Check raw_payload and model_fields_set before treating a value as an
-observed fact. Missing, null, blank and explicit zero are distinct. In particular,
-aggregate MnyinAmt alone does not establish a USD deposit. See
-``docs/cdpcq04700_contract.md`` for the source and remaining live-evidence gaps.
-
-Field descriptions follow LS official spec wording. Korean field labels
-(한글명) are appended in parentheses so AI chatbots can map between English
-descriptions and Korean LS documentation.
-"""
 
 from copy import deepcopy
 from decimal import Decimal
@@ -33,23 +10,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CDPCQ04700RequestHeader(BlockRequestHeader):
-    """CDPCQ04700 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CDPCQ04700ResponseHeader(BlockResponseHeader):
-    """CDPCQ04700 response header. Standard LS response header schema."""
     pass
 
 
 class CDPCQ04700InBlock1(BaseModel):
-    """CDPCQ04700InBlock1 — input block for account transaction history.
-
-    Specify the date range with ``QrySrtDt`` / ``QryEndDt`` (YYYYMMDD).
-    The default asset-class filter is domestic stock. The official contract
-    also declares 05 (overseas stock), but actual account/field coverage must be
-    verified separately. Use 00 only when an all-asset query is intended.
-    """
 
     RecCnt: int = Field(default=1, description="Record count in the official REST request example.")
     QryTp: str = Field(
@@ -141,7 +109,6 @@ class CDPCQ04700InBlock1(BaseModel):
 
 
 class CDPCQ04700Request(BaseModel):
-    """CDPCQ04700 full request envelope (header + body + setup options)."""
 
     header: CDPCQ04700RequestHeader = CDPCQ04700RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -158,21 +125,14 @@ class CDPCQ04700Request(BaseModel):
         on_rate_limit="wait",
         rate_limit_key="CDPCQ04700",
     )
-    """Pre-execution setup options (rate limit, retry behavior)."""
 
 
 class _ResponseBlock(BaseModel):
-    """Keep undocumented fields for diagnostics; presence is model_fields_set.
-
-    Existing defaults remain compatible. A default value is not a broker fact.
-    Extra fields are preserved, not declared validated financial evidence.
-    """
 
     model_config = ConfigDict(extra="allow")
 
 
 class CDPCQ04700OutBlock1(_ResponseBlock):
-    """CDPCQ04700OutBlock1 — input echo-back block."""
 
     QryTp: str = Field(
         default="0",
@@ -229,17 +189,11 @@ class CDPCQ04700OutBlock1(_ResponseBlock):
         examples=["", "A005930"],
     )
 
-    # Additional fields from the reviewed official REST contract.
     RecCnt: int | Literal[""] | None = Field(default=None, title="레코드갯수",
         description="Broker-reported RecCnt. Documented length 5; actual population and currency semantics are not guaranteed.")
 
 
 class CDPCQ04700OutBlock2(_ResponseBlock):
-    """CDPCQ04700OutBlock2 — transaction history summary block.
-
-    Returns the account display name and the count of transaction records
-    returned for the requested date range.
-    """
 
     RecCnt: int | Literal[""] | None = Field(
         default=0,
@@ -256,12 +210,6 @@ class CDPCQ04700OutBlock2(_ResponseBlock):
 
 
 class CDPCQ04700OutBlock3(_ResponseBlock):
-    """CDPCQ04700OutBlock3 — per-transaction detail row.
-
-    Each row describes one transaction (deposit / withdrawal / trade
-    settlement) with quantity, amount, fees and taxes. Trade rows additionally
-    populate the symbol, side, quantity and unit price fields.
-    """
 
     TrdDt: str = Field(
         default="",
@@ -367,7 +315,6 @@ class CDPCQ04700OutBlock3(_ResponseBlock):
         examples=[0.0, 70_000.0, 250_000.0],
     )
 
-    # Additional fields from the reviewed official REST contract.
     AcntNo: str | None = Field(default=None, title="계좌번호",
         description="Broker-reported AcntNo. Documented length 20; actual population and currency semantics are not guaranteed.")
     SmryNo: str | None = Field(default=None, title="적요번호",
@@ -505,7 +452,6 @@ class CDPCQ04700OutBlock3(_ResponseBlock):
 
 
 class CDPCQ04700OutBlock4(_ResponseBlock):
-    """Optional broker summary; missing values are not verified zero amounts."""
 
     RecCnt: int | Literal[""] | None = Field(default=None, title="레코드갯수",
         description="Broker-reported RecCnt. Documented length 5; actual population and currency semantics are not guaranteed.")
@@ -518,7 +464,6 @@ class CDPCQ04700OutBlock4(_ResponseBlock):
 
 
 class CDPCQ04700OutBlock5(_ResponseBlock):
-    """Optional broker summary; missing values are not verified zero amounts."""
 
     RecCnt: int | Literal[""] | None = Field(default=None, title="레코드갯수",
         description="Broker-reported RecCnt. Documented length 5; actual population and currency semantics are not guaranteed.")
@@ -557,7 +502,6 @@ class CDPCQ04700OutBlock5(_ResponseBlock):
 
 
 class CDPCQ04700Response(BaseModel):
-    """CDPCQ04700 full API response envelope."""
 
     header: Optional[CDPCQ04700ResponseHeader] = None
     block1: Optional[CDPCQ04700OutBlock1] = Field(
@@ -587,12 +531,6 @@ class CDPCQ04700Response(BaseModel):
 
     @property
     def raw_payload(self) -> Any:
-        """Original JSON copy for presence/blank/zero checks; may contain private account data.
-
-        May retain a malformed non-object envelope for diagnostics. Excluded
-        from model_dump/repr. Never print or publish without redaction.
-        Actual currency coverage and deposit semantics still require observation.
-        """
         return deepcopy(self._raw_payload)
 
 

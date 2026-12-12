@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1422 (상/하한 / upper-lower limit hit screen).
-
-t1422 returns the list of Korean stock issues currently hitting the daily
-upper or lower price limit. Filters include market division (KOSPI / KOSDAQ),
-prior-day vs. today flag, target-exclusion bitmasks, price/volume ranges, and
-exchange division (KRX / NXT / unified). Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``jc_num`` (target-exclusion bitmask) bit semantics are NOT declared
-      in the available source; consume as returned by LS.
-    - ``last`` (최종진입) value semantics not declared; opaque LS-defined.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1422RequestHeader(BlockRequestHeader):
-    """t1422 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1422ResponseHeader(BlockResponseHeader):
-    """t1422 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1422InBlock(BaseModel):
-    """t1422InBlock — input block for the upper-lower limit hit screen."""
 
     qrygb: Literal["1", "2"] = Field(
         ...,
@@ -100,7 +80,6 @@ class T1422InBlock(BaseModel):
 
 
 class T1422Request(BaseModel):
-    """t1422 request envelope."""
 
     header: T1422RequestHeader = T1422RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -120,7 +99,6 @@ class T1422Request(BaseModel):
 
 
 class T1422OutBlock(BaseModel):
-    """t1422OutBlock — continuation block (record count + paging cursor)."""
 
     cnt: int = Field(
         ...,
@@ -137,7 +115,6 @@ class T1422OutBlock(BaseModel):
 
 
 class T1422OutBlock1(BaseModel):
-    """t1422OutBlock1 — per-issue limit-hit row."""
 
     hname: str = Field(
         ...,
@@ -226,7 +203,6 @@ class T1422OutBlock1(BaseModel):
 
 
 class T1422Response(BaseModel):
-    """t1422 response envelope."""
 
     header: Optional[T1422ResponseHeader]
     cont_block: Optional[T1422OutBlock] = Field(

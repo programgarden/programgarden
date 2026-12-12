@@ -1,34 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI COSOQ02701 (Overseas Foreign-Currency Deposit & Orderable Amount).
-
-COSOQ02701 returns the foreign-currency deposit / settlement amounts and
-the orderable amount available against an overseas stock account, broken
-down into:
-
-    - OutBlock1: input echo (account / currency).
-    - OutBlock2: D+1 .. D+4 settlement / estimated-deposit / estimated-
-      exchangeable amount projections.
-    - OutBlock3: per-country / per-currency deposit + orderable amount
-      detail.
-    - OutBlock4: KRW deposit, withdrawable amount, KRW pre-exchange
-      orderable amount, overseas margin.
-    - OutBlock5: domestic / foreign-resident classification code.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated
-      into English. Korean source label is appended in parentheses for
-      AI chatbot Korean↔English mapping.
-    - Field length, currency unit, decimal scale, and the precise day
-      offset for the ``…1 / …2 / …3 / …4`` suffixed projection fields
-      are NOT declared in the source available to this codebase. The
-      common LS convention is ``1 = D+1``, ``2 = D+2``, ``3 = D+3``,
-      ``4 = D+4``, but this is not asserted as ground truth in this
-      module. Consume each value as returned by LS.
-    - ``examples`` come from
-      ``src/finance/example/overseas_stock/run_cosoq02701.py`` where
-      present, plus safe placeholder values
-      (``"12345678901"`` for account numbers — never real accounts).
-"""
 
 from typing import List, Literal, Optional
 
@@ -39,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class COSOQ02701RequestHeader(BlockRequestHeader):
-    """COSOQ02701 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class COSOQ02701ResponseHeader(BlockResponseHeader):
-    """COSOQ02701 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class COSOQ02701InBlock1(BaseModel):
-    """COSOQ02701InBlock1 — input block for foreign-currency deposit & orderable amount."""
 
     RecCnt: int = Field(
         default=1,
@@ -70,7 +36,6 @@ class COSOQ02701InBlock1(BaseModel):
 
 
 class COSOQ02701Request(BaseModel):
-    """COSOQ02701 full request envelope (header + body + setup options)."""
     header: COSOQ02701RequestHeader = Field(
         COSOQ02701RequestHeader(
             content_type="application/json; charset=utf-8",
@@ -101,11 +66,6 @@ class COSOQ02701Request(BaseModel):
 
 
 class COSOQ02701OutBlock1(BaseModel):
-    """COSOQ02701OutBlock1 — input echo block.
-
-    LS echoes the InBlock1 inputs back along with the account number.
-    The actual data lives in OutBlock2 / 3 / 4 / 5.
-    """
     RecCnt: int = Field(
         default=0,
         title="레코드갯수 (Record count)",
@@ -136,12 +96,6 @@ class COSOQ02701OutBlock1(BaseModel):
 
 
 class COSOQ02701OutBlock2(BaseModel):
-    """COSOQ02701OutBlock2 — multi-day settlement / deposit / exchange projections.
-
-    Each ``…1 / …2 / …3 / …4`` suffixed field set covers a successive
-    settlement day. The exact day offset (commonly D+1 .. D+4 in LS
-    products) is not asserted in this module — consume as returned by LS.
-    """
     CrcyCode: str = Field(
         default="",
         title="통화코드 (Currency code)",
@@ -251,12 +205,6 @@ class COSOQ02701OutBlock2(BaseModel):
 
 
 class COSOQ02701OutBlock3(BaseModel):
-    """COSOQ02701OutBlock3 — per-country / per-currency deposit + orderable amount detail.
-
-    One row per country / currency for which the account holds funds.
-    Decimal scale not declared in available source — consume as returned
-    by LS.
-    """
     CntryNm: str = Field(
         default="",
         title="국가명 (Country name)",
@@ -329,13 +277,6 @@ class COSOQ02701OutBlock3(BaseModel):
 
 
 class COSOQ02701OutBlock4(BaseModel):
-    """COSOQ02701OutBlock4 — KRW deposit & overseas-margin summary.
-
-    Note on integer typing: ``WonDpsBalAmt`` / ``MnyoutAbleAmt`` /
-    ``WonPrexchAbleAmt`` are declared ``int`` in this SDK matching LS
-    response shape. Decimal precision is not preserved if LS ever returns
-    fractional KRW amounts; consume as returned by LS.
-    """
     RecCnt: int = Field(
         default=0,
         title="레코드갯수 (Record count)",
@@ -372,7 +313,6 @@ class COSOQ02701OutBlock4(BaseModel):
 
 
 class COSOQ02701OutBlock5(BaseModel):
-    """COSOQ02701OutBlock5 — domestic / foreign-resident classification code."""
     RecCnt: int = Field(
         default=0,
         title="레코드갯수 (Record count)",
@@ -391,7 +331,6 @@ class COSOQ02701OutBlock5(BaseModel):
 
 
 class COSOQ02701Response(BaseModel):
-    """COSOQ02701 full response envelope."""
     header: Optional[COSOQ02701ResponseHeader] = Field(
         None,
         title="응답 헤더 (Response header)",
@@ -446,7 +385,6 @@ class COSOQ02701Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

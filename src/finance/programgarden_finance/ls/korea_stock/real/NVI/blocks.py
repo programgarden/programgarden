@@ -1,31 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI NVI (NXT VI trigger / release).
-
-NVI is a Real-time WebSocket TR that pushes Volatility Interruption (VI)
-trigger / release events for NXT (Next Trading System)-listed stocks.
-The ``NVIRealRequestBody`` carries the WebSocket subscription envelope
-(``tr_cd`` + ``tr_key``); the ``NVIRealResponseBody`` carries the
-per-event push payload — VI type, reference prices (int), trigger price
-(int), short code, time, exchange name and the exchange-prefixed short
-code.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-the 2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English.  Korean source label is appended in parentheses inside
-      ``title``.
-    - ``vi_gubun`` enum (0=release, 1=static trigger, 2=dynamic trigger,
-      3=static&dynamic) is preserved verbatim from the in-codebase Korean
-      source.
-    - Reference-price "0 means N/A" / trigger-price "0 means release"
-      semantics mirror existing in-codebase observations and are
-      preserved verbatim — observed behaviour, not inferred.
-    - Decimal scale and currency unit are NOT declared in the available
-      source — examples use illustrative values only.
-    - ``tr_key`` is padded to 10 characters: ``'N'`` + 6-digit code +
-      3 trailing spaces.  Use ``'0000000000'`` (10 zeros) to subscribe
-      to events for all NXT stocks.  ``examples`` mirror the example
-      script (``src/finance/example/korea_stock/real_NVI.py``).
-"""
 
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -35,17 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class NVIRealRequestHeader(BlockRealRequestHeader):
-    """NVI real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class NVIRealResponseHeader(BlockRealResponseHeader):
-    """NVI real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class NVIRealRequestBody(BaseModel):
-    """NVIRealRequestBody — WebSocket subscription envelope for NXT VI push."""
 
     tr_cd: str = Field(
         default="NVI",
@@ -79,11 +48,6 @@ class NVIRealRequestBody(BaseModel):
 
 
 class NVIRealRequest(BaseModel):
-    """(NXT) VI발동해제(NVI) 실시간 등록/해제 요청.
-
-    Use ``tr_type='3'`` to subscribe, ``'4'`` to unsubscribe.  Set
-    ``tr_key='0000000000'`` to receive VI events for all NXT stocks.
-    """
     header: NVIRealRequestHeader = Field(
         NVIRealRequestHeader(token="", tr_type="3"),
         title="요청 헤더 (Request header)",
@@ -97,7 +61,6 @@ class NVIRealRequest(BaseModel):
 
 
 class NVIRealResponseBody(BaseModel):
-    """NVIRealResponseBody — NXT VI trigger / release push payload (9 fields)."""
 
     vi_gubun: str = Field(
         ...,
@@ -113,9 +76,7 @@ class NVIRealResponseBody(BaseModel):
         ...,
         title="정적VI발동기준가격 (Static VI reference price)",
         description=(
-            "Static VI reference (base) price. 0 indicates N/A — observed "
-            "behaviour, preserved verbatim from the in-codebase Korean "
-            "source. Decimal scale not declared in available source."
+            'Static VI reference (base) price. Decimal scale not declared in available source.'
         ),
         examples=[0, 73500],
     )
@@ -172,10 +133,6 @@ class NVIRealResponseBody(BaseModel):
 
 
 class NVIRealResponse(BaseModel):
-    """(NXT) VI발동해제(NVI) 실시간 응답.
-
-    Complete response model for NVI real-time NXT VI event data.
-    """
     header: Optional[NVIRealResponseHeader]
     body: Optional[NVIRealResponseBody]
 

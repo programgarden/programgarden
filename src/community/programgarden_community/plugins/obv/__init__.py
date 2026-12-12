@@ -1,16 +1,3 @@
-"""
-OBV (On-Balance Volume) 플러그인
-
-거래량을 기반으로 추세를 확인합니다.
-- 가격 상승 시: 거래량 추가
-- 가격 하락 시: 거래량 차감
-- OBV > OBV MA: 상승 추세 (매수세 우위)
-- OBV < OBV MA: 하락 추세 (매도세 우위)
-
-입력 형식:
-- data: 플랫 배열 [{symbol, exchange, date, close, volume, ...}, ...]
-- fields: {ma_period, direction}
-"""
 
 from typing import List, Dict, Any, Optional
 from programgarden_core.registry import PluginSchema
@@ -61,16 +48,6 @@ OBV_SCHEMA = PluginSchema(
 
 
 def calculate_obv(closes: List[float], volumes: List[float]) -> float:
-    """
-    OBV 계산
-
-    Args:
-        closes: 종가 배열
-        volumes: 거래량 배열
-
-    Returns:
-        현재 OBV 값
-    """
     if len(closes) < 2 or len(volumes) < 2:
         return 0.0
 
@@ -81,7 +58,6 @@ def calculate_obv(closes: List[float], volumes: List[float]) -> float:
             obv += volumes[i]
         elif closes[i] < closes[i-1]:
             obv -= volumes[i]
-        # closes[i] == closes[i-1] 이면 변화 없음
 
     return obv
 
@@ -91,16 +67,10 @@ def calculate_obv_series(
     volumes: List[float],
     ma_period: int = 20
 ) -> List[Dict[str, float]]:
-    """
-    OBV 시계열 계산
-
-    Returns:
-        [{"obv": float, "obv_ma": float}, ...]
-    """
     if len(closes) < 2 or len(volumes) < 2:
         return []
 
-    obv_values = [0.0]  # 첫 번째 OBV는 0
+    obv_values = [0.0]
 
     for i in range(1, len(closes)):
         prev_obv = obv_values[-1]
@@ -111,12 +81,10 @@ def calculate_obv_series(
         else:
             obv_values.append(prev_obv)
 
-    # OBV MA 계산
     results = []
     for i in range(len(obv_values)):
         obv = obv_values[i]
 
-        # MA 계산 (충분한 데이터가 있을 때만)
         if i >= ma_period - 1:
             obv_ma = sum(obv_values[i - ma_period + 1:i + 1]) / ma_period
         else:
@@ -136,18 +104,6 @@ async def obv_condition(
     field_mapping: Optional[Dict[str, str]] = None,
     symbols: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, Any]:
-    """
-    OBV 조건 평가
-
-    Args:
-        data: 플랫 배열 데이터
-        fields: {ma_period, direction}
-        field_mapping: 필드명 매핑
-        symbols: 평가할 종목 리스트
-
-    Returns:
-        {passed_symbols, failed_symbols, symbol_results, values, result}
-    """
     mapping = field_mapping or {}
     close_field = mapping.get("close_field", "close")
     volume_field = mapping.get("volume_field", "volume")
@@ -171,7 +127,6 @@ async def obv_condition(
             "analysis": {"error": "No data provided"},
         }
 
-    # 종목별 데이터 그룹화
     symbol_data_map: Dict[str, List[Dict]] = {}
     symbol_exchange_map: Dict[str, str] = {}
 
@@ -188,7 +143,6 @@ async def obv_condition(
 
         symbol_data_map[sym].append(row)
 
-    # 평가할 종목 결정
     if symbols:
         target_symbols = []
         for s in symbols:
@@ -257,7 +211,6 @@ async def obv_condition(
             values.append({"symbol": symbol, "exchange": exchange, "time_series": []})
             continue
 
-        # OBV 계산
         obv_series = calculate_obv_series(closes, volumes, ma_period)
 
         if not obv_series:
@@ -276,7 +229,6 @@ async def obv_condition(
         obv_val = current_obv["obv"]
         obv_ma = current_obv["obv_ma"]
 
-        # time_series 생성
         time_series = []
 
         for i, obv_entry in enumerate(obv_series):
@@ -286,7 +238,6 @@ async def obv_condition(
                 signal = None
                 side = "long"
 
-                # 신호 생성
                 is_bullish = obv_entry["obv"] > obv_entry["obv_ma"]
 
                 if is_bullish:
@@ -322,12 +273,11 @@ async def obv_condition(
             "obv_ma": obv_ma,
         })
 
-        # 조건 평가
         is_bullish = obv_val > obv_ma
 
         if direction == "bullish":
             passed_condition = is_bullish
-        else:  # bearish
+        else:
             passed_condition = not is_bullish
 
         if passed_condition:

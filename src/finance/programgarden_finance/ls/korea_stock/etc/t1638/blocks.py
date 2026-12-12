@@ -1,26 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1638 (Domestic Stock per-issue order-book balance / pre-announcement ranking).
-
-t1638 returns a ranking of issues by the requested sort criterion: market
-cap weight, net buy/sell open quantity (top/bottom), buy/sell open
-quantity, or buy/sell pre-announced quantity (사전공시수량). Used for
-pre-market and intraday order-flow ranking analysis.
-
-Response carries:
-    - ``OutBlock`` (``block``) — list of ranking rows. Each row carries the
-      issue's price, change, market-cap weight, net buy/sell open quantity,
-      buy/sell open quantity, and buy/sell pre-announced quantity.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - Decimal scale of price / market-cap fields and time ordering of rows
-      are NOT declared in the source available to this codebase; consume
-      as returned by LS.
-    - ``examples`` for ``InBlock`` come from
-      ``src/finance/example/korea_stock/run_t1638.py``.
-"""
 
 from typing import Literal, Optional
 
@@ -31,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1638RequestHeader(BlockRequestHeader):
-    """t1638 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1638ResponseHeader(BlockResponseHeader):
-    """t1638 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1638InBlock(BaseModel):
-    """t1638InBlock — input block for the per-issue order-book balance / pre-announcement ranking query."""
 
     gubun1: Literal["1", "2"] = Field(
         ...,
@@ -83,13 +57,6 @@ class T1638InBlock(BaseModel):
 
 
 class T1638OutBlock(BaseModel):
-    """t1638OutBlock — per-issue ranking row.
-
-    Decimal scale of price / market-cap fields and time ordering of rows
-    are NOT declared in the source available to this codebase; consume as
-    returned by LS. Net buy/sell open quantity (``obuyvol``) can take any
-    sign — positive, negative, and zero examples preserved.
-    """
 
     rank: int = Field(
         default=0,
@@ -189,7 +156,6 @@ class T1638OutBlock(BaseModel):
 
 
 class T1638Request(BaseModel):
-    """t1638 request envelope."""
 
     header: T1638RequestHeader = T1638RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -210,7 +176,6 @@ class T1638Request(BaseModel):
 
 
 class T1638Response(BaseModel):
-    """t1638 response envelope."""
 
     header: Optional[T1638ResponseHeader] = None
     block: list[T1638OutBlock] = []

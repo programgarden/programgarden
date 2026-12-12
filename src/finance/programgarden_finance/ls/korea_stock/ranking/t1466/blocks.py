@@ -1,29 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1466 (전일동시간대비거래급증 / volume-surge vs prior-day same-time ranking).
-
-t1466 returns Korean stock issues whose intraday cumulative volume has surged
-relative to the same time on the previous trading day, filtered by market
-division (KOSPI / KOSDAQ), prior-day volume bucket, surge-rate bucket,
-target-exclusion bitmasks, price / volume thresholds, and exchange division
-(KRX / NXT / unified). Pagination is via the ``idx`` cursor.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``type1`` (전일거래량 buckets) and ``type2`` (거래급등율 buckets)
-      verbatim from LS source: their inclusive / exclusive endpoint
-      semantics are NOT declared in available source; use the bucket
-      labels as opaque LS-defined values.
-    - ``jc_num`` / ``jc_num2`` (target-exclusion bitmasks) bit-position
-      semantics are NOT declared in available source; consume as returned
-      by LS.
-    - ``voldiff`` (거래급등율) reference-time alignment (today's
-      same-clock cumulative vs. previous-day's same-clock cumulative,
-      etc.) is NOT declared in available source; consume as returned by LS.
-    - ``hhmm`` is the LS-server snapshot time for this response.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -34,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1466RequestHeader(BlockRequestHeader):
-    """t1466 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1466ResponseHeader(BlockResponseHeader):
-    """t1466 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1466InBlock(BaseModel):
-    """t1466InBlock — input block for the volume-surge ranking screen."""
 
     gubun: Literal["0", "1", "2"] = Field(
         ...,
@@ -109,7 +80,6 @@ class T1466InBlock(BaseModel):
 
 
 class T1466Request(BaseModel):
-    """t1466 request envelope."""
 
     header: T1466RequestHeader = T1466RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -129,7 +99,6 @@ class T1466Request(BaseModel):
 
 
 class T1466OutBlock(BaseModel):
-    """t1466OutBlock — continuation block (snapshot time + paging cursor)."""
 
     hhmm: str = Field(
         ...,
@@ -146,7 +115,6 @@ class T1466OutBlock(BaseModel):
 
 
 class T1466OutBlock1(BaseModel):
-    """t1466OutBlock1 — per-issue volume-surge row."""
 
     shcode: str = Field(
         ...,
@@ -229,7 +197,6 @@ class T1466OutBlock1(BaseModel):
 
 
 class T1466Response(BaseModel):
-    """t1466 response envelope."""
 
     header: Optional[T1466ResponseHeader]
     cont_block: Optional[T1466OutBlock] = Field(

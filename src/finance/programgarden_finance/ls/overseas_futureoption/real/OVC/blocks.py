@@ -1,35 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI OVC (Overseas Futures Real-time Trade).
-
-OVC is a Real-time WebSocket TR that pushes per-trade ticks for
-overseas-futures contracts. The ``OVCRealRequestBody`` carries the
-WebSocket subscription envelope (``tr_cd`` + ``tr_key`` — short symbol
-such as ``"ESZ25"`` padded to 8 characters per the example script);
-the ``OVCRealResponseBody`` carries the per-tick push payload (price /
-volume / change / cumulative buy-sell volumes). The set of supported
-exchanges and contract categories is not enumerated in the available
-source.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors LS Korean source labels translated into
-      English. Korean source label is appended in parentheses for AI chatbot
-      Korean↔English mapping.
-    - Decimal scale, currency unit, contract multiplier, and tick value are
-      NOT declared in the source available to this codebase — examples are
-      illustrative shapes (LS WS sample payload style) and must not be
-      treated as authoritative scale references.
-    - All numeric fields are typed ``str`` in the source — preserved
-      verbatim. Stringified-numeric semantics (leading zeros, sign prefix,
-      trailing decimals) are not declared and must be consumed as returned
-      by LS.
-    - ``ydiffSign`` and ``cgubun`` enums are not declared in the available
-      source — described as "consume as returned by LS." rather than
-      inferred from cross-TR knowledge.
-    - ``examples`` for ``tr_key`` come from
-      ``src/finance/example/overseas_futureoption/real_OVC.py`` ("ESZ25"
-      padded to 8 characters); response examples mirror typical LS WS
-      futures-tick payload shapes.
-"""
 
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -39,22 +7,14 @@ from ....models import BlockRealRequestHeader, BlockRealResponseHeader
 
 
 class OVCRealRequestHeader(BlockRealRequestHeader):
-    """OVC real-time request header. Inherits the standard LS WS request header schema."""
     pass
 
 
 class OVCRealResponseHeader(BlockRealResponseHeader):
-    """OVC real-time response header. Inherits the standard LS WS response header schema."""
     pass
 
 
 class OVCRealRequestBody(BaseModel):
-    """OVCRealRequestBody — WebSocket subscription envelope for futures trade-tick push.
-
-    ``tr_key`` is the short overseas-futures contract symbol (e.g. ``"ESZ25"``
-    for CME E-mini S&P 500 Dec 2025); the ``ensure_trailing_8_spaces``
-    validator right-pads to 8 characters for the LS WSS framing requirement.
-    """
 
     tr_cd: str = Field(
         default="OVC",
@@ -86,9 +46,6 @@ class OVCRealRequestBody(BaseModel):
 
 
 class OVCRealRequest(BaseModel):
-    """
-    해외선물 체결 실시간 요청 (Overseas Futures Real-time Trade — request envelope).
-    """
     header: OVCRealRequestHeader = Field(
         OVCRealRequestHeader(
             token="",
@@ -105,13 +62,6 @@ class OVCRealRequest(BaseModel):
 
 
 class OVCRealResponseBody(BaseModel):
-    """OVCRealResponseBody — per-tick trade push payload for an overseas-futures contract.
-
-    Combines instrument identification (``symbol``), local- and Korea-time
-    execution timestamps, last-trade price + change-vs-previous, daily OHLC,
-    per-tick and cumulative volumes (split by buy / sell side), and a
-    market-close flag.
-    """
 
     symbol: str = Field(
         ...,
@@ -257,7 +207,6 @@ class OVCRealResponse(BaseModel):
     rsp_msg: str = Field(..., title="응답 메시지 (Response message)")
     error_msg: Optional[str] = Field(None, title="오류 메시지 (Error message)")
     _raw_data: Optional[Response] = PrivateAttr(default=None)
-    """private으로 BaseModel의 직렬화에 포함시키지 않는다"""
 
     @property
     def raw_data(self) -> Optional[Response]:

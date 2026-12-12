@@ -1,20 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI CIDBQ05300 (Overseas Futures Deposited Assets).
-
-CIDBQ05300 returns per-currency deposited asset snapshots for overseas futures accounts,
-including margin, P&L, and option value breakdown, plus a cross-currency aggregate summary.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and the
-2026-05-06 finance TR field metadata plan):
-    - Description text mirrors the LS Korean source labels translated into English.
-      Korean source label is appended in parentheses for AI chatbot Korean↔English mapping.
-    - Field length, decimal scale, currency unit, and complete enum mappings are NOT declared
-      in the source available to this codebase. Where ambiguous, descriptions state
-      "consume as returned by LS."
-    - PnL fields (CustmLpnlAmt, AbrdFutsEvalPnlAmt, AbrdFutsLqdtPnlAmt, FutsDueNarrvLqdtPnlAmt)
-      include positive, negative, and zero examples as required by plan policy.
-    - ``examples`` come from ``src/finance/example/overseas_futureoption/run_CIDBQ05300.py``
-      where present, plus safe placeholder values ("12345678901" for account numbers).
-"""
 
 from typing import List, Literal, Optional
 
@@ -25,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class CIDBQ05300RequestHeader(BlockRequestHeader):
-    """CIDBQ05300 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class CIDBQ05300ResponseHeader(BlockResponseHeader):
-    """CIDBQ05300 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class CIDBQ05300InBlock1(BaseModel):
-    """CIDBQ05300InBlock1 — input block for overseas futures deposited assets query."""
 
     RecCnt: int = Field(
         default=1,
@@ -76,7 +56,6 @@ class CIDBQ05300InBlock1(BaseModel):
 
 
 class CIDBQ05300Request(BaseModel):
-    """CIDBQ05300 full request envelope (header + body + setup options)."""
 
     header: CIDBQ05300RequestHeader = Field(
         CIDBQ05300RequestHeader(
@@ -108,11 +87,6 @@ class CIDBQ05300Request(BaseModel):
 
 
 class CIDBQ05300OutBlock1(BaseModel):
-    """CIDBQ05300OutBlock1 — input echo block with account identity.
-
-    LS echoes the request inputs plus the resolved account number and password.
-    Per-currency details are in OutBlock2; the cross-currency aggregate is in OutBlock3.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -161,11 +135,6 @@ class CIDBQ05300OutBlock1(BaseModel):
 
 
 class CIDBQ05300OutBlock2(BaseModel):
-    """CIDBQ05300OutBlock2 — per-currency asset detail row (Occurs).
-
-    One record per currency. Currency unit, decimal scale, and multiplier are not
-    declared in the source available to this codebase — consume values as returned by LS.
-    """
 
     AcntNo: str = Field(
         default="",
@@ -373,12 +342,6 @@ class CIDBQ05300OutBlock2(BaseModel):
 
 
 class CIDBQ05300OutBlock3(BaseModel):
-    """CIDBQ05300OutBlock3 — cross-currency aggregate summary block.
-
-    A single record summarising totals across all queried currencies.
-    Currency unit and decimal scale are not declared in available source —
-    consume as returned by LS.
-    """
 
     RecCnt: int = Field(
         default=0,
@@ -619,7 +582,6 @@ class CIDBQ05300OutBlock3(BaseModel):
 
 
 class CIDBQ05300Response(BaseModel):
-    """CIDBQ05300 full response envelope."""
 
     header: Optional[CIDBQ05300ResponseHeader] = Field(
         None,
@@ -665,7 +627,6 @@ class CIDBQ05300Response(BaseModel):
 
     @property
     def raw_data(self) -> Optional[Response]:
-        """Raw underlying response object (for debugging)."""
         return self._raw_data
 
     @raw_data.setter

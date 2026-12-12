@@ -1,21 +1,3 @@
-"""
-WorkflowRiskTracker - Feature-gated 위험관리 데이터 추적기
-
-워크플로우 내 노드/플러그인이 선언한 feature만 선택적으로 활성화하는
-2-Layer (Hot/Cold) 위험관리 데이터 인프라.
-
-주요 기능:
-- HWM (High Water Mark) 추적: 인메모리 O(1) + 주기적 DB flush
-- 슬라이딩 윈도우 메트릭: 변동성, MDD 계산
-- 위험 이벤트 감사 이력
-- 전략 상태 KV 저장소
-
-Feature 목록:
-- "hwm": HWM/drawdown 추적 (Hot + Cold)
-- "window": 슬라이딩 윈도우 메트릭 (Hot only)
-- "events": 위험 이벤트 감사 이력 (Cold only)
-- "state": 전략 상태 KV 저장소 (Cold only)
-"""
 
 import asyncio
 import json
@@ -35,79 +17,56 @@ logger = logging.getLogger(__name__)
 VALID_FEATURES: Set[str] = {"hwm", "window", "events", "state"}
 
 
-# ============================================================
-# 수량(Decimal) 헬퍼
-# ============================================================
-
 def _to_qty_decimal(value: Any) -> Decimal:
-    """포지션 수량을 Decimal 로 정규화한다.
-
-    수량을 int 로 다루면 소수점 잔량(예: 0.532주)이 0 으로 잘려, 재시작 검증이
-    매번 '수량 변동'으로 오판하고 HWM(트레일링 고점)을 평단으로 되돌린다.
-    가격류가 전부 Decimal 이라 수량도 Decimal 이어야 혼합 산술(Decimal * float)
-    TypeError 도 피한다.
-    (근거: LS 는 해외주식 소수점 주식을 지원한다 — 출처: 오너 진술 2026-09-12.
-     PositionInfo.quantity 도 이미 Decimal — workflow_position_tracker.py:48-49)
-    """
     if isinstance(value, Decimal):
         d = value
     else:
         try:
             d = Decimal(str(value))
         except (InvalidOperation, TypeError, ValueError):
-            # 조용히 0 으로 넘기면 원인을 못 찾으므로 사유를 남긴다.
             logger.warning(f"RiskTracker: 수량 변환 실패 → 0 으로 처리: {value!r}")
             return Decimal("0")
 
-    # NaN/Infinity 는 예외를 던지지 않고 통과한다(Decimal(str(float('nan')))
-    # == Decimal('NaN')). 이대로 position_qty 에 들어가면 nan != nan 이 항상 참이라
-    # 재시작마다 '수량 변동'으로 오판해 HWM 이 리셋되고, sqlite 바인딩은 NULL 로
-    # 저장돼 원인도 남지 않는다. 여기서 잘라내고 사유를 남긴다.
     if not d.is_finite():
         logger.warning(f"RiskTracker: 수량이 유한수가 아님 → 0 으로 처리: {value!r}")
         return Decimal("0")
     return d
 
 
-def _qty_changed(observed: Decimal, remembered: Decimal) -> bool:
-    """재시작 검증에서 포지션 수량이 실제로 바뀌었는지 판정.
+def _order_key(order_no: Any) -> str:
+    return str(order_no or "").strip().lstrip("0") or "0"
 
-    영속 컬럼 position_qty 는 저장 직전 float 로 바인딩되므로(SQLite 가 무손실
-    정수면 INTEGER 로 접고 소수는 REAL 로 둔다), 복원값은 float 왕복을 한 번 거친
-    값이다. 그래서 비교도 같은 float 정밀도에서 한다 — 정수 수량은 기존과 동일하게
-    정확일치(10 vs 10)로 판정되고, 소수 수량(0.532)도 왕복 뒤 그대로 일치한다.
-    브로커가 float 로 표현 불가능한 Decimal(예: Decimal('0.1234567890123456789'))을
-    보고해도 순수 `!=` 비교면 복원값과 항상 달라 매 재시작 리셋되지만, float 정밀도
-    비교는 '변동 없음'으로 옳게 판정한다.
-    평단처럼 0.01 허용오차를 두지 않는 이유: 수량은 체결 단위로 딱 떨어지는 값이라
-    0.01 을 허용하면 실제 소수 체결 변동(0.005주 감소 등)을 '변동 없음'으로 놓친다.
-    """
+
+def _qty_changed(observed: Decimal, remembered: Decimal) -> bool:
     return float(observed) != float(remembered)
 
 
-# ============================================================
-# Dataclasses
-# ============================================================
-
 @dataclass
 class HWMState:
-    """인메모리 HWM 상태"""
     symbol: str
     exchange: str
     hwm_price: Decimal
     hwm_datetime: datetime
     current_price: Decimal
     drawdown_pct: Decimal
-    # 수량은 Decimal — 소수점 잔량을 int 로 자르면 재시작마다 '수량 변동'으로
-    # 오판해 hwm_price 를 평단으로 리셋한다(_to_qty_decimal 주석 참조).
     position_qty: Decimal
     position_avg_price: Decimal
     dirty: bool = True
+    origin: str = "own_order"
+    avg_basis: str = "order"
+    verified: bool = True
+    sold_since_seen: Decimal = Decimal("0")
+    sold_at: float = 0.0
+    last_price_at: Optional[datetime] = None
+    last_read_at: Optional[datetime] = None
+
+
+ORIGIN_OWN_ORDER = "own_order"
+ORIGIN_ACCOUNT = "account"
 
 
 @dataclass
 class HWMUpdateResult:
-    """update_price 반환 결과"""
     symbol: str
     high_water_mark: Decimal
     current_price: Decimal
@@ -117,24 +76,24 @@ class HWMUpdateResult:
 
 @dataclass
 class HWMValidationResult:
-    """재시작 시 HWM 검증 결과"""
     symbol: str
-    action: str    # "kept" | "reset" | "deleted" | "new"
+    action: str
     reason: str
     old_hwm: Optional[Decimal] = None
     new_hwm: Optional[Decimal] = None
 
 
 class WorkflowRiskTracker:
-    """Feature-gated 위험관리 추적기.
 
-    워크플로우 내 노드/플러그인이 선언한 feature만 활성화.
-    아무도 선언하지 않으면 이 클래스 자체가 생성되지 않음.
-    """
-
-    FLUSH_INTERVAL = 30          # HWM flush 주기 (초)
-    PRICE_WINDOW_SIZE = 300      # 슬라이딩 윈도우 최대 크기
-    METRICS_CACHE_TTL = 5        # 메트릭 캐시 TTL (초)
+    FLUSH_INTERVAL = 30
+    OWN_BUY_GRACE_S = 180
+    ABSENT_CONFIRM_S = 60
+    SAME_POSITION_AVG_TOL = Decimal("0.005")
+    SAME_POSITION_ORDER_AVG_TOL = Decimal("0.03")
+    LIVE_ROW_WINDOW_S = 300
+    SELL_REFLECT_S = 120
+    PRICE_WINDOW_SIZE = 300
+    METRICS_CACHE_TTL = 5
 
     def __init__(
         self,
@@ -152,15 +111,17 @@ class WorkflowRiskTracker:
         self.trading_mode = trading_mode
         self._features: FrozenSet[str] = frozenset(features & VALID_FEATURES)
 
-        # ━━━ Feature-gated 초기화 ━━━
 
-        # "hwm" → HWM 추적
         self._hwm: Optional[Dict[str, HWMState]] = None
+        self._unpriced_orders: Dict[str, List[Any]] = {}
+        self._own_buy_at: Dict[str, float] = {}
+        self._absent: Dict[str, Tuple[float, Any]] = {}
+        self._last_seen_at: Dict[str, float] = {}
+        self._row_updated_at: Dict[str, str] = {}
         if "hwm" in self._features:
             self._hwm = {}
             self._init_hwm_table()
 
-        # "window" → 슬라이딩 윈도우
         self._price_window: Optional[Deque[Tuple[str, Decimal, datetime]]] = None
         self._metrics_cache: Optional[Dict[str, Any]] = None
         self._metrics_cache_time: float = 0.0
@@ -168,31 +129,24 @@ class WorkflowRiskTracker:
             self._price_window = deque(maxlen=self.PRICE_WINDOW_SIZE)
             self._metrics_cache = {}
 
-        # "events" → 위험 이벤트
         if "events" in self._features:
             self._init_events_table()
 
-        # "state" → 전략 상태 KV
         if "state" in self._features:
             self._init_state_table()
 
-        # Hot → Cold flush
         self._flush_lock = asyncio.Lock()
         self._flush_task: Optional[asyncio.Task] = None
         self._consecutive_flush_failures: int = 0
 
-        # DB → 메모리 복원
         if "hwm" in self._features:
             self._load_hwm_from_db()
 
-        logger.info(
+        logger.debug(
             f"RiskTracker 초기화: features={set(self._features)}, "
             f"product={product}, trading_mode={trading_mode}"
         )
 
-    # ============================================================
-    # Feature query
-    # ============================================================
 
     def has_feature(self, feature: str) -> bool:
         return feature in self._features
@@ -201,15 +155,11 @@ class WorkflowRiskTracker:
     def features(self) -> FrozenSet[str]:
         return self._features
 
-    # ============================================================
-    # DB 테이블 초기화 (Cold Layer)
-    # ============================================================
 
     def _ensure_db_dir(self) -> None:
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
 
     def _enable_wal_mode(self) -> None:
-        """SQLite WAL 모드 활성화 (멀티 워크플로우 동시 접근 지원)."""
         try:
             with sqlite3.connect(self.db_path) as conn:
                 conn.execute("PRAGMA journal_mode=WAL")
@@ -245,6 +195,13 @@ class WorkflowRiskTracker:
                     UNIQUE(product, provider, symbol, trading_mode)
                 )
             """)
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(risk_high_water_mark)")}
+            if "origin" not in columns:
+                conn.execute("ALTER TABLE risk_high_water_mark "
+                             "ADD COLUMN origin TEXT NOT NULL DEFAULT 'own_order'")
+            if "avg_basis" not in columns:
+                conn.execute("ALTER TABLE risk_high_water_mark "
+                             "ADD COLUMN avg_basis TEXT NOT NULL DEFAULT 'order'")
 
     def _init_events_table(self) -> None:
         self._ensure_db_dir()
@@ -287,9 +244,6 @@ class WorkflowRiskTracker:
                 )
             """)
 
-    # ============================================================
-    # Feature "hwm" — HWM 추적 (Hot Layer)
-    # ============================================================
 
     def register_symbol(
         self,
@@ -297,32 +251,40 @@ class WorkflowRiskTracker:
         exchange: str,
         entry_price: float,
         qty: Union[int, float, Decimal],
+        *,
+        order_no: Optional[str] = None,
     ) -> None:
-        """매수 체결 시 HWM 등록."""
         if self._hwm is None:
             return
 
+        symbol = self._norm(symbol)
         price = Decimal(str(entry_price))
-        # 소수점 체결(0.532주) 대응 + Decimal 가격과의 혼합 산술 TypeError 방지
         qty_dec = _to_qty_decimal(qty)
         now = datetime.now(timezone.utc)
+        unpriced = not (price.is_finite() and price > 0)
+        if unpriced:
+            price = Decimal("0")
+            if order_no and qty_dec > 0:
+                self._unpriced_orders[_order_key(order_no)] = [symbol, qty_dec]
+        self._own_buy_at[symbol] = time.monotonic()
+        if symbol in self._absent:
+            self._absent.pop(symbol, None)
+            self._hwm.pop(symbol, None)
 
         existing = self._hwm.get(symbol)
-        if existing:
-            # 추가 매수: 평단가 업데이트, HWM은 유지
+        if existing and unpriced:
+            existing.position_qty = existing.position_qty + qty_dec
+            existing.dirty = True
+        elif existing:
             prev_qty = existing.position_qty
             total_qty = prev_qty + qty_dec
             total_cost = existing.position_avg_price * prev_qty + price * qty_dec
             if total_qty > 0:
                 existing.position_qty = total_qty
                 existing.position_avg_price = total_cost / total_qty
+                existing.avg_basis = "order"
                 existing.dirty = True
             else:
-                # 수량이 0 으로 정규화된 매수(읽기 실패·NaN → _to_qty_decimal 이 0)가
-                # 같은 종목에 겹치면 total_qty 가 0 이 되어 0/0 나눗셈이 된다
-                # (decimal.InvalidOperation [DivisionUndefined] — register_symbol 호출부가
-                # 통째로 터진다). 평단을 새로 계산할 정보가 없으므로 직전 평단을 유지하고,
-                # 수량만 실제 합계로 갱신한 뒤 사유를 남긴다.
                 existing.position_qty = total_qty
                 existing.dirty = True
                 logger.warning(
@@ -343,11 +305,204 @@ class WorkflowRiskTracker:
                 dirty=True,
             )
 
-    def unregister_symbol(self, symbol: str) -> None:
-        """전량 청산 시 HWM 제거."""
+    def price_own_fill(self, order_no: str, symbol: str, quantity: Any, price: Any) -> None:
         if self._hwm is None:
             return
-        self._hwm.pop(symbol, None)
+        entry = self._unpriced_orders.get(_order_key(order_no))
+        if entry is None:
+            return
+        held_symbol, remaining = entry
+        try:
+            fill_qty = min(_to_qty_decimal(quantity), remaining)
+            fill_price = Decimal(str(price))
+        except (InvalidOperation, TypeError, ValueError):
+            return
+        state = self._hwm.get(held_symbol)
+        if fill_qty <= 0 or not fill_price.is_finite() or fill_price <= 0:
+            return
+        entry[1] = remaining - fill_qty
+        unpriced_total = sum(r for s, r in self._unpriced_orders.values() if s == held_symbol)
+        if entry[1] <= 0:
+            self._unpriced_orders.pop(_order_key(order_no), None)
+        if state is None or state.avg_basis == "account":
+            return
+        priced = max(state.position_qty - unpriced_total - fill_qty, Decimal("0"))
+        state.position_avg_price = (
+            (state.position_avg_price * priced + fill_price * fill_qty) / (priced + fill_qty))
+        state.dirty = True
+
+    def reduce_on_own_sell(self, symbol: str, quantity: Any) -> None:
+        if self._hwm is None:
+            return
+        state = self._hwm.get(self._norm(symbol))
+        if state is None:
+            return
+        sold = _to_qty_decimal(quantity)
+        if sold <= 0:
+            return
+        state.position_qty = max(state.position_qty - sold, Decimal("0"))
+        state.sold_since_seen += sold
+        state.sold_at = time.monotonic()
+        state.dirty = True
+
+    def unregister_symbol(self, symbol: str) -> None:
+        if self._hwm is None:
+            return
+        symbol = self._norm(symbol)
+        self._absent.pop(symbol, None)
+        if self._hwm.pop(symbol, None) is not None:
+            self.delete_hwm_from_db(symbol)
+
+
+    def _norm(self, symbol: Any) -> str:
+        from .position_reconciliation import normalized_symbol
+        try:
+            return normalized_symbol(str(symbol), self.product)
+        except Exception:
+            return str(symbol or "").strip().upper()
+
+    def confirm_loaded_highs(self) -> None:
+        if self._hwm is None:
+            return
+        for state in self._hwm.values():
+            state.verified = True
+
+    def is_fresh_own_buy(self, symbol: str) -> bool:
+        at = self._own_buy_at.get(self._norm(symbol))
+        return at is not None and time.monotonic() - at < self.OWN_BUY_GRACE_S
+
+    def own_buy_symbols(self) -> Set[str]:
+        return set(self._own_buy_at)
+
+    def _drop_hwm(self, symbol: str, reason: str) -> HWMValidationResult:
+        state = self._hwm.pop(symbol)
+        self._absent.pop(symbol, None)
+        self._last_seen_at.pop(symbol, None)
+        self.delete_hwm_from_db(symbol)
+        return HWMValidationResult(symbol=symbol, action="deleted", reason=reason, old_hwm=state.hwm_price)
+
+    def _row_live_at_last_shutdown(self, symbol: str, latest: str) -> bool:
+        written = self._row_updated_at.get(symbol)
+        if not written or not latest:
+            return True
+        try:
+            gap = (datetime.fromisoformat(latest) - datetime.fromisoformat(written)).total_seconds()
+        except (TypeError, ValueError):
+            return True
+        return gap <= self.LIVE_ROW_WINDOW_S
+
+    def _note_absent(self, symbol: str, read_id: Any) -> Optional[HWMValidationResult]:
+        now = time.monotonic()
+        mark = self._absent.get(symbol)
+        if mark is None:
+            self._absent[symbol] = (now, read_id)
+            return None
+        first_at, first_read = mark
+        distinct = read_id is None or first_read is None or read_id != first_read
+        if distinct and now - first_at >= self.ABSENT_CONFIRM_S:
+            return self._drop_hwm(symbol, "account_long_quantity_zero")
+        return None
+
+    def sync_with_account(
+        self,
+        longs: Dict[str, Tuple[Decimal, Optional[Decimal], Optional[Decimal], str]],
+        read_id: Any = None,
+        complete: bool = True,
+        own_symbols: Any = None,
+    ) -> List[HWMValidationResult]:
+        if self._hwm is None:
+            return []
+        results: List[HWMValidationResult] = []
+        held = {self._norm(k): k for k in longs}
+        for symbol in list(self._hwm):
+            if self._norm(symbol) in held:
+                self._absent.pop(symbol, None)
+            elif self.is_fresh_own_buy(symbol):
+                self._absent.pop(symbol, None)
+            elif complete:
+                dropped = self._note_absent(symbol, read_id)
+                if dropped is not None:
+                    results.append(dropped)
+        keys = {self._norm(k): k for k in self._hwm}
+        now = time.monotonic()
+        for norm, symbol in held.items():
+            qty, avg, cur, exchange = longs[symbol]
+            qty = _to_qty_decimal(qty)
+            if qty <= 0:
+                continue
+            avg = avg if avg is not None and avg > 0 else None
+            cur = cur if cur is not None and cur > 0 else None
+            key = keys.get(norm)
+            state = self._hwm.get(key) if key is not None else None
+            if state is not None:
+                verdict = self._same_position(key, state, qty, avg)
+                if verdict == "same":
+                    state.verified = True
+                    if (state.sold_since_seen > 0 and float(qty) > float(state.position_qty) + 1e-9
+                            and now - state.sold_at < self.SELL_REFLECT_S):
+                        state.sold_since_seen = min(state.sold_since_seen, qty - state.position_qty)
+                        qty = state.position_qty
+                    else:
+                        state.sold_since_seen = Decimal("0")
+                    if _qty_changed(qty, state.position_qty) or (
+                            avg is not None and (avg != state.position_avg_price or state.avg_basis != "account")):
+                        state.position_qty = qty
+                        if avg is not None:
+                            state.position_avg_price = avg
+                            state.avg_basis = "account"
+                        state.dirty = True
+                    self._last_seen_at[key] = now
+                    continue
+                origin = ORIGIN_ACCOUNT if verdict == "changed" else state.origin
+                reason = "not_same_position" if verdict == "changed" else "recorded_average_unknown"
+                old = self._drop_hwm(key, reason)
+                if cur is None:
+                    results.append(old)
+                    continue
+                results.append(HWMValidationResult(symbol=norm, action="reset", reason=reason,
+                                                   old_hwm=old.old_hwm, new_hwm=cur))
+                self._hwm[norm] = HWMState(
+                    symbol=norm, exchange=exchange or "", hwm_price=cur,
+                    hwm_datetime=datetime.now(timezone.utc), current_price=cur, drawdown_pct=Decimal("0"),
+                    position_qty=qty, position_avg_price=avg if avg is not None else cur, dirty=True,
+                    origin=origin, avg_basis="account" if avg is not None else "order",
+                )
+                self._last_seen_at[norm] = now
+                continue
+            elif cur is None:
+                continue
+            else:
+                results.append(HWMValidationResult(symbol=norm, action="new", reason="account_long_holding",
+                                                   new_hwm=cur))
+            try:
+                own = own_symbols() if callable(own_symbols) else (own_symbols or ())
+            except Exception:
+                own = ()
+            self._hwm[norm] = HWMState(
+                symbol=norm, exchange=exchange or "", hwm_price=cur,
+                hwm_datetime=datetime.now(timezone.utc), current_price=cur, drawdown_pct=Decimal("0"),
+                position_qty=qty, position_avg_price=avg if avg is not None else cur, dirty=True,
+                origin=ORIGIN_OWN_ORDER if norm in own else ORIGIN_ACCOUNT,
+                avg_basis="account" if avg is not None else "order",
+            )
+            self._last_seen_at[norm] = now
+        return results
+
+    def _same_position(self, key: str, state: HWMState, qty: Decimal, avg: Optional[Decimal]) -> str:
+        own_at = self._own_buy_at.get(self._norm(key))
+        last_seen = self._last_seen_at.get(key)
+        if own_at is not None and (last_seen is None or own_at > last_seen):
+            return "same"
+        if float(qty) > float(state.position_qty + state.sold_since_seen) + 1e-9:
+            return "changed"
+        recorded = state.position_avg_price
+        if avg is None:
+            return "same"
+        if recorded <= 0:
+            return "unknown"
+        tolerance = (self.SAME_POSITION_AVG_TOL if state.avg_basis == "account"
+                     else self.SAME_POSITION_ORDER_AVG_TOL)
+        return "changed" if abs(avg - recorded) / recorded > tolerance else "same"
 
     def update_price(
         self,
@@ -356,14 +511,13 @@ class WorkflowRiskTracker:
         price: float,
         timestamp: Optional[datetime] = None,
     ) -> Optional[HWMUpdateResult]:
-        """매 틱 호출. hwm feature 없으면 None 반환."""
         if self._hwm is None:
             return None
 
+        symbol = self._norm(symbol)
         ts = timestamp or datetime.now(timezone.utc)
         dec_price = Decimal(str(price))
 
-        # window feature 연동
         if self._price_window is not None:
             self._price_window.append((symbol, dec_price, ts))
 
@@ -372,6 +526,7 @@ class WorkflowRiskTracker:
             return None
 
         state.current_price = dec_price
+        state.last_price_at = datetime.now(timezone.utc)
         hwm_updated = False
 
         if dec_price > state.hwm_price:
@@ -397,10 +552,9 @@ class WorkflowRiskTracker:
         )
 
     def get_hwm(self, symbol: str) -> Optional[HWMState]:
-        """조회. hwm feature 없으면 None."""
         if self._hwm is None:
             return None
-        return self._hwm.get(symbol)
+        return self._hwm.get(self._norm(symbol))
 
     def get_all_hwm(self) -> Dict[str, HWMState]:
         if self._hwm is None:
@@ -408,7 +562,6 @@ class WorkflowRiskTracker:
         return dict(self._hwm)
 
     def has_hwm_data(self) -> bool:
-        """DB에 HWM 데이터가 존재하는지 확인."""
         if "hwm" not in self._features:
             return False
         try:
@@ -423,20 +576,15 @@ class WorkflowRiskTracker:
             return False
 
     def check_drawdown_threshold(self, symbol: str, threshold_pct: float) -> bool:
-        """drawdown이 threshold를 초과하는지 확인."""
         if self._hwm is None:
             return False
-        state = self._hwm.get(symbol)
-        if state is None:
+        state = self._hwm.get(self._norm(symbol))
+        if state is None or not state.verified:
             return False
         return float(state.drawdown_pct) > threshold_pct
 
-    # ============================================================
-    # Feature "hwm" — Cold Layer (flush)
-    # ============================================================
 
     async def flush_to_db(self) -> int:
-        """dirty HWM만 배치 write. 쓴 개수 반환."""
         if self._hwm is None:
             return 0
 
@@ -452,6 +600,8 @@ class WorkflowRiskTracker:
             def _write():
                 with sqlite3.connect(self.db_path) as conn:
                     for s in dirty_items:
+                        if self._hwm.get(s.symbol) is not s:
+                            continue
                         conn.execute(
                             """
                             INSERT INTO risk_high_water_mark
@@ -459,8 +609,8 @@ class WorkflowRiskTracker:
                                  high_water_mark, hwm_datetime,
                                  current_price, current_drawdown_pct,
                                  position_qty, position_avg_price,
-                                 trading_mode, updated_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 trading_mode, updated_at, origin, avg_basis)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             ON CONFLICT(product, provider, symbol, trading_mode)
                             DO UPDATE SET
                                 exchange=excluded.exchange,
@@ -470,25 +620,20 @@ class WorkflowRiskTracker:
                                 current_drawdown_pct=excluded.current_drawdown_pct,
                                 position_qty=excluded.position_qty,
                                 position_avg_price=excluded.position_avg_price,
-                                updated_at=excluded.updated_at
+                                updated_at=excluded.updated_at,
+                                origin=excluded.origin,
+                                avg_basis=excluded.avg_basis
                             """,
                             (
                                 self.product, self.provider,
                                 s.symbol, s.exchange,
                                 float(s.hwm_price), s.hwm_datetime.isoformat(),
                                 float(s.current_price), float(s.drawdown_pct),
-                                # sqlite3 는 Decimal 바인딩을 거부하므로 저장 직전 float 로
-                                # 변환한다. 실측(2026-09-12, 이 패키지의 지원 런타임인
-                                # Python 3.12.13 · 3.14.5): sqlite3.ProgrammingError
-                                # "Error binding parameter 1: type 'decimal.Decimal' is not supported".
                                 float(s.position_qty), float(s.position_avg_price),
-                                self.trading_mode, now,
+                                self.trading_mode, now, s.origin, s.avg_basis,
                             ),
                         )
 
-            # get_event_loop() 는 "현재 스레드에 설정된 루프"를 보는 레거시 API 라
-            # (테스트 conftest 처럼) 주변에서 루프를 갈아끼우면 무엇을 잡을지 흔들린다.
-            # 이 코루틴은 항상 실행 중인 루프 위에 있으므로 그 루프를 직접 쓴다.
             await asyncio.get_running_loop().run_in_executor(None, _write)
 
             for s in dirty_items:
@@ -498,7 +643,6 @@ class WorkflowRiskTracker:
             return len(dirty_items)
 
     def _load_hwm_from_db(self) -> None:
-        """Cold → Hot 복원."""
         if self._hwm is None:
             return
         try:
@@ -508,65 +652,123 @@ class WorkflowRiskTracker:
                     """
                     SELECT symbol, exchange, high_water_mark, hwm_datetime,
                            current_price, current_drawdown_pct,
-                           position_qty, position_avg_price
+                           position_qty, position_avg_price, updated_at, origin, avg_basis
                     FROM risk_high_water_mark
                     WHERE product=? AND provider=? AND trading_mode=?
                     """,
                     (self.product, self.provider, self.trading_mode),
                 ).fetchall()
 
+                renamed = []
                 for row in rows:
-                    self._hwm[row["symbol"]] = HWMState(
-                        symbol=row["symbol"],
+                    key = self._norm(row["symbol"])
+                    if row["symbol"] != key:
+                        renamed.append(row["symbol"])
+                    seen = self._row_updated_at.get(key)
+                    if seen is not None and seen >= (row["updated_at"] or ""):
+                        continue
+                    self._hwm[key] = HWMState(
+                        symbol=key,
                         exchange=row["exchange"] or "",
                         hwm_price=Decimal(str(row["high_water_mark"])),
                         hwm_datetime=datetime.fromisoformat(row["hwm_datetime"]),
                         current_price=Decimal(str(row["current_price"] or row["high_water_mark"])),
                         drawdown_pct=Decimal(str(row["current_drawdown_pct"] or 0)),
-                        # REAL 로 저장된 수량을 Decimal 로 복원. int 로 받으면
-                        # 0.532 → 0 이 돼 재시작 검증이 매번 리셋된다.
                         position_qty=_to_qty_decimal(row["position_qty"] or 0),
                         position_avg_price=Decimal(str(row["position_avg_price"] or 0)),
-                        dirty=False,
+                        dirty=row["symbol"] != key,
+                        origin=row["origin"] or ORIGIN_OWN_ORDER,
+                        avg_basis=row["avg_basis"] or "order",
+                        verified=False,
                     )
+                    self._row_updated_at[key] = row["updated_at"] or ""
+                for raw in renamed:
+                    conn.execute("DELETE FROM risk_high_water_mark WHERE product=? AND provider=? "
+                                 "AND symbol=? AND trading_mode=?",
+                                 (self.product, self.provider, raw, self.trading_mode))
 
                 if rows:
-                    logger.info(f"RiskTracker: DB에서 {len(rows)}개 HWM 복원")
+                    logger.debug(f"RiskTracker: DB에서 {len(rows)}개 HWM 복원")
         except sqlite3.OperationalError:
-            # 테이블이 없을 수 있음 (첫 실행 직후)
             pass
 
     def validate_hwm_on_restart(
         self,
         position_tracker: Any,
+        account_long_quantities: Optional[Dict[str, Decimal]] = None,
+        *,
+        account_basis: bool = False,
     ) -> List[HWMValidationResult]:
-        """PositionTracker 포지션과 비교하여 HWM 유효성 검증."""
         if self._hwm is None:
             return []
+        if account_basis:
+            results_ab: List[HWMValidationResult] = []
+            held = (None if account_long_quantities is None else
+                    {self._norm(k): _to_qty_decimal(v) for k, v in account_long_quantities.items()})
+            latest = max((u for u in self._row_updated_at.values() if u), default="")
+            for symbol in list(self._hwm):
+                if not self._row_live_at_last_shutdown(symbol, latest):
+                    results_ab.append(self._drop_hwm(symbol, "not_live_at_last_shutdown"))
+                    continue
+                state = self._hwm[symbol]
+                if held is not None:
+                    qty = held.get(self._norm(symbol), Decimal("0"))
+                    if qty <= 0:
+                        self._note_absent(symbol, "start_check")
+                        results_ab.append(HWMValidationResult(symbol=symbol, action="kept",
+                                                              reason="account_absent_pending_confirmation"))
+                        continue
+                    if float(qty) > float(state.position_qty) + 1e-9:
+                        results_ab.append(self._drop_hwm(symbol, "not_same_position"))
+                        continue
+                    if _qty_changed(qty, state.position_qty):
+                        state.position_qty = qty
+                        state.dirty = True
+                results_ab.append(HWMValidationResult(
+                    symbol=symbol, action="kept",
+                    reason="account_holds_pending_confirmation" if held is not None else "account_not_read_yet"))
+            try:
+                lots = position_tracker.get_workflow_positions() or {}
+            except Exception:
+                lots = {}
+            keys = {self._norm(k) for k in self._hwm}
+            for symbol, pos in (lots.items() if isinstance(lots, dict) else ()):
+                norm = self._norm(symbol)
+                if norm in keys or (held is not None and held.get(norm, Decimal("0")) <= 0):
+                    continue
+                lot_qty = _to_qty_decimal(getattr(pos, "quantity", 0) or 0)
+                if lot_qty <= 0:
+                    continue
+                lot_avg = Decimal(str(getattr(pos, "avg_price", 0) or 0))
+                self._hwm[norm] = HWMState(
+                    symbol=norm, exchange=getattr(pos, "exchange", "") or "", hwm_price=Decimal("0"),
+                    hwm_datetime=datetime.now(timezone.utc), current_price=Decimal("0"),
+                    drawdown_pct=Decimal("0"), position_qty=lot_qty, position_avg_price=lot_avg,
+                    dirty=True, origin=ORIGIN_OWN_ORDER, avg_basis="order",
+                )
+                results_ab.append(HWMValidationResult(symbol=norm, action="new",
+                                                      reason="own_lot_pending_first_price"))
+            return results_ab
 
         results: List[HWMValidationResult] = []
 
-        # 현재 포지션 조회
         try:
             positions = position_tracker.get_workflow_positions()
         except Exception:
             positions = {}
 
-        # position_tracker의 포지션 데이터를 symbol → info 매핑으로 변환
         pos_map: Dict[str, Any] = {}
         if isinstance(positions, dict):
-            pos_map = positions
+            pos_map = {self._norm(k): v for k, v in positions.items()}
         elif isinstance(positions, list):
             for p in positions:
                 sym = getattr(p, "symbol", None) or (p.get("symbol") if isinstance(p, dict) else None)
                 if sym:
-                    pos_map[sym] = p
+                    pos_map[self._norm(sym)] = p
 
-        # 기존 HWM 검증
         symbols_to_delete = []
         for symbol, state in self._hwm.items():
             if symbol not in pos_map:
-                # 포지션 없음 → 삭제
                 symbols_to_delete.append(symbol)
                 results.append(HWMValidationResult(
                     symbol=symbol,
@@ -576,19 +778,17 @@ class WorkflowRiskTracker:
                 ))
             else:
                 pos = pos_map[symbol]
-                # PositionInfo.quantity 는 Decimal 이라 int 와 직접 비교하면
-                # Decimal('9.5') != 9 가 항상 참이 돼 매 재시작 리셋된다.
                 pos_qty = _to_qty_decimal(
                     getattr(pos, "quantity", None) or (pos.get("quantity") if isinstance(pos, dict) else 0) or 0
                 )
                 pos_avg = getattr(pos, "avg_price", None) or (pos.get("avg_price") if isinstance(pos, dict) else 0) or 0
 
                 if _qty_changed(pos_qty, state.position_qty) or abs(float(pos_avg) - float(state.position_avg_price)) > 0.01:
-                    # 수량/평단 변동 → 리셋
                     old_hwm = state.hwm_price
                     state.position_qty = pos_qty
                     state.position_avg_price = Decimal(str(pos_avg))
-                    state.hwm_price = Decimal(str(pos_avg))
+                    state.hwm_price = Decimal("0")
+                    state.current_price = Decimal("0")
                     state.hwm_datetime = datetime.now(timezone.utc)
                     state.drawdown_pct = Decimal("0")
                     state.dirty = True
@@ -609,13 +809,8 @@ class WorkflowRiskTracker:
         for s in symbols_to_delete:
             del self._hwm[s]
 
-        # 신규 종목 (포지션 있지만 HWM 없는 경우)
         for symbol, pos in pos_map.items():
             if symbol not in self._hwm:
-                # 소수 수량 그대로 보존. 신규 등록 자체는 아래 `pos_qty > 0` 게이트가
-                # 절단 전 원본(Decimal('0.532'))으로 판정하므로 예전에도 됐다 —
-                # 깨진 건 저장되는 수량이다. int 절단 시 position_qty 가 0 으로
-                # 저장돼 트레일링 청산의 수량 폴백(hwm.position_qty)이 0 이 된다.
                 pos_qty = _to_qty_decimal(
                     getattr(pos, "quantity", None) or (pos.get("quantity") if isinstance(pos, dict) else 0) or 0
                 )
@@ -627,9 +822,9 @@ class WorkflowRiskTracker:
                     self._hwm[symbol] = HWMState(
                         symbol=symbol,
                         exchange=exchange,
-                        hwm_price=avg_dec,
+                        hwm_price=Decimal("0"),
                         hwm_datetime=datetime.now(timezone.utc),
-                        current_price=avg_dec,
+                        current_price=Decimal("0"),
                         drawdown_pct=Decimal("0"),
                         position_qty=pos_qty,
                         position_avg_price=avg_dec,
@@ -639,27 +834,25 @@ class WorkflowRiskTracker:
                         symbol=symbol,
                         action="new",
                         reason="신규 포지션",
-                        new_hwm=avg_dec,
+                        new_hwm=None,
                     ))
 
+        for state in self._hwm.values():
+            state.verified = True
         return results
 
-    # ============================================================
-    # Feature "window" — 슬라이딩 윈도우 메트릭
-    # ============================================================
 
     def add_tick(self, symbol: str, price: float, timestamp: Optional[datetime] = None) -> None:
-        """update_price와 독립적으로 tick 추가 (window only)."""
         if self._price_window is None:
             return
         ts = timestamp or datetime.now(timezone.utc)
-        self._price_window.append((symbol, Decimal(str(price)), ts))
+        self._price_window.append((self._norm(symbol), Decimal(str(price)), ts))
 
     def get_volatility(self, symbol: str) -> Optional[Decimal]:
-        """5분 변동성 (표준편차). 데이터 30틱 미만 시 None."""
         if self._price_window is None:
             return None
 
+        symbol = self._norm(symbol)
         prices = [float(p) for s, p, t in self._price_window if s == symbol]
         if len(prices) < 30:
             return None
@@ -675,14 +868,13 @@ class WorkflowRiskTracker:
             return None
 
     def get_max_drawdown_window(self, symbol: Optional[str] = None) -> Optional[Decimal]:
-        """윈도우 내 최대 낙폭(%). symbol=None이면 전체."""
         if self._price_window is None:
             return None
 
         prices = [
             float(p)
             for s, p, t in self._price_window
-            if symbol is None or s == symbol
+            if symbol is None or s == self._norm(symbol)
         ]
         if len(prices) < 2:
             return None
@@ -699,7 +891,6 @@ class WorkflowRiskTracker:
         return Decimal(str(max_dd)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     def get_tick_count(self, symbol: str, seconds: int = 60) -> int:
-        """최근 N초 내 해당 symbol 틱 수."""
         if self._price_window is None:
             return 0
 
@@ -708,13 +899,10 @@ class WorkflowRiskTracker:
         for s, p, t in reversed(self._price_window):
             if (cutoff - t).total_seconds() > seconds:
                 break
-            if s == symbol:
+            if s == self._norm(symbol):
                 count += 1
         return count
 
-    # ============================================================
-    # Feature "events" — 위험 이벤트 (Cold Layer)
-    # ============================================================
 
     def record_risk_event(
         self,
@@ -725,7 +913,6 @@ class WorkflowRiskTracker:
         details: Optional[Dict[str, Any]] = None,
         node_id: Optional[str] = None,
     ) -> Optional[int]:
-        """events feature 없으면 None 반환. 즉시 INSERT."""
         if "events" not in self._features:
             return None
 
@@ -761,7 +948,6 @@ class WorkflowRiskTracker:
         symbol: Optional[str] = None,
         limit: int = 100,
     ) -> List[Dict[str, Any]]:
-        """위험 이벤트 조회."""
         if "events" not in self._features:
             return []
 
@@ -797,7 +983,6 @@ class WorkflowRiskTracker:
         event_type: Optional[str] = None,
         since: Optional[str] = None,
     ) -> int:
-        """위험 이벤트 수 조회."""
         if "events" not in self._features:
             return 0
 
@@ -823,12 +1008,8 @@ class WorkflowRiskTracker:
         except Exception:
             return 0
 
-    # ============================================================
-    # Feature "state" — 전략 상태 KV (Cold Layer)
-    # ============================================================
 
     def save_state(self, key: str, value: Any) -> bool:
-        """state feature 없으면 False 반환. 즉시 UPSERT."""
         if "state" not in self._features:
             return False
 
@@ -861,7 +1042,6 @@ class WorkflowRiskTracker:
             return False
 
     def load_state(self, key: str, default: Any = None) -> Any:
-        """state feature 없으면 default 반환."""
         if "state" not in self._features:
             return default
 
@@ -883,7 +1063,6 @@ class WorkflowRiskTracker:
             return default
 
     def load_states(self, prefix: str) -> Dict[str, Any]:
-        """prefix로 시작하는 모든 상태 조회."""
         if "state" not in self._features:
             return {}
 
@@ -906,7 +1085,6 @@ class WorkflowRiskTracker:
             return {}
 
     def delete_state(self, key: str) -> bool:
-        """단일 상태 삭제."""
         if "state" not in self._features:
             return False
 
@@ -925,7 +1103,6 @@ class WorkflowRiskTracker:
             return False
 
     def delete_states(self, prefix: str) -> int:
-        """prefix로 시작하는 모든 상태 삭제."""
         if "state" not in self._features:
             return 0
 
@@ -944,7 +1121,6 @@ class WorkflowRiskTracker:
             return 0
 
     def save_snapshot(self, namespace: str, data: Dict[str, Any]) -> bool:
-        """네임스페이스 하위에 dict를 일괄 저장."""
         if "state" not in self._features:
             return False
 
@@ -955,18 +1131,13 @@ class WorkflowRiskTracker:
         return success
 
     def load_snapshot(self, namespace: str) -> Dict[str, Any]:
-        """네임스페이스 하위 상태를 dict로 복원."""
         raw = self.load_states(f"{namespace}.")
         prefix_len = len(f"{namespace}.")
         return {k[prefix_len:]: v for k, v in raw.items()}
 
-    # ============================================================
-    # State 직렬화/역직렬화
-    # ============================================================
 
     @staticmethod
     def _serialize_state_value(value: Any) -> Tuple[str, str]:
-        """값을 (value_type, serialized_string)으로 변환."""
         if isinstance(value, bool):
             return "bool", str(value)
         if isinstance(value, int):
@@ -981,7 +1152,6 @@ class WorkflowRiskTracker:
 
     @staticmethod
     def _deserialize_state_value(serialized: Optional[str], value_type: str) -> Any:
-        """직렬화된 값을 원래 타입으로 복원."""
         if serialized is None:
             return None
 
@@ -997,12 +1167,8 @@ class WorkflowRiskTracker:
             return json.loads(serialized)
         return serialized
 
-    # ============================================================
-    # Flush lifecycle
-    # ============================================================
 
     def start_flush_loop(self) -> None:
-        """hwm feature가 있을 때만 flush loop 시작."""
         if "hwm" not in self._features:
             return
         if self._flush_task is not None:
@@ -1026,7 +1192,6 @@ class WorkflowRiskTracker:
                             f"RiskTracker flush 연속 {self._consecutive_flush_failures}회 실패 "
                             f"- HWM 데이터 손실 위험: {e}"
                         )
-                        # sync fallback 시도
                         try:
                             self._flush_to_db_sync()
                             self._consecutive_flush_failures = 0
@@ -1039,7 +1204,6 @@ class WorkflowRiskTracker:
             pass
 
     def _flush_to_db_sync(self) -> int:
-        """동기 flush (async 실패 시 fallback)."""
         if self._hwm is None:
             return 0
 
@@ -1075,8 +1239,6 @@ class WorkflowRiskTracker:
                         s.symbol, s.exchange,
                         float(s.hwm_price), s.hwm_datetime.isoformat(),
                         float(s.current_price), float(s.drawdown_pct),
-                        # sqlite3 는 Decimal 바인딩을 거부(ProgrammingError) → float 변환
-                        # (flush_to_db 와 동일 — 관측 근거는 그쪽 주석)
                         float(s.position_qty), float(s.position_avg_price),
                         self.trading_mode, now,
                     ),
@@ -1087,7 +1249,6 @@ class WorkflowRiskTracker:
         return len(dirty_items)
 
     async def stop_flush_loop(self) -> None:
-        """최종 flush + loop 중단."""
         if self._flush_task is not None:
             self._flush_task.cancel()
             try:
@@ -1096,7 +1257,6 @@ class WorkflowRiskTracker:
                 pass
             self._flush_task = None
 
-        # 최종 flush
         try:
             await self.flush_to_db()
         except Exception as e:
@@ -1104,21 +1264,17 @@ class WorkflowRiskTracker:
 
         logger.debug("RiskTracker: flush loop 종료")
 
-    # ============================================================
-    # DB 정리 (HWM 삭제)
-    # ============================================================
 
     def delete_hwm_from_db(self, symbol: str) -> None:
-        """DB에서 특정 종목 HWM 삭제."""
         try:
             with sqlite3.connect(self.db_path) as conn:
                 conn.execute(
                     """
                     DELETE FROM risk_high_water_mark
-                    WHERE product=? AND provider=? AND symbol=?
+                    WHERE product=? AND provider=? AND symbol IN (?, ?)
                       AND trading_mode=?
                     """,
-                    (self.product, self.provider, symbol, self.trading_mode),
+                    (self.product, self.provider, symbol, self._norm(symbol), self.trading_mode),
                 )
         except Exception as e:
             logger.error(f"RiskTracker: DB HWM 삭제 실패 ({symbol}): {e}")

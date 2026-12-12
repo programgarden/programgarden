@@ -1,11 +1,3 @@
-"""
-ProgramGarden Core - Futures Realtime Nodes
-
-해외선물 실시간 노드:
-- OverseasFuturesRealMarketDataNode: 해외선물 실시간 시세 (WebSocket)
-- OverseasFuturesRealAccountNode: 해외선물 실시간 계좌 정보
-- OverseasFuturesRealOrderEventNode: 해외선물 실시간 주문 이벤트
-"""
 
 from typing import Any, Optional, List, Literal, Dict, ClassVar, TYPE_CHECKING
 from pydantic import Field
@@ -27,15 +19,17 @@ from programgarden_core.nodes.base import (
     OVERSEAS_FUTURES_REAL_POSITION_FIELDS,
     SYMBOL_LIST_FIELDS,
     PRICE_DATA_FIELDS,
+    OVERSEAS_FUTURES_TRADE_FIELDS,
+    OVERSEAS_FUTURES_ORDERBOOK_FIELDS,
 )
 
 
 class OverseasFuturesRealMarketDataNode(BaseNode):
     """
-    해외선물 실시간 시세 노드
+    해외선물 현재가 노드 (구 실시간 시세 노드 — 타입 이름은 저장된 워크플로우 호환을 위해 유지)
 
-    WebSocket을 통해 해외선물 실시간 시세(가격, 거래량, 호가)를 수신합니다.
-    거래소: CME, EUREX, SGX, HKEX
+    현재가를 고정 속도로 조회해 오늘의 봉을 갱신합니다: once per second (LS o3105 for one symbol, o3127 for several in one call).
+    종목별 실시간 체결 스트림은 쓰지 않습니다. 거래소: CME, EUREX, SGX, HKEX
     """
 
     type: Literal["OverseasFuturesRealMarketDataNode"] = "OverseasFuturesRealMarketDataNode"
@@ -47,50 +41,55 @@ class OverseasFuturesRealMarketDataNode(BaseNode):
 
     _usage: ClassVar[Dict[str, Any]] = {
         "when_to_use": [
-            "Stream real-time overseas futures tick data (price, volume, open interest) via WebSocket for live intraday futures strategies",
-            "Feed live futures prices into ConditionNode for continuous signal evaluation on CME, EUREX, SGX, or HKEX contracts",
-            "Use stay_connected=True to maintain the WebSocket subscription across workflow execution cycles",
+            "Watch the live overseas futures price for intraday strategies: the current price is checked once per second (LS o3105 for one symbol, o3127 for several in one call)",
+            "Feed price updates into ConditionNode for continuous signal evaluation (downstream re-runs when a price changes, at most once per second per node)",
+            "Use stay_connected=True so the price checks keep running across workflow execution cycles"
         ],
         "when_not_to_use": [
-            "For US stock real-time data — use OverseasStockRealMarketDataNode",
-            "For Korean domestic stock real-time — use KoreaStockRealMarketDataNode",
-            "When polling historical bars is sufficient — use OverseasFuturesHistoricalDataNode to avoid WebSocket overhead",
-            "Directly connected to an order or AI node without ThrottleNode — every tick would trigger downstream execution",
+            "For US stock prices — use OverseasStockRealMarketDataNode",
+            "For Korean domestic prices — use KoreaStockRealMarketDataNode",
+            "When bars over days are enough — use OverseasFuturesHistoricalDataNode",
+            "When per-trade (tick-by-tick) data is required — this node checks the current price; it does not stream individual trades",
+            "Directly connected to an order or AI node without ThrottleNode — every price change would trigger downstream execution"
         ],
         "typical_scenarios": [
-            "OverseasFuturesRealMarketDataNode → ThrottleNode → ConditionNode → OverseasFuturesNewOrderNode (futures tick strategy)",
-            "OverseasFuturesRealMarketDataNode → ThrottleNode → AIAgentNode (periodic AI analysis on live futures)",
-            "OverseasFuturesRealMarketDataNode → CandlestickChartNode (live futures chart display)",
-        ],
+            "OverseasFuturesRealMarketDataNode → ThrottleNode → ConditionNode → OverseasFuturesNewOrderNode (price-driven strategy)",
+            "OverseasFuturesRealMarketDataNode → ThrottleNode → AIAgentNode (periodic AI analysis on live prices)",
+            "OverseasFuturesRealMarketDataNode → CandlestickChartNode (live chart display)"
+        ]
     }
     _features: ClassVar[List[str]] = [
-        "Streams real-time trade events from LS Securities WebSocket — ohlcv_data 포트가 집계된 봉을 내보낸다 (data 포트는 같은 객체의 별칭)",
-        "stay_connected=True keeps the WebSocket subscription live between cycles (recommended for realtime strategies)",
-        "Supports CME, EUREX, SGX, HKEX contracts — symbol must include contract month code (e.g., ESH26)",
-        "Item-based execution: one subscription per node; use multiple nodes to watch multiple contracts",
-        "Automatically re-subscribes after WebSocket reconnection events",
-        "Replay resolves this node's request with the upstream broker's connection identity (provider, product, paper_trading, broker_node_id, and credential_id when the account is linked); a recording whose request omits that connection does not match",
-        "Only those five connection keys are allowed; each present key is a nonempty string except paper_trading, which is a boolean",
-        "In replay it records ohlcv_data (and its data alias) as a symbol-keyed object of bar lists keyed by the bare symbol, each bar carrying only date, open, high, low, close, volume",
-        "It does not record a top-level symbol port; the live node emits symbol only inside its event payload, so a recording that includes it is rejected",
-        "As a streaming source it emits market_data and realtime_update events; on each event only nodes downstream of it re-run, while upstream startup snapshots stay retained",
+        "Checks the current price once per second (LS o3105 for one symbol, o3127 for several in one call) — up to 8 symbols refresh every second; no per-symbol live trade stream",
+        "ohlcv_data 포트가 오늘의 봉(시가·고가·저가·현재가·누적 거래량)을 내보낸다 (data 포트는 같은 객체의 별칭)",
+        "Checks run on weekdays (closed from Friday 17:00 to Sunday 17:00 Chicago time); outside it no calls are made and the last bar stays",
+        "Downstream nodes re-run only when a watched price changes, merged to at most one event per second per node",
+        "Item-based execution: one symbol per SplitNode branch; several branches share one checker per product",
+        "A host may cap the number of distinct symbols per product (no cap by default); held symbols are always watched and never counted, and other symbols beyond the cap are left out in selection order and named in one run-log line. The run still starts",
+        "Symbols the account already holds never count against the cap",
+        "If prices stop arriving for more than a minute during market hours, one notice is sent and one more when they return; prices are never invented",
+        
+        
+        
+        
+        "As an event source it emits market_data events; on each event only nodes downstream of it re-run, while upstream startup snapshots stay retained",
+        
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
             "pattern": "Wiring OverseasFuturesRealMarketDataNode directly to OverseasFuturesNewOrderNode without ThrottleNode",
-            "reason": "Every incoming tick triggers an order attempt. The executor's rate-limit guard raises a connection error at validation time.",
-            "alternative": "Insert ThrottleNode between the realtime source and any order or AI node.",
+            "reason": "Every price change triggers an order attempt. The executor's rate-limit guard will raise a connection error at validation time.",
+            "alternative": "Insert ThrottleNode between the price node and any order or AI node to control the firing rate."
         },
         {
-            "pattern": "Setting stay_connected=False in a long-running futures strategy",
-            "reason": "stay_connected=False closes the WebSocket after each cycle, causing reconnection overhead and potential missed ticks.",
-            "alternative": "Leave stay_connected=True (default) for continuous realtime strategies.",
-        },
+            "pattern": "Setting stay_connected=False in a long-running price strategy",
+            "reason": "With stay_connected=False the price checks do not keep running, so no prices arrive.",
+            "alternative": "Leave stay_connected=True (default)."
+        }
     ]
     _examples: ClassVar[List[Dict[str, Any]]] = [
         {
-            "title": "E-mini S&P live tick stream with ThrottleNode",
-            "description": "Subscribe to ESH26 ticks, throttle to 60 seconds, evaluate a MACD condition.",
+            "title": "E-mini S&P live price checks with ThrottleNode",
+            "description": "Check the ESH26 price every second, throttle to 60 seconds, evaluate a MACD condition.",
             "workflow_snippet": {
                 "id": "overseas_futures_real_market_data_throttle",
                 "name": "Futures Live Tick Strategy",
@@ -140,11 +139,11 @@ class OverseasFuturesRealMarketDataNode(BaseNode):
                     }
                 ],
             },
-            "expected_output": "Live ESH26 ticks are throttled to at most once per 60s; each throttled tick re-triggers the MACD condition over the historical daily bars. condition.passed_symbols lists ESH26 on a bullish MACD cross, rendered by the table.",
+            "expected_output": "ESH26 price updates are throttled to at most once per 60s; each throttled update re-triggers the MACD condition over the historical daily bars. condition.passed_symbols lists ESH26 on a bullish MACD cross, rendered by the table.",
         },
         {
             "title": "HKEX mini-futures live chart",
-            "description": "Stream MHIH26 ticks and render a live candlestick chart.",
+            "description": "Check the MHIH26 price every second and render a live candlestick chart.",
             "workflow_snippet": {
                 "id": "overseas_futures_real_market_data_chart",
                 "name": "HKEX Live Chart",
@@ -173,7 +172,7 @@ class OverseasFuturesRealMarketDataNode(BaseNode):
                     }
                 ],
             },
-            "expected_output": "ohlcv_data rendered as live candlestick chart in CandlestickChartNode, updating on each tick.",
+            "expected_output": "ohlcv_data rendered as live candlestick chart in CandlestickChartNode, updating on each price change.",
         },
     ]
     _node_guide: ClassVar[Dict[str, Any]] = {
@@ -188,6 +187,9 @@ class OverseasFuturesRealMarketDataNode(BaseNode):
             "아무도 호출하지 않는 죽은 코드였다. 런타임에 bid/ask/current_price/change_percent 는 없다.) "
             "값의 모양: {\"AAPL\": [{date, open, high, low, close, volume}, ...]} — 종목코드로 키를 잡은 dict 이고, "
             "봉 한 줄에는 exchange/symbol/timestamp 가 없다. "
+            "`trades` 포트는 건별 체결 배열이다 — 한 틱당 한 건(price/quantity(trdq)/side/side_basis/session_date/observed_at). "
+            "side 는 LS 체결구분(cgubun) 기준이지 확정 매수/매도 주도가 아니다. 이 포트를 OverseasFuturesOrderFlowNode 로 보내 "
+            "CVD·큰 체결·풋프린트·볼륨프로파일을 만든다. include_orderbook=True 로 켜면 `orderbook` 포트(5단계 호가 스냅샷)가 추가된다. "
             "ALWAYS insert ThrottleNode before any order or AI node downstream."
         ),
         "common_combinations": [
@@ -196,20 +198,25 @@ class OverseasFuturesRealMarketDataNode(BaseNode):
             "OverseasFuturesRealMarketDataNode → ThrottleNode → AIAgentNode (periodic live analysis)",
         ],
         "pitfalls": [
-            "Never connect directly to an order or AI node — always insert ThrottleNode to prevent every-tick execution",
+            "Never connect directly to an order or AI node — always insert ThrottleNode to prevent execution on every price change",
             "Contract symbols expire quarterly — update symbol (e.g., ESH26 → ESM26) at roll date",
-            "stay_connected=False will reconnect on every cycle — use True for realtime strategies",
+            "stay_connected=False stops the price checks — use True for live strategies",
         ],
     }
 
     stay_connected: bool = Field(
         default=True,
-        description="Keep WebSocket connection alive between flow executions.",
+        description="Keep the current-price checks running between flow executions.",
     )
-    # 단일 종목 (Item-based execution)
     symbol: Optional[Dict[str, str]] = Field(
         default=None,
         description="Single symbol entry with exchange and symbol code",
+    )
+    include_orderbook: bool = Field(
+        default=False,
+        description=(
+            "Not used with current-price checks (the `orderbook` port stays empty)."
+        ),
     )
 
     _inputs: List[InputPort] = [
@@ -219,11 +226,15 @@ class OverseasFuturesRealMarketDataNode(BaseNode):
         OutputPort(name="ohlcv_data", type="ohlcv_data", description="i18n:ports.ohlcv_data", fields=OHLCV_DATA_FIELDS),
         OutputPort(name="data", type="ohlcv_data", description="i18n:ports.market_data_full", fields=OHLCV_DATA_FIELDS),
         OutputPort(name="symbols", type="symbol_list", description="i18n:ports.symbols", fields=SYMBOL_LIST_FIELDS),
+        OutputPort(name="trades", type="trade_list", description="i18n:ports.futures_trades", fields=OVERSEAS_FUTURES_TRADE_FIELDS),
+        OutputPort(name="orderbook", type="orderbook", description="i18n:ports.futures_orderbook", fields=OVERSEAS_FUTURES_ORDERBOOK_FIELDS),
     ]
 
-    _version: ClassVar[str] = "1.0.0"
-    _updated_at: ClassVar[str] = "2026-05-19"
-    _change_note: ClassVar[Optional[str]] = None
+    _version: ClassVar[str] = "2.0.0"
+    _updated_at: ClassVar[str] = "2026-11-11"
+    _change_note: ClassVar[Optional[str]] = (
+        "Checks the current price at a fixed speed instead of a trade stream; same ports."
+    )
 
     @classmethod
     def get_field_schema(cls) -> Dict[str, "FieldSchema"]:
@@ -258,6 +269,15 @@ class OverseasFuturesRealMarketDataNode(BaseNode):
                 category=FieldCategory.SETTINGS,
                 expression_mode=ExpressionMode.FIXED_ONLY,
             ),
+            "include_orderbook": FieldSchema(
+                name="include_orderbook",
+                type=FieldType.BOOLEAN,
+                display_name="i18n:fieldNames.OverseasFuturesRealMarketDataNode.include_orderbook",
+                description="i18n:fields.OverseasFuturesRealMarketDataNode.include_orderbook",
+                default=False,
+                category=FieldCategory.SETTINGS,
+                expression_mode=ExpressionMode.FIXED_ONLY,
+            ),
         }
 
 
@@ -278,7 +298,7 @@ class OverseasFuturesRealAccountNode(BaseNode):
 
     _usage: ClassVar[Dict[str, Any]] = {
         "when_to_use": [
-            "Maintain a continuously updated view of overseas futures held positions, balance, and open orders via WebSocket",
+            "Maintain a continuously updated view of overseas futures held positions, balance, and open orders (re-read every sync_interval_sec and after the account's order notices)",
             "Feed live futures position data into realtime risk management or trailing stop logic",
             "Prefer over OverseasFuturesAccountNode when the workflow is a long-running realtime loop",
         ],
@@ -294,14 +314,14 @@ class OverseasFuturesRealAccountNode(BaseNode):
         ],
     }
     _features: ClassVar[List[str]] = [
-        "Provides four output ports: held_symbols, balance (with margin details), open_orders, and positions updated via WebSocket",
+        "Provides four output ports: held_symbols, balance (with margin details), open_orders, and positions. In current-price mode (the default) they are re-read every sync_interval_sec (default 30 s; a saved 60 counts as 30; minimum 10 s) and 2-3 s after the account's fill / modify / cancel notices, which arrive over the LS order WebSocket. Prices inside the holdings do not move between re-reads, so a holdings stop-loss reacts at that interval, not per tick",
         "Configurable futures_fee_per_contract for accurate per-contract net P&L calculation",
         "stay_connected=True keeps the subscription alive; sync_interval_sec controls REST REST-sync cadence",
     ]
     _anti_patterns: ClassVar[List[Dict[str, str]]] = [
         {
             "pattern": "Connecting OverseasFuturesRealAccountNode directly to order nodes without ThrottleNode",
-            "reason": "Each WebSocket tick triggers downstream execution; without throttling order nodes can fire at tick frequency, creating unintended positions.",
+            "reason": "Each account update (every re-read, and every holdings tick in stream mode) triggers downstream execution; without throttling order nodes can fire at that frequency, creating unintended positions.",
             "alternative": "Insert ThrottleNode (interval_sec=5, mode=latest) between RealAccountNode and any order or condition node.",
         },
         {
@@ -397,7 +417,7 @@ class OverseasFuturesRealAccountNode(BaseNode):
         description="Keep WebSocket connection alive between flow executions.",
     )
     sync_interval_sec: int = Field(
-        default=60, description="REST API sync interval (seconds)"
+        default=30, description="REST API sync interval (seconds)"
     )
     futures_fee_per_contract: float = Field(
         default=7.5,
@@ -446,12 +466,12 @@ class OverseasFuturesRealAccountNode(BaseNode):
                 name="sync_interval_sec",
                 type=FieldType.INTEGER,
                 description="i18n:fields.OverseasFuturesRealAccountNode.sync_interval_sec",
-                default=60,
+                default=30,
                 min_value=10,
                 max_value=3600,
                 category=FieldCategory.SETTINGS,
                 expression_mode=ExpressionMode.FIXED_ONLY,
-                example=60,
+                example=30,
                 expected_type="int",
             ),
         }

@@ -1,22 +1,3 @@
-"""
-Graham Number (그레이엄 넘버) 플러그인
-
-Benjamin Graham "The Intelligent Investor".
-방어적 투자자를 위한 적정주가 상한 추정:
-    Graham Number = sqrt(22.5 * EPS * BVPS)
-(22.5 = 최대 허용 PER 15 × 최대 허용 PBR 1.5)
-
-주가가 Graham Number 보다 낮으면 저평가(매수 후보)로 판정.
-
-입력 형식 (재무 스냅샷 플랫 배열, 종목당 1행 - auto-iterate 안전):
-- data: [{symbol, exchange, eps, per, pbr, current_price?}, ...]
-- fields: {margin_of_safety}
-
-값 유도:
-- price = per * eps  (per/eps 결측 시 current_price 폴백)
-- bvps  = price / pbr
-- eps<=0 / bvps<=0 / price<=0 → per-symbol missing_reason (음수 EPS 는 sqrt 불가)
-"""
 
 import math
 from typing import List, Dict, Any, Optional
@@ -75,7 +56,6 @@ GRAHAM_SCHEMA = PluginSchema(
 
 
 def _safe_float(value: Any, default: Optional[float] = None) -> Optional[float]:
-    """안전한 float 변환 (NaN/inf → default)"""
     if value is None:
         return default
     try:
@@ -88,7 +68,6 @@ def _safe_float(value: Any, default: Optional[float] = None) -> Optional[float]:
 
 
 def compute_graham_number(eps: float, bvps: float) -> Optional[float]:
-    """Graham Number = sqrt(22.5 * EPS * BVPS). eps/bvps 는 양수 전제."""
     product = 22.5 * eps * bvps
     if product <= 0:
         return None
@@ -103,7 +82,6 @@ async def graham_number_condition(
     context: Any = None,
     **kwargs,
 ) -> Dict[str, Any]:
-    """그레이엄 넘버 조건 평가 (종목별 독립 - auto-iterate 안전)"""
     mapping = field_mapping or {}
     symbol_field = mapping.get("symbol_field", "symbol")
     exchange_field = mapping.get("exchange_field", "exchange")
@@ -143,19 +121,16 @@ async def graham_number_condition(
         pbr = _safe_float(row.get(pbr_field))
         current_price = _safe_float(row.get(price_field))
 
-        # price = per * eps, 폴백 current_price
         price = None
         if per is not None and eps is not None:
             price = per * eps
         if (price is None or price <= 0) and current_price is not None:
             price = current_price
 
-        # bvps = price / pbr
         bvps = None
         if price is not None and pbr is not None and pbr > 0:
             bvps = price / pbr
 
-        # 결측/경계: eps<=0 / bvps<=0 / price<=0 → missing_reason
         missing_reason = None
         if eps is None or eps <= 0:
             missing_reason = "non_positive_eps"

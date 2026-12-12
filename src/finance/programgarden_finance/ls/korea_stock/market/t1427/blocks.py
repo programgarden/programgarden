@@ -1,44 +1,3 @@
-"""Pydantic models for LS Securities OpenAPI t1427 (상/하한가직전 / Issues approaching daily upper- or lower-limit).
-
-t1427 returns Korean stock issues whose latest quote is approaching the
-daily price limit (상한 / 하한). Filters include market division
-(KOSPI / KOSDAQ), direction (approaching upper / approaching lower),
-percent-change threshold (``diff``), a target-exclusion bitmask
-(``jc_num``), price and volume bounds, and an opaque pagination cursor
-(``idx``). Pagination uses the ``idx`` value echoed back in
-``t1427OutBlock``.
-
-Field source policy (per CLAUDE.md ``feedback_no_inferred_formulas`` and
-``feedback_tr_field_metadata``):
-    - Description text mirrors LS Korean source labels translated into
-      English; Korean source label is appended in parentheses for AI
-      chatbot Korean↔English mapping.
-    - ``signgubun`` (input direction filter) enum mapping IS declared
-      by LS for t1427 (1=상한직전 / 2=하한직전).
-    - ``gubun`` (input market division) enum mapping IS declared by LS
-      for t1427 (0=전체 / 1=코스피 / 2=코스닥).
-    - ``jc_num`` (target-exclusion bitmask) — bit values listed in the
-      LS source are mirrored verbatim; LS publishes the bit layout for
-      this TR (e.g., ``0x00000080`` = 관리종목).
-    - ``jshex`` (전일상하한제외) — LS source declares 'c' or 'C' as the
-      activation token; other values do not activate the filter.
-    - ``sign`` (output direction code) enum mapping IS declared by LS
-      for t1427's ``OutBlock1.sign``
-      (1=상한 / 2=상승 / 3=보합 / 4=하한 / 5=하락); the description
-      embeds the mapping.
-    - Sign convention of ``change``, currency unit of ``price`` /
-      ``lmtprice`` / ``open`` / ``high`` / ``low``, decimal scale of
-      ``price``, row ordering within ``OutBlock1``, and the precise
-      meaning of ``lmtdaycnt`` (연속) counting window and ``rate``
-      (대비율) reference base are NOT declared in available source —
-      consume as returned by LS.
-    - ``diff`` (LS scale 6.2), ``diff_vol`` (LS scale 10.2), and
-      ``rate`` (LS scale 12.2) are serialized as JSON strings by LS in
-      the example response (e.g., ``"026.34"``, ``"0001456.56"``,
-      ``"-00000002.80"``); Pydantic coerces to float.
-    - ``idx`` is an opaque LS-defined paging cursor; pass back verbatim.
-      LS spec lists ``idx`` as Number length 4 in the response.
-"""
 
 from typing import Dict, Literal, Optional, List
 
@@ -49,17 +8,14 @@ from ....models import BlockRequestHeader, BlockResponseHeader, SetupOptions
 
 
 class T1427RequestHeader(BlockRequestHeader):
-    """t1427 request header. Inherits the standard LS request header schema."""
     pass
 
 
 class T1427ResponseHeader(BlockResponseHeader):
-    """t1427 response header. Inherits the standard LS response header schema."""
     pass
 
 
 class T1427InBlock(BaseModel):
-    """t1427InBlock — input block for the approaching-limit screen."""
 
     qrygb: str = Field(
         ...,
@@ -182,7 +138,6 @@ class T1427InBlock(BaseModel):
 
 
 class T1427Request(BaseModel):
-    """t1427 request envelope."""
 
     header: T1427RequestHeader = T1427RequestHeader(
         content_type="application/json; charset=utf-8",
@@ -202,7 +157,6 @@ class T1427Request(BaseModel):
 
 
 class T1427OutBlock(BaseModel):
-    """t1427OutBlock — continuation block carrying the result count and ``idx`` paging cursor."""
 
     cnt: int = Field(
         default=0,
@@ -226,11 +180,6 @@ class T1427OutBlock(BaseModel):
 
 
 class T1427OutBlock1(BaseModel):
-    """t1427OutBlock1 — one approaching-limit row.
-
-    Row ordering within the list is NOT declared in the source available to
-    this codebase; consume as returned by LS.
-    """
 
     hname: str = Field(
         default="",
@@ -400,7 +349,6 @@ class T1427OutBlock1(BaseModel):
 
 
 class T1427Response(BaseModel):
-    """t1427 response envelope."""
 
     header: Optional[T1427ResponseHeader]
     cont_block: Optional[T1427OutBlock] = Field(
